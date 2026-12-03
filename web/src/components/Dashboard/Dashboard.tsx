@@ -33,6 +33,7 @@ import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
 import { PendingOccurrences } from "../PendingOccurrences/PendingOccurrences";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 import { PersistentAlerts } from "../PersistentAlerts/PersistentAlerts";
+import { MonthClosingGate } from "../MonthClosingWizard/MonthClosingGate";
 
 const ARCHIVE_MESSAGE =
   "A verba deixa de aparecer nos próximos meses. Os lançamentos já registrados continuam no histórico.";
@@ -273,6 +274,15 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
         {!loading && (
           <div aria-busy={busy || undefined}>
             <PersistentAlerts client={api} refreshKey={alertsRefreshKey} />
+            <MonthClosingGate
+              client={api}
+              envelopes={balanceEnvelopes}
+              onSettled={() => {
+                setAlertsRefreshKey((key) => key + 1);
+                void refreshEnvelopes();
+                void refreshSummary();
+              }}
+            />
             <PendingOccurrences
               client={api}
               refreshKey={alertsRefreshKey}

@@ -116,6 +116,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/month-closing/{month}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/month-closing/{month}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mfa/recovery-codes": {
         parameters: {
             query?: never;
@@ -652,6 +684,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/month-closing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1247,43 +1295,32 @@ export interface components {
             date?: string;
             hasExpense?: boolean;
         };
-        IncomeDTO: {
-            amount?: string;
-            currency?: string;
-            effectiveFrom?: string;
-            /** Format: date-time */
-            changedAt?: string;
+        MonthClosingResponse: {
+            month?: string;
+            pending?: boolean;
+            summary?: components["schemas"]["SummaryResponse"];
+            signals?: components["schemas"]["SignalResponse"][];
+            overruns?: components["schemas"]["OverrunResponse"][];
         };
-        SummaryEnvelope: {
+        OverrunResponse: {
             /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            ownerId?: string;
+            envelopeId?: string;
             name?: string;
             purpose?: string;
-            baseAmount?: components["schemas"]["MoneyDTO"];
-            targetAmount?: components["schemas"]["MoneyDTO"];
-            /** Format: date-time */
-            targetReachedAt?: string;
-            annualExpense?: components["schemas"]["AnnualExpenseDTO"];
-            goalProgress?: components["schemas"]["GoalProgressDTO"];
-            available?: components["schemas"]["MoneyDTO"];
-            isNegative?: boolean;
-            role?: string;
-            wealthAllocation?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            archivedAt?: string;
-            /** Format: int64 */
-            version?: number;
+            amount?: string;
+        };
+        SignalResponse: {
+            kind?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            name?: string;
+            amount?: string;
         };
         SummaryResponse: {
-            income?: components["schemas"]["IncomeDTO"];
-            allocated?: components["schemas"]["MoneyDTO"];
-            unallocated?: components["schemas"]["MoneyDTO"];
-            usagePct?: number;
-            envelopes?: components["schemas"]["SummaryEnvelope"][];
+            income?: string;
+            expenses?: string;
+            applied?: string;
+            netBalance?: string;
         };
         ExpenseSuggestionItem: {
             /** Format: uuid */
@@ -1625,6 +1662,50 @@ export interface operations {
                 "application/json": components["schemas"]["RemoveRequest"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {
@@ -2592,6 +2673,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TodayResponse"];
+                };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MonthClosingResponse"];
                 };
             };
         };

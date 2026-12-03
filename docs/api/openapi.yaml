@@ -188,6 +188,40 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/month-closing/{month}/actions:
+    post:
+      tags:
+      - month-closing-controller
+      operationId: actions
+      parameters:
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/month-closing/{month}/ack:
+    post:
+      tags:
+      - month-closing-controller
+      operationId: acknowledge
+      parameters:
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
   /api/v1/mfa/recovery-codes:
     post:
       tags:
@@ -973,6 +1007,24 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/TodayResponse"
+  /api/v1/month-closing:
+    get:
+      tags:
+      - month-closing-controller
+      operationId: get_1
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MonthClosingResponse"
   /api/v1/mfa/status:
     get:
       tags:
@@ -1934,74 +1986,58 @@ components:
           type: string
         hasExpense:
           type: boolean
-    IncomeDTO:
+    MonthClosingResponse:
       type: object
       properties:
-        amount:
+        month:
           type: string
-        currency:
-          type: string
-        effectiveFrom:
-          type: string
-        changedAt:
-          type: string
-          format: date-time
-    SummaryEnvelope:
+        pending:
+          type: boolean
+        summary:
+          $ref: "#/components/schemas/SummaryResponse"
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalResponse"
+        overruns:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverrunResponse"
+    OverrunResponse:
       type: object
       properties:
-        id:
-          type: string
-          format: uuid
-        ownerId:
+        envelopeId:
           type: string
           format: uuid
         name:
           type: string
         purpose:
           type: string
-        baseAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        targetAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        targetReachedAt:
+        amount:
           type: string
-          format: date-time
-        annualExpense:
-          $ref: "#/components/schemas/AnnualExpenseDTO"
-        goalProgress:
-          $ref: "#/components/schemas/GoalProgressDTO"
-        available:
-          $ref: "#/components/schemas/MoneyDTO"
-        isNegative:
-          type: boolean
-        role:
+    SignalResponse:
+      type: object
+      properties:
+        kind:
           type: string
-        wealthAllocation:
-          type: boolean
-        createdAt:
+        envelopeId:
           type: string
-          format: date-time
-        archivedAt:
+          format: uuid
+        name:
           type: string
-          format: date-time
-        version:
-          type: integer
-          format: int64
+        amount:
+          type: string
     SummaryResponse:
       type: object
       properties:
         income:
-          $ref: "#/components/schemas/IncomeDTO"
-        allocated:
-          $ref: "#/components/schemas/MoneyDTO"
-        unallocated:
-          $ref: "#/components/schemas/MoneyDTO"
-        usagePct:
-          type: number
-        envelopes:
-          type: array
-          items:
-            $ref: "#/components/schemas/SummaryEnvelope"
+          type: string
+        expenses:
+          type: string
+        applied:
+          type: string
+        netBalance:
+          type: string
     ExpenseSuggestionItem:
       type: object
       properties:

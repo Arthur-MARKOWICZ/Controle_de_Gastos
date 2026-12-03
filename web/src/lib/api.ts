@@ -182,6 +182,49 @@ export type LimitSpendingPaceRowDTO = {
   month: string;
 };
 
+/** Sinais de sobra do ritual de fechamento mensal. */
+export type MonthClosingSignalKind = "UNALLOCATED_INCOME" | "LIMIT_UNUSED" | "GOAL_UNDERFUNDED";
+
+export type MonthClosingSummaryDTO = {
+  income: string;
+  expenses: string;
+  applied: string;
+  netBalance: string;
+};
+
+export type MonthClosingSignalDTO = {
+  kind: MonthClosingSignalKind;
+  envelopeId?: string | null;
+  name?: string | null;
+  amount: string;
+};
+
+export type MonthClosingOverrunDTO = {
+  envelopeId: string;
+  name: string;
+  purpose: "LIMIT" | "FIXED";
+  amount: string;
+};
+
+export type MonthClosingDTO = {
+  month: string;
+  pending: boolean;
+  summary: MonthClosingSummaryDTO;
+  signals: MonthClosingSignalDTO[];
+  overruns: MonthClosingOverrunDTO[];
+};
+
+export type MonthClosingContributionDTO = { envelopeId: string; amount: string };
+export type MonthClosingBaseAdjustmentDTO = {
+  envelopeId: string;
+  newBaseAmount: string;
+  version: number;
+};
+export type MonthClosingActionsRequest = {
+  contributions?: MonthClosingContributionDTO[];
+  baseAdjustments?: MonthClosingBaseAdjustmentDTO[];
+};
+
 export type LedgerKind = "EXPENSE" | "CONTRIBUTION";
 
 export type RecurringEntryDTO = {
@@ -403,6 +446,24 @@ export function createApiClient(authClient: AuthClient) {
     getLimitSpendingPace(month: string): Promise<LimitSpendingPaceRowDTO[]> {
       const qs = `?month=${encodeURIComponent(month)}`;
       return authClient.request(`/api/v1/reports/limit-spending-pace${qs}`).then(handleResponse<LimitSpendingPaceRowDTO[]>);
+    },
+    getMonthClosing(month?: string): Promise<MonthClosingDTO> {
+      const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+      return authClient.request(`/api/v1/month-closing${qs}`).then(handleResponse<MonthClosingDTO>);
+    },
+    acknowledgeMonthClosing(month: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/month-closing/${encodeURIComponent(month)}/ack`, { method: "POST" })
+        .then(handleResponse<void>);
+    },
+    postMonthClosingActions(month: string, body: MonthClosingActionsRequest): Promise<void> {
+      return authClient
+        .request(`/api/v1/month-closing/${encodeURIComponent(month)}/actions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<void>);
     },
     getExpenseSuggestions(): Promise<ExpenseSuggestionsDTO> {
       return authClient

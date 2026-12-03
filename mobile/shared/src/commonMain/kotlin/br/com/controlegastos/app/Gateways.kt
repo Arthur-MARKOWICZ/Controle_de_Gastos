@@ -17,6 +17,7 @@ data class VerbasGateways(
     val recurring: RecurringGateway = UnavailableGateway,
     val notifications: NotificationGateway = UnavailableGateway,
     val investments: InvestmentsGateway = UnavailableGateway,
+    val monthClosing: MonthClosingGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -36,7 +37,7 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 /** Usado pelo iOS, que ainda não tem cliente HTTP (ADR-004). */
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
-    NotificationGateway, InvestmentsGateway {
+    NotificationGateway, InvestmentsGateway, MonthClosingGateway {
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = error(UNAVAILABLE)
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)
@@ -102,4 +103,8 @@ object UnavailableGateway :
     override suspend fun deleteStockLot(id: String) = error(UNAVAILABLE)
     override suspend fun registerCdb(input: NewCdbPosition): CdbPositionView = error(UNAVAILABLE)
     override suspend fun deleteCdb(id: String) = error(UNAVAILABLE)
+
+    override suspend fun loadClosing(month: String?): MonthClosingView = error(UNAVAILABLE)
+    override suspend fun acknowledge(month: String) = error(UNAVAILABLE)
+    override suspend fun applyActions(month: String, actions: MonthClosingActionsInput) = error(UNAVAILABLE)
 }
