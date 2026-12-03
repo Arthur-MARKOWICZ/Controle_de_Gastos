@@ -161,6 +161,7 @@ class MonthClosingScreenUiTest {
         waitForIdle()
 
         onNodeWithText("Consumi (gastos)").assertIsDisplayed()
+        onNodeWithText("Soma das bases", substring = true).performScrollTo().assertIsDisplayed()
         onNodeWithText("Estouros").performScrollTo().assertIsDisplayed()
         onNodeWithText("Mercado").performScrollTo().assertIsDisplayed()
         onNodeWithText("O que fazer com a sobra").performScrollTo().assertIsDisplayed()

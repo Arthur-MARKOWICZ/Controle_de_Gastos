@@ -65,6 +65,19 @@ class MonthClosingServiceTest {
     }
 
     @Test
+    @DisplayName("Primeiro dia do mês em America/Sao_Paulo fecha o mês anterior")
+    void defaultClosedMonthUsesSaoPauloCalendar() {
+        MonthClosingService firstDay = new MonthClosingService(envelopes, ledger, entries, acks, authentication,
+                incomes, Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC));
+        // 02:00Z de 1/12 ainda é 30/11 em São Paulo: o mês fechado continua outubro.
+        MonthClosingService lateNight = new MonthClosingService(envelopes, ledger, entries, acks, authentication,
+                incomes, Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC));
+
+        assertThat(firstDay.defaultClosedMonth()).isEqualTo(YearMonth.of(2026, 11));
+        assertThat(lateNight.defaultClosedMonth()).isEqualTo(YearMonth.of(2026, 10));
+    }
+
+    @Test
     @DisplayName("2.1 UNALLOCATED_INCOME positivo com string de duas casas")
     void unallocatedIncomePositive() {
         when(authentication.currentUserId()).thenReturn(owner);

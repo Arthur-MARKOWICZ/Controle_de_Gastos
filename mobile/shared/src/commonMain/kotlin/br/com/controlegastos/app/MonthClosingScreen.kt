@@ -410,6 +410,13 @@ private fun StepActions(
                         .fillMaxWidth()
                         .semantics { contentDescription = MonthClosingController.SECONDARY_CTA },
                 ) { Text(MonthClosingController.SECONDARY_CTA) }
+                active.ownedBaseSum?.let { sum ->
+                    Text(
+                        "Soma das bases ${sum.toBrl()} de renda ${active.closing.summary.income.toBrl()}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (hasLimitUnused) {
                     TextButton(
                         onClick = onTransform,

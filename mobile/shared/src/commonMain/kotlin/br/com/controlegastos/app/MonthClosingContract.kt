@@ -109,6 +109,8 @@ sealed interface MonthClosingUiState {
         val closing: MonthClosingView,
         val step: MonthClosingStep,
         val destinations: List<EnvelopeView> = emptyList(),
+        /** Soma das bases das verbas próprias; null se não carregou (mostrada ao lado de “tornar permanente”). */
+        val ownedBaseSum: Money? = null,
         val busy: Boolean = false,
         val message: String? = null,
     ) : MonthClosingUiState
@@ -145,7 +147,10 @@ class MonthClosingController(
         state = result.fold(
             onSuccess = { closing ->
                 if (closing.pending) {
-                    MonthClosingUiState.Active(closing, firstStep(closing))
+                    val baseSum = runCatching {
+                        Money(envelopes.listEnvelopes(null).filter { it.isOwner }.sumOf { it.baseAmount.cents })
+                    }.getOrNull()
+                    MonthClosingUiState.Active(closing, firstStep(closing), ownedBaseSum = baseSum)
                 } else {
                     MonthClosingUiState.Idle
                 }
