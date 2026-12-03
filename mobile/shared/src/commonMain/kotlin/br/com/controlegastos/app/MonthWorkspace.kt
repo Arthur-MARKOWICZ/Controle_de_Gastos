@@ -90,7 +90,11 @@ private fun MonthSelector(
 }
 
 @Composable
-internal fun IncomeSummaryCard(dashboard: FinancialDashboard, onConfigureIncome: (() -> Unit)?) {
+internal fun IncomeSummaryCard(
+    dashboard: FinancialDashboard,
+    onConfigureIncome: (() -> Unit)?,
+    onExtraIncome: (() -> Unit)? = null,
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.medium,
@@ -130,6 +134,12 @@ internal fun IncomeSummaryCard(dashboard: FinancialDashboard, onConfigureIncome:
                     onClick = it,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(TouchTarget),
                 ) { Text(if (dashboard.income == null) "Configurar renda" else "Alterar renda") }
+            }
+            onExtraIncome?.let {
+                OutlinedButton(
+                    onClick = it,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(TouchTarget),
+                ) { Text("Rendas extras do mês") }
             }
         }
     }

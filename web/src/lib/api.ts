@@ -225,6 +225,19 @@ export type MonthClosingActionsRequest = {
   baseAdjustments?: MonthClosingBaseAdjustmentDTO[];
 };
 
+export type ExtraIncomeDTO = {
+  id: string;
+  amount: string;
+  currency: string;
+  description: string;
+  date: string;
+  competence: string;
+};
+
+export type ExtraIncomeListDTO = { entries: ExtraIncomeDTO[]; total: string; currency: string };
+
+export type ExtraIncomeRequest = { amount: string; description: string; date: string };
+
 export type LedgerKind = "EXPENSE" | "CONTRIBUTION";
 
 export type RecurringEntryDTO = {
@@ -559,6 +572,25 @@ export function createApiClient(authClient: AuthClient) {
           `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/${encodeURIComponent(userId)}`,
           { method: "DELETE" },
         )
+        .then(handleResponse<void>);
+    },
+    listExtraIncome(month: string): Promise<ExtraIncomeListDTO> {
+      return authClient
+        .request(`/api/v1/income/extra?month=${encodeURIComponent(month)}`)
+        .then(handleResponse<ExtraIncomeListDTO>);
+    },
+    createExtraIncome(body: ExtraIncomeRequest): Promise<ExtraIncomeDTO> {
+      return authClient
+        .request("/api/v1/income/extra", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<ExtraIncomeDTO>);
+    },
+    deleteExtraIncome(id: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/income/extra/${encodeURIComponent(id)}`, { method: "DELETE" })
         .then(handleResponse<void>);
     },
     listRecurringEntries(envelopeId: string): Promise<RecurringEntryDTO[]> {

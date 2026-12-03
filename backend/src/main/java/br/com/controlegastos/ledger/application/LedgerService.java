@@ -385,7 +385,8 @@ public class LedgerService implements LedgerReportingQuery {
     private Money incomeForIntersectingMonths(UUID userId, LocalDate from, LocalDate to) {
         Money total = Money.zero();
         for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
-            total = total.add(incomes.findEffective(userId, month).map(snapshot -> snapshot.amount()).orElse(Money.zero()));
+            total = total.add(incomes.findEffective(userId, month).map(snapshot -> snapshot.amount()).orElse(Money.zero()))
+                    .add(incomes.extraTotal(userId, month));
         }
         return total;
     }

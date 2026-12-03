@@ -13,6 +13,7 @@ import { formatBRL } from "../../lib/money";
 import { spendingPaceLabel } from "../../lib/spendingPace";
 import { MonthSummary } from "../MonthSummary/MonthSummary";
 import { IncomeForm } from "../IncomeForm/IncomeForm";
+import { ExtraIncomePanel } from "../ExtraIncomePanel/ExtraIncomePanel";
 import { IncomeHistory } from "../IncomeHistory/IncomeHistory";
 import { EnvelopeCard, isContributionPurpose } from "../EnvelopeCard/EnvelopeCard";
 import { Dialog } from "../ui/Dialog";
@@ -101,6 +102,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
 
   const [showNewEnvelope, setShowNewEnvelope] = useState(false);
   const [showIncomeForm, setShowIncomeForm] = useState(false);
+  const [showExtraIncome, setShowExtraIncome] = useState(false);
   const [showQuickExpense, setShowQuickExpense] = useState(false);
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
@@ -300,6 +302,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               loading={incomeLoading}
               error={incomeError}
               onConfigureIncome={() => { clearFeedback(); setShowIncomeForm(true); }}
+              onManageExtraIncome={() => { clearFeedback(); setShowExtraIncome(true); }}
             />
             {Object.keys(paceById).length > 0 && (
               <section className={styles.panel} aria-label="Ritmo das verbas de limite">
@@ -459,6 +462,12 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               onRetry={() => void refreshHistory()}
             />
           </div>
+        </Dialog>
+
+        <Dialog open={showExtraIncome} onClose={() => setShowExtraIncome(false)} title={`Rendas extras de ${monthLabel}`}>
+          {showExtraIncome && (
+            <ExtraIncomePanel client={api} month={month} onChanged={() => void refreshSummary()} onClose={() => setShowExtraIncome(false)} />
+          )}
         </Dialog>
 
         <Dialog open={!!expenseTarget} onClose={() => setExpenseTarget(null)} title={expenseTarget ? `${expenseKind === "CONTRIBUTION" ? "Aportar" : "Registrar gasto"} em ${expenseTarget.name}` : "Registrar gasto"}>

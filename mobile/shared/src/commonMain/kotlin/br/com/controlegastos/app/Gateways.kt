@@ -18,6 +18,7 @@ data class VerbasGateways(
     val notifications: NotificationGateway = UnavailableGateway,
     val investments: InvestmentsGateway = UnavailableGateway,
     val monthClosing: MonthClosingGateway = UnavailableGateway,
+    val extraIncome: ExtraIncomeGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -37,7 +38,7 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 /** Usado pelo iOS, que ainda não tem cliente HTTP (ADR-004). */
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
-    NotificationGateway, InvestmentsGateway, MonthClosingGateway {
+    NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway {
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = error(UNAVAILABLE)
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)
@@ -88,6 +89,10 @@ object UnavailableGateway :
     override suspend fun loadIncome(month: YearMonth?): IncomeView? = error(UNAVAILABLE)
     override suspend fun saveIncome(amount: Money): IncomeView = error(UNAVAILABLE)
     override suspend fun loadIncomeHistory(page: Int): IncomeHistoryPageView = error(UNAVAILABLE)
+
+    override suspend fun listExtraIncome(month: YearMonth): ExtraIncomeListView = error(UNAVAILABLE)
+    override suspend fun createExtraIncome(input: NewExtraIncome): ExtraIncomeView = error(UNAVAILABLE)
+    override suspend fun deleteExtraIncome(id: String) = error(UNAVAILABLE)
 
     override suspend fun downloadReport(
         report: ReportId,

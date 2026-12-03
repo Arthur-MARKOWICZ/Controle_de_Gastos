@@ -352,11 +352,46 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/CdbPositionResponse"
+  /api/v1/income/extra:
+    get:
+      tags:
+      - income-entry-controller
+      operationId: list_2
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+    post:
+      tags:
+      - income-entry-controller
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EntryResponse"
   /api/v1/envelopes:
     get:
       tags:
       - envelope-controller
-      operationId: list_2
+      operationId: list_3
       parameters:
       - name: month
         in: query
@@ -393,7 +428,7 @@ paths:
     get:
       tags:
       - recurring-entry-controller
-      operationId: list_3
+      operationId: list_4
       parameters:
       - name: id
         in: path
@@ -438,7 +473,7 @@ paths:
     get:
       tags:
       - ledger-entry-controller
-      operationId: list_4
+      operationId: list_5
       parameters:
       - name: id
         in: path
@@ -520,7 +555,7 @@ paths:
     get:
       tags:
       - sharing-controller
-      operationId: list_5
+      operationId: list_6
       parameters:
       - name: envelopeId
         in: path
@@ -563,7 +598,7 @@ paths:
     post:
       tags:
       - auth-controller
-      operationId: register_1
+      operationId: register_2
       requestBody:
         content:
           application/json:
@@ -1280,7 +1315,7 @@ paths:
     get:
       tags:
       - alert-controller
-      operationId: list_6
+      operationId: list_7
       responses:
         "200":
           description: OK
@@ -1332,11 +1367,26 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/income/extra/{id}:
+    delete:
+      tags:
+      - income-entry-controller
+      operationId: remove_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
   /api/v1/envelopes/{envelopeId}/participants/{userId}:
     delete:
       tags:
       - sharing-controller
-      operationId: remove_1
+      operationId: remove_2
       parameters:
       - name: envelopeId
         in: path
@@ -1556,6 +1606,22 @@ components:
           $ref: "#/components/schemas/Dto"
         createdAt:
           type: string
+    EntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: string
+        currency:
+          type: string
+        description:
+          type: string
+        date:
+          type: string
+        competence:
+          type: string
     CreateEnvelopeBody:
       type: object
       properties:
@@ -1691,31 +1757,6 @@ components:
       - amount
       - kind
       - occurredAt
-    EntryResponse:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        envelopeId:
-          type: string
-          format: uuid
-        kind:
-          type: string
-        amount:
-          $ref: "#/components/schemas/MoneyDTO"
-        occurredAt:
-          type: string
-        description:
-          type: string
-        authorId:
-          type: string
-          format: uuid
-        createdAt:
-          type: string
-          format: date-time
-        targetJustReached:
-          type: boolean
     ParticipantResponse:
       type: object
       properties:
@@ -2129,6 +2170,17 @@ components:
           format: int32
         hasNext:
           type: boolean
+    ListResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryResponse"
+        total:
+          type: string
+        currency:
+          type: string
     HistoryItemResponse:
       type: object
       properties:

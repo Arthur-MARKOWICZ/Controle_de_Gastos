@@ -206,6 +206,7 @@ describe("7.3 dispensar alerta", () => {
       .onApi(summaryPath("2026-11"), { status: 200, body: summary() })
       .onApi(pacePath("2026-11"), { status: 200, body: [] })
       .onApi(PENDING_PATH, { status: 200, body: NO_PENDING })
+      .onApi("/api/v1/income/extra?month=2026-11", { status: 200, body: { entries: [], total: "0.00", currency: "BRL" } })
       .onApi(ALERTS_PATH, { status: 200, body: { items: [alert()] } })
       .onApi("/api/v1/alerts/alerta-1/dismiss", {
         status: 409,
