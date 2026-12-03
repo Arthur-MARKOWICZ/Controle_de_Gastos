@@ -84,9 +84,11 @@ private fun MonthClosingFlow(
             )
 
             when (active.step) {
-                MonthClosingStep.SUMMARY -> SummaryStep(active.closing.summary)
-                MonthClosingStep.OVERRUNS -> OverrunsStep(active.closing.overruns)
-                MonthClosingStep.DECISION -> DecisionStep(active.closing.signals)
+                MonthClosingStep.DECISION -> {
+                    SummaryStep(active.closing.summary)
+                    if (active.closing.overruns.isNotEmpty()) OverrunsStep(active.closing.overruns)
+                    DecisionStep(active.closing.signals)
+                }
                 MonthClosingStep.CONTRIBUTE -> ContributeStep(
                     destinations = active.destinations,
                     busy = active.busy,
@@ -98,6 +100,7 @@ private fun MonthClosingFlow(
                 )
                 MonthClosingStep.PERMANENT -> PermanentStep(
                     destinations = active.destinations,
+                    income = active.closing.summary.income,
                     busy = active.busy,
                     onSubmit = { envelopeId, amount, version, done ->
                         scope.launch {
@@ -121,7 +124,6 @@ private fun MonthClosingFlow(
 
             StepActions(
                 active = active,
-                onNext = { controller.goNext() },
                 onBack = { controller.goBack() },
                 onKeep = { scope.launch { controller.keepPlan() } },
                 onContribute = { scope.launch { controller.openContribute() } },
@@ -325,6 +327,7 @@ private fun ContributeStep(
 @Composable
 private fun PermanentStep(
     destinations: List<EnvelopeView>,
+    income: Money,
     busy: Boolean,
     onSubmit: (String, Money, Long, FormResult) -> Unit,
 ) {
@@ -340,7 +343,7 @@ private fun PermanentStep(
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "Altera o valor-base da verba no plano. A soma das bases não pode passar da renda.",
+            "Altera o valor-base da verba no plano. Soma das bases ${Money(destinations.sumOf { it.baseAmount.cents }).toBrl()} de renda ${income.toBrl()}.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -381,7 +384,6 @@ private fun PermanentStep(
 @Composable
 private fun StepActions(
     active: MonthClosingUiState.Active,
-    onNext: () -> Unit,
     onBack: () -> Unit,
     onKeep: () -> Unit,
     onContribute: () -> Unit,
@@ -391,16 +393,6 @@ private fun StepActions(
     val hasLimitUnused = active.closing.signals.any { it.kind == MonthClosingSignalKind.LIMIT_UNUSED }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         when (active.step) {
-            MonthClosingStep.SUMMARY, MonthClosingStep.OVERRUNS -> {
-                Button(
-                    onClick = onNext,
-                    enabled = !active.busy,
-                    modifier = Modifier.height(TouchTarget).fillMaxWidth(),
-                ) { Text("Continuar") }
-                if (active.step != MonthClosingStep.SUMMARY) {
-                    TextButton(onClick = onBack, enabled = !active.busy) { Text("Voltar") }
-                }
-            }
             MonthClosingStep.DECISION -> {
                 Button(
                     onClick = onContribute,
