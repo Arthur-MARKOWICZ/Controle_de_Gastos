@@ -21,7 +21,6 @@ import { Field } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import styles from "./MonthClosingWizard.module.css";
 
-type Step = "resumo" | "estouros" | "decisao";
 type DecisionMode = "choose" | "aporte" | "permanente" | "transformar";
 
 type Props = {
@@ -34,25 +33,6 @@ type Props = {
 
 const LIMIT_UNUSED_COPY =
   "Isso indica que você gastou menos que o limite neste mês. O limite não guarda saldo para o mês seguinte — você pode transformar essa economia em um aporte numa meta.";
-
-function firstStep(closing: MonthClosingDTO): Step {
-  return "resumo";
-}
-
-function nextAfterResumo(closing: MonthClosingDTO): Step {
-  return closing.overruns.length > 0 ? "estouros" : "decisao";
-}
-
-function stepTitle(step: Step, monthLabel: string): string {
-  switch (step) {
-    case "resumo":
-      return `Fechamento de ${monthLabel}`;
-    case "estouros":
-      return "Estouros do mês";
-    case "decisao":
-      return "O que fazer com a sobra";
-  }
-}
 
 function SignalRow({
   signal,
@@ -79,12 +59,11 @@ function SignalRow({
 }
 
 /**
- * Wizard guiado do ritual de fechamento: resumo consumi/apliquei → estouros → decisão.
+ * Página única do ritual de fechamento: resumo consumi/apliquei → sinais/estouros → decisão inline.
  * “Manter” faz só POST ack (sem CONTRIBUTION).
  */
 export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: Props) {
   const monthLabel = formatMonthLabel(closing.month);
-  const [step, setStep] = useState<Step>(() => firstStep(closing));
   const [mode, setMode] = useState<DecisionMode>("choose");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +85,12 @@ export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: 
     () => envelopes.filter((e) => e.role === "OWNER" && !e.archivedAt),
     [envelopes],
   );
+
+  const baseSum = useMemo(
+    () => ownedForBase.reduce((acc, e) => acc + Number(e.baseAmount.amount.replace(".", "")), 0),
+    [ownedForBase],
+  );
+  const baseSumLabel = `Soma das bases ${formatBRL((baseSum / 100).toFixed(2))} de renda ${formatBRL(closing.summary.income)}`;
 
   async function acknowledge() {
     setBusy(true);
@@ -185,65 +170,47 @@ export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: 
     });
   }
 
-  const open = true;
-
   return (
     <Dialog
-      open={open}
+      open
       onClose={() => {
         if (!busy) void acknowledge();
       }}
-      title={stepTitle(step, monthLabel)}
+      title={`Fechamento de ${monthLabel}`}
       variant="modal"
     >
       <div className={styles.wizard} data-testid="month-closing-wizard">
-        <ol className={styles.steps} aria-label="Passos do fechamento">
-          <li data-active={step === "resumo" ? "true" : undefined}>1. Resumo</li>
-          {closing.overruns.length > 0 && (
-            <li data-active={step === "estouros" ? "true" : undefined}>2. Estouros</li>
-          )}
-          <li data-active={step === "decisao" ? "true" : undefined}>
-            {closing.overruns.length > 0 ? "3" : "2"}. Decisão
-          </li>
-        </ol>
-
         {error && <Notice tone="danger">{error}</Notice>}
 
-        {step === "resumo" && (
-          <>
-            <p className={styles.lead}>
-              Veja o que você consumiu e o que aplicou em {monthLabel} antes de decidir o que fazer com a sobra.
-            </p>
-            <dl className={styles.summaryGrid} aria-label="Resumo consumi e apliquei">
-              <div>
-                <dt>Renda</dt>
-                <dd>{formatBRL(closing.summary.income)}</dd>
-              </div>
-              <div>
-                <dt>Consumi</dt>
-                <dd>{formatBRL(closing.summary.expenses)}</dd>
-              </div>
-              <div>
-                <dt>Apliquei</dt>
-                <dd>{formatBRL(closing.summary.applied)}</dd>
-              </div>
-              <div>
-                <dt>Saldo líquido</dt>
-                <dd>{formatBRL(closing.summary.netBalance)}</dd>
-              </div>
-            </dl>
-            <div className={styles.actions}>
-              <Button onClick={() => setStep(nextAfterResumo(closing))}>Continuar</Button>
-              <Button variant="secondary" busy={busy} onClick={() => void acknowledge()}>
-                Manter o plano
-              </Button>
+        <section aria-labelledby="closing-resumo">
+          <h3 id="closing-resumo" className={styles.lead}>
+            Veja o que você consumiu e o que aplicou em {monthLabel} antes de decidir o que fazer com a sobra.
+          </h3>
+          <dl className={styles.summaryGrid} aria-label="Resumo consumi e apliquei">
+            <div>
+              <dt>Renda</dt>
+              <dd>{formatBRL(closing.summary.income)}</dd>
             </div>
-          </>
-        )}
+            <div>
+              <dt>Consumi</dt>
+              <dd>{formatBRL(closing.summary.expenses)}</dd>
+            </div>
+            <div>
+              <dt>Apliquei</dt>
+              <dd>{formatBRL(closing.summary.applied)}</dd>
+            </div>
+            <div>
+              <dt>Saldo líquido</dt>
+              <dd>{formatBRL(closing.summary.netBalance)}</dd>
+            </div>
+          </dl>
+        </section>
 
-        {step === "estouros" && (
-          <>
-            <p className={styles.lead}>Estas verbas ficaram negativas no mês fechado.</p>
+        {closing.overruns.length > 0 && (
+          <section aria-labelledby="closing-estouros">
+            <h3 id="closing-estouros" className={styles.lead}>
+              Estouros do mês
+            </h3>
             <ul className={styles.list} aria-label="Estouros">
               {closing.overruns.map((item) => (
                 <li key={item.envelopeId} className={styles.overrun}>
@@ -256,61 +223,58 @@ export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: 
                 </li>
               ))}
             </ul>
-            <div className={styles.actions}>
-              <Button onClick={() => setStep("decisao")}>Continuar</Button>
-              <Button variant="secondary" busy={busy} onClick={() => void acknowledge()}>
-                Manter o plano
-              </Button>
-            </div>
-          </>
+          </section>
         )}
 
-        {step === "decisao" && mode === "choose" && (
-          <>
-            <p className={styles.lead}>
-              Sinais de sobra do mês. Um aporte pontual não reduz o “não alocado” do plano — use tornar permanente
-              se quiser mudar a base mensal.
-            </p>
-            {closing.signals.length === 0 ? (
-              <p className={styles.hint}>Nenhum sinal de sobra neste fechamento.</p>
-            ) : (
-              <ul className={styles.list} aria-label="Sinais de sobra">
-                {closing.signals.map((signal, index) => (
-                  <SignalRow
-                    key={`${signal.kind}-${signal.envelopeId ?? "portfolio"}-${index}`}
-                    signal={signal}
-                    action={
-                      signal.kind === "LIMIT_UNUSED" && contributionTargets.length > 0 ? (
-                        <Button
-                          variant="text"
-                          onClick={() => openTransform(signal)}
-                        >
-                          Transformar em aporte
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                ))}
-              </ul>
-            )}
-            <div className={styles.actions}>
-              <Button
-                onClick={() => openAporte()}
-                disabled={contributionTargets.length === 0}
-              >
-                Aporte pontual
-              </Button>
-              <Button variant="secondary" onClick={openPermanente} disabled={ownedForBase.length === 0}>
-                Tornar permanente no plano
-              </Button>
-              <Button variant="text" busy={busy} onClick={() => void acknowledge()}>
-                Manter o plano
-              </Button>
-            </div>
-          </>
-        )}
+        <section aria-labelledby="closing-decisao">
+          <h3 id="closing-decisao" className={styles.lead}>
+            O que fazer com a sobra
+          </h3>
 
-        {step === "decisao" && (mode === "aporte" || mode === "transformar") && (
+          {mode === "choose" && (
+            <>
+              <p className={styles.hint}>
+                Um aporte pontual não reduz o “não alocado” do plano — use tornar permanente se quiser mudar a base
+                mensal.
+              </p>
+              {closing.signals.length === 0 ? (
+                <p className={styles.hint}>Nenhum sinal de sobra neste fechamento.</p>
+              ) : (
+                <ul className={styles.list} aria-label="Sinais de sobra">
+                  {closing.signals.map((signal, index) => (
+                    <SignalRow
+                      key={`${signal.kind}-${signal.envelopeId ?? "portfolio"}-${index}`}
+                      signal={signal}
+                      action={
+                        signal.kind === "LIMIT_UNUSED" && contributionTargets.length > 0 ? (
+                          <Button variant="text" onClick={() => openTransform(signal)}>
+                            Transformar em aporte
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+              <div className={styles.actions}>
+                <Button onClick={() => openAporte()} disabled={contributionTargets.length === 0}>
+                  Aporte pontual
+                </Button>
+                <Button variant="secondary" busy={busy} onClick={() => void acknowledge()}>
+                  Manter o plano
+                </Button>
+              </div>
+              <p className={styles.hint}>
+                <Button variant="text" onClick={openPermanente} disabled={ownedForBase.length === 0}>
+                  Tornar permanente no plano
+                </Button>
+                {" · "}
+                {baseSumLabel}
+              </p>
+            </>
+          )}
+
+        {(mode === "aporte" || mode === "transformar") && (
           <form className={styles.form} onSubmit={submitAporte} noValidate>
             <p className={styles.lead}>
               {mode === "transformar" && transformSource
@@ -362,7 +326,7 @@ export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: 
           </form>
         )}
 
-        {step === "decisao" && mode === "permanente" && (
+        {mode === "permanente" && (
           <form className={styles.form} onSubmit={submitPermanente} noValidate>
             <p className={styles.lead}>
               Altera a base mensal da verba no plano. A soma das bases precisa caber na renda.
@@ -407,6 +371,7 @@ export function MonthClosingWizard({ client, closing, envelopes, onDismissed }: 
             </div>
           </form>
         )}
+        </section>
       </div>
     </Dialog>
   );

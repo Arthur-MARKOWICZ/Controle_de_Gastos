@@ -69,7 +69,7 @@ function clientMock(extra: Partial<ApiClient> = {}) {
 }
 
 describe("MonthClosingWizard", () => {
-  it("abre o wizard com resumo consumi/apliquei, estouros e decisão", async () => {
+  it("abre a página única com resumo consumi/apliquei, estouros e decisão", async () => {
     const client = clientMock();
     render(
       <MonthClosingWizard
@@ -87,11 +87,8 @@ describe("MonthClosingWizard", () => {
     expect(within(dialog).getByText(/R\$\s?1\.200,00/)).toBeDefined();
     expect(within(dialog).getByText(/R\$\s?800,00/)).toBeDefined();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
     expect(within(dialog).getByText("Estouros do mês")).toBeDefined();
     expect(within(dialog).getByText("Combustível")).toBeDefined();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
     expect(within(dialog).getByText("O que fazer com a sobra")).toBeDefined();
     expect(within(dialog).getByRole("button", { name: "Aporte pontual" })).toBeDefined();
     expect(within(dialog).getByRole("button", { name: "Tornar permanente no plano" })).toBeDefined();
@@ -126,7 +123,6 @@ describe("MonthClosingWizard", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     const unallocated = screen.getByText("Renda não alocada").closest("li")!;
     expect(unallocated.getAttribute("data-tone")).toBe("accent");
@@ -150,12 +146,12 @@ describe("MonthClosingWizard", () => {
         onDismissed={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     const aporte = screen.getByRole("button", { name: "Aporte pontual" });
     const permanente = screen.getByRole("button", { name: "Tornar permanente no plano" });
     expect(aporte.className).toMatch(/primary/);
-    expect(permanente.className).toMatch(/secondary/);
+    expect(permanente.className).toMatch(/text/);
+    expect(screen.getByText(/Soma das bases/)).toBeDefined();
   });
 
   it("transformar economia em aporte posta CONTRIBUTION sem copy de carry", async () => {
@@ -175,7 +171,6 @@ describe("MonthClosingWizard", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Transformar em aporte" }));
 
     const dialog = screen.getByRole("dialog");
@@ -196,7 +191,7 @@ describe("MonthClosingWizard", () => {
     expect(onDismissed).toHaveBeenCalled();
   });
 
-  it("pula o passo de estouros quando a lista está vazia", () => {
+  it("omite a seção de estouros quando a lista está vazia", () => {
     render(
       <MonthClosingWizard
         client={clientMock()}
@@ -206,14 +201,13 @@ describe("MonthClosingWizard", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByText("O que fazer com a sobra")).toBeDefined();
     expect(screen.queryByText("Estouros do mês")).toBeNull();
   });
 });
 
 describe("MonthClosingGate", () => {
-  it("abre o wizard quando pending=true", async () => {
+  it("abre a página de fechamento quando pending=true", async () => {
     const client = clientMock({
       getMonthClosing: vi.fn().mockResolvedValue(closingPayload()),
     });

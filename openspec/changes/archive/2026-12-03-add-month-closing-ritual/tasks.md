@@ -30,10 +30,19 @@
 - [x] 4.2 Fluxo guiado pós-auth na primeira abertura do mês novo com manter/aporte; verificar cenários de `ui-mobile/month-closing` (alvo Android)
 - [x] 4.3 Marcadores e CTAs alinhados à web (rótulos + tons); verificar teste de UI JVM/Compose aplicável
 
-## 5. Verificação integrada
+## 5. Refactor para página única (opção B)
 
-- [x] 5.1 Rodar verificações documentadas no `README.md` relevantes a backend + web + mobile e confirmar que os testes novos passam
-- [x] 5.2 Conferir que nenhum artefato introduziu cache, fila, cron global ou mudança de carry LIMIT/FIXED
+- [x] 5.1 Web: reescrever `MonthClosingWizard` como página única rolável com seções em ordem fixa (resumo consumi/apliquei + renda não alocada → sinais e estouros → decisão da sobra); verificar cenário "Pending closing opens the closing page" de `ui-web/month-closing`
+- [x] 5.2 Web: decisão da sobra inline na última seção, com "Manter" como padrão, "Aporte pontual" como primário e "Tornar permanente" como link secundário mostrando soma-base vs. renda; verificar que não existe passo/tela extra até a decisão
+- [x] 5.3 Web: atualizar `MonthClosingWizard.test.tsx` e `accessibility.test.tsx` para a página única (seções, rótulos PT, tons accent/success/danger, manter = ack sem CONTRIBUTION); verificar suíte web verde
+- [x] 5.4 Android: reescrever o fluxo em passos como uma tela rolável única com a mesma ordem de seções e decisão inline; verificar cenários de `ui-mobile/month-closing`
+- [x] 5.5 Android: atualizar `MonthClosingControllerTest` e testes de UI aplicáveis para a tela única; verificar testes KMP/JVM verdes
+- [x] 5.6 Confirmar que a API/OpenAPI ficou inalterada (só UI mudou) e que a copy de LIMIT_UNUSED continua sem afirmar carry
+
+## 6. Verificação integrada
+
+- [x] 6.1 Rodar verificações documentadas no `README.md` relevantes a backend + web + mobile após o refactor e confirmar que os testes passam
+- [x] 6.2 Conferir que nenhum artefato introduziu cache, fila, cron global ou mudança de carry LIMIT/FIXED
 
 ## Workflow follow-up
 

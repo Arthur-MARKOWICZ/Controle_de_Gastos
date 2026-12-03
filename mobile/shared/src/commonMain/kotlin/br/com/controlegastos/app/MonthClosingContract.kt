@@ -95,10 +95,8 @@ interface MonthClosingGateway {
     suspend fun applyActions(month: String, actions: MonthClosingActionsInput)
 }
 
-/** Passos do fluxo guiado pós-auth. */
+/** Telas do fechamento: DECISION é a página única (resumo, estouros, sinais e decisão). */
 enum class MonthClosingStep {
-    SUMMARY,
-    OVERRUNS,
     DECISION,
     CONTRIBUTE,
     PERMANENT,
@@ -111,6 +109,8 @@ sealed interface MonthClosingUiState {
         val closing: MonthClosingView,
         val step: MonthClosingStep,
         val destinations: List<EnvelopeView> = emptyList(),
+        /** Soma das bases das verbas próprias; null se não carregou (mostrada ao lado de “tornar permanente”). */
+        val ownedBaseSum: Money? = null,
         val busy: Boolean = false,
         val message: String? = null,
     ) : MonthClosingUiState
@@ -147,7 +147,10 @@ class MonthClosingController(
         state = result.fold(
             onSuccess = { closing ->
                 if (closing.pending) {
-                    MonthClosingUiState.Active(closing, firstStep(closing))
+                    val baseSum = runCatching {
+                        Money(envelopes.listEnvelopes(null).filter { it.isOwner }.sumOf { it.baseAmount.cents })
+                    }.getOrNull()
+                    MonthClosingUiState.Active(closing, firstStep(closing), ownedBaseSum = baseSum)
                 } else {
                     MonthClosingUiState.Idle
                 }
@@ -157,29 +160,10 @@ class MonthClosingController(
         )
     }
 
-    fun goNext() {
-        val active = state as? MonthClosingUiState.Active ?: return
-        val next = when (active.step) {
-            MonthClosingStep.SUMMARY ->
-                if (active.closing.overruns.isNotEmpty()) MonthClosingStep.OVERRUNS
-                else MonthClosingStep.DECISION
-            MonthClosingStep.OVERRUNS -> MonthClosingStep.DECISION
-            else -> return
-        }
-        state = active.copy(step = next, message = null)
-    }
-
     fun goBack() {
         val active = state as? MonthClosingUiState.Active ?: return
-        val previous = when (active.step) {
-            MonthClosingStep.OVERRUNS -> MonthClosingStep.SUMMARY
-            MonthClosingStep.DECISION ->
-                if (active.closing.overruns.isNotEmpty()) MonthClosingStep.OVERRUNS
-                else MonthClosingStep.SUMMARY
-            MonthClosingStep.CONTRIBUTE, MonthClosingStep.PERMANENT -> MonthClosingStep.DECISION
-            else -> return
-        }
-        state = active.copy(step = previous, message = null)
+        if (active.step == MonthClosingStep.DECISION) return
+        state = active.copy(step = MonthClosingStep.DECISION, message = null)
     }
 
     suspend fun keepPlan(): Boolean {
@@ -284,7 +268,7 @@ class MonthClosingController(
             .isSuccess
     }
 
-    private fun firstStep(closing: MonthClosingView) = MonthClosingStep.SUMMARY
+    private fun firstStep(closing: MonthClosingView) = MonthClosingStep.DECISION
 
     companion object {
         private val ACCUMULATING = setOf(
