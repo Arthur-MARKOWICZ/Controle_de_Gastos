@@ -15,7 +15,7 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway {
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -316,6 +316,31 @@ class AndroidApiGateway(
             },
             hasNext = body.optBoolean("hasNext", false),
         )
+    }
+
+    // -------------------------------------------------------- fechamento do mês
+
+    override suspend fun loadClosing(month: String?): MonthClosingView {
+        val body = client.requestJson(
+            "GET",
+            "/api/v1/month-closing",
+            query = mapOf("month" to month),
+            failure = "Não foi possível carregar o fechamento do mês",
+        )
+        return readMonthClosing(body)
+    }
+
+    override suspend fun acknowledge(month: String) {
+        client.request("POST", "/api/v1/month-closing/$month/ack")
+            .orThrow("Não foi possível confirmar o fechamento")
+    }
+
+    override suspend fun applyActions(month: String, actions: MonthClosingActionsInput) {
+        client.request(
+            "POST",
+            "/api/v1/month-closing/$month/actions",
+            jsonBody = actions.toJson(),
+        ).orThrow("Não foi possível aplicar as ações do fechamento")
     }
 
     // ------------------------------------------------------------------ renda
@@ -787,3 +812,64 @@ private fun money(json: JSONObject) = Money.fromApiAmount(json.getString("amount
 
 private fun role(api: String) =
     if (api.equals("PARTICIPANT", ignoreCase = true)) EnvelopeRole.PARTICIPANT else EnvelopeRole.OWNER
+
+/** Parsing do GET `/month-closing`; dinheiro vem como string decimal, não objeto Money. */
+internal fun readMonthClosing(body: JSONObject): MonthClosingView {
+    val summary = body.getJSONObject("summary")
+    return MonthClosingView(
+        month = body.getString("month"),
+        pending = body.getBoolean("pending"),
+        summary = MonthClosingSummaryView(
+            income = Money.fromApiAmount(summary.getString("income")),
+            expenses = Money.fromApiAmount(summary.getString("expenses")),
+            applied = Money.fromApiAmount(summary.getString("applied")),
+            netBalance = Money.fromApiAmount(summary.getString("netBalance")),
+        ),
+        signals = body.getJSONArray("signals").mapObjects { signal ->
+            val kind = MonthClosingSignalKind.fromApiOrNull(signal.getString("kind"))
+                ?: error("Sinal de fechamento desconhecido: ${signal.getString("kind")}")
+            MonthClosingSignalView(
+                kind = kind,
+                amount = Money.fromApiAmount(signal.getString("amount")),
+                envelopeId = signal.optStringOrNull("envelopeId"),
+                name = signal.optStringOrNull("name"),
+            )
+        },
+        overruns = body.getJSONArray("overruns").mapObjects { overrun ->
+            MonthClosingOverrunView(
+                envelopeId = overrun.getString("envelopeId"),
+                name = overrun.getString("name"),
+                purpose = overrun.getString("purpose"),
+                amount = Money.fromApiAmount(overrun.getString("amount")),
+            )
+        },
+    )
+}
+
+private fun MonthClosingActionsInput.toJson(): String = JSONObject()
+    .put(
+        "contributions",
+        JSONArray().also { array ->
+            contributions.forEach { item ->
+                array.put(
+                    JSONObject()
+                        .put("envelopeId", item.envelopeId)
+                        .put("amount", item.amount.toApiAmount()),
+                )
+            }
+        },
+    )
+    .put(
+        "baseAdjustments",
+        JSONArray().also { array ->
+            baseAdjustments.forEach { item ->
+                array.put(
+                    JSONObject()
+                        .put("envelopeId", item.envelopeId)
+                        .put("newBaseAmount", item.newBaseAmount.toApiAmount())
+                        .put("version", item.version),
+                )
+            }
+        },
+    )
+    .toString()

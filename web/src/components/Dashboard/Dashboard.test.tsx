@@ -13,6 +13,11 @@ const pendingState = vi.hoisted(() => ({
   confirm: null as null | ((id: string) => Promise<unknown>),
 }));
 
+const monthClosingState = vi.hoisted(() => ({
+  pending: false as boolean,
+  payload: null as null | Record<string, unknown>,
+}));
+
 const envelopesHook = vi.hoisted(() => ({
   envelopes: [] as Array<{
     id: string;
@@ -118,6 +123,20 @@ vi.mock("../../lib/api", async (importOriginal) => {
       listAlerts: () => Promise.resolve({ items: alertsState.items }),
       listPendingOccurrences: () => Promise.resolve({ current: pendingState.current, overdue: [] }),
       confirmOccurrence: (id: string) => pendingState.confirm!(id),
+      getMonthClosing: () =>
+        Promise.resolve(
+          monthClosingState.payload ?? {
+            month: "2026-10",
+            pending: monthClosingState.pending,
+            summary: { income: "0.00", expenses: "0.00", applied: "0.00", netBalance: "0.00" },
+            signals: [],
+            overruns: [],
+          },
+        ),
+      acknowledgeMonthClosing: () => {
+        monthClosingState.pending = false;
+        return Promise.resolve();
+      },
       dismissAlert: (id: string) => {
         alertsState.items = alertsState.items.filter((alert) => alert.id !== id);
         return Promise.resolve();
@@ -161,6 +180,8 @@ beforeEach(resetHooks);
 beforeEach(() => {
   pendingState.current = [];
   pendingState.confirm = () => Promise.resolve({ id: "o1", status: "CONFIRMED", ledgerEntryId: "l1" });
+  monthClosingState.pending = false;
+  monthClosingState.payload = null;
 });
 
 afterEach(() => {
@@ -346,5 +367,48 @@ describe("Dashboard", () => {
       expect(ledgerHook.refresh).toHaveBeenCalled();
       expect(envelopesHook.refresh).toHaveBeenCalled();
     });
+  });
+
+  it("apresenta o fechamento do mês quando pending=true na Visão geral", async () => {
+    monthClosingState.pending = true;
+    monthClosingState.payload = {
+      month: "2026-10",
+      pending: true,
+      summary: { income: "5000.00", expenses: "1200.00", applied: "800.00", netBalance: "3000.00" },
+      signals: [{ kind: "UNALLOCATED_INCOME", amount: "100.00" }],
+      overruns: [],
+    };
+
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect(await screen.findByTestId("month-closing-wizard")).toBeDefined();
+    expect(screen.getByText("Consumi")).toBeDefined();
+  });
+
+  it("não mostra o ritual de fechamento quando pending=false", async () => {
+    monthClosingState.pending = false;
+
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Visão geral" })).toBeDefined());
+    expect(screen.queryByTestId("month-closing-wizard")).toBeNull();
+  });
+
+  it("não reabre o fechamento após manter o plano", async () => {
+    monthClosingState.pending = true;
+    monthClosingState.payload = {
+      month: "2026-10",
+      pending: true,
+      summary: { income: "5000.00", expenses: "100.00", applied: "50.00", netBalance: "4850.00" },
+      signals: [],
+      overruns: [],
+    };
+
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByTestId("month-closing-wizard");
+    fireEvent.click(screen.getByRole("button", { name: "Manter o plano" }));
+
+    await waitFor(() => expect(screen.queryByTestId("month-closing-wizard")).toBeNull());
   });
 });

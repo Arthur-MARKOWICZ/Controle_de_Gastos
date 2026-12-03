@@ -133,6 +133,14 @@ vi.mock("../lib/api", async (importOriginal) => {
       downloadReport: vi.fn(),
       listAlerts: vi.fn().mockResolvedValue({ items: [] }),
       dismissAlert: vi.fn().mockResolvedValue(undefined),
+      listPendingOccurrences: vi.fn().mockResolvedValue({ current: [], overdue: [] }),
+      getMonthClosing: vi.fn().mockResolvedValue({
+        month: "2026-10",
+        pending: false,
+        summary: { income: "0.00", expenses: "0.00", applied: "0.00", netBalance: "0.00" },
+        signals: [],
+        overruns: [],
+      }),
     }),
   };
 });
