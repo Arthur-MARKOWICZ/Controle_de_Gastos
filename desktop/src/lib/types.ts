@@ -137,3 +137,14 @@ export type RecurringEntryInput = {
   dayOfMonth: number;
   description: string | null;
 };
+
+export type ExtraIncome = {
+  id: string;
+  amount: string;
+  currency: string;
+  description: string;
+  date: string;
+  competence: string;
+};
+
+export type ExtraIncomeList = { entries: ExtraIncome[]; total: string; currency: string };

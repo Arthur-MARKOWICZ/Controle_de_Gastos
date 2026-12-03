@@ -12,13 +12,15 @@ type Props = {
   error?: string | null;
   /** Renda da própria sessão; participante não configura a renda de outro usuário. */
   onConfigureIncome?: () => void;
+  /** Abre o painel de rendas extras do mês (ADR-0038). */
+  onManageExtraIncome?: () => void;
 };
 
 /**
  * Resumo único do mês em 4 KPIs simétricos (3B — Command Center):
  * renda, já reservado, não alocado e uso da renda.
  */
-export function MonthSummary({ summary, income, month, monthLabel, loading, error, onConfigureIncome }: Props) {
+export function MonthSummary({ summary, income, month, monthLabel, loading, error, onConfigureIncome, onManageExtraIncome }: Props) {
   const effectiveIncome = summary?.income ?? income;
   const incomeText = effectiveIncome ? formatBRL(effectiveIncome.amount) : "Renda não configurada";
   const vigency = effectiveIncome
@@ -44,6 +46,11 @@ export function MonthSummary({ summary, income, month, monthLabel, loading, erro
           {onConfigureIncome && (
             <Button variant="text" className={styles.editButton} onClick={onConfigureIncome}>
               {actionLabel}
+            </Button>
+          )}
+          {onManageExtraIncome && (
+            <Button variant="text" className={styles.editButton} onClick={onManageExtraIncome}>
+              Entradas extras
             </Button>
           )}
         </div>
