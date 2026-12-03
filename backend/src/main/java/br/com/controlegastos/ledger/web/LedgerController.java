@@ -7,6 +7,7 @@ import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.ledger.application.ExpenseSuggestionService;
 import br.com.controlegastos.ledger.application.LedgerService;
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -108,7 +109,7 @@ public class LedgerController {
         try { return YearMonth.parse(month); } catch (DateTimeParseException e) { throw new IllegalArgumentException("Mês inválido"); }
     }
 
-    record MoneyDTO(String amount, String currency) {}
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
     record GoalProgressDTO(MoneyDTO plannedAmount, MoneyDTO contributedAmount, MoneyDTO remainingAmount, int percent) {
         static GoalProgressDTO from(LedgerService.GoalProgress progress) {

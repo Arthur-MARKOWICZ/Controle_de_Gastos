@@ -4,6 +4,8 @@ import br.com.controlegastos.ledger.application.LedgerService;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerKind;
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -50,6 +52,7 @@ public class LedgerEntryController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(schema = @Schema(implementation = RegisterEntryBody.class)))
     EntryResponse create(@PathVariable UUID id, @RequestBody JsonNode body) {
         LedgerKind kind = kindField(body, "kind");
         Money amount = MoneyJson.required(body, "amount");
@@ -77,7 +80,14 @@ public class LedgerEntryController {
         try { return LocalDate.parse(raw); } catch (Exception e) { throw new IllegalArgumentException("Data inválida, use YYYY-MM-DD"); }
     }
 
-    record MoneyDTO(String amount, String currency) {}
+    // Só documentação do contrato (ADR-0037): a leitura continua manual via JsonNode.
+    record RegisterEntryBody(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LedgerKind kind,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) MoneyDTO amount,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date") String occurredAt,
+            @Schema(nullable = true) String description) {}
+
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
     record EntryResponse(UUID id, UUID envelopeId, String kind, MoneyDTO amount, String occurredAt, String description, UUID authorId, Instant createdAt, boolean targetJustReached) {
         static EntryResponse from(LedgerEntry e, boolean targetJustReached) {
             return new EntryResponse(e.id(), e.envelopeId(), e.kind().name(),
