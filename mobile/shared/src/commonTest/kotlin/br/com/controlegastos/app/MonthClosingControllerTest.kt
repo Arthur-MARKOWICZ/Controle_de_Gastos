@@ -38,19 +38,29 @@ class MonthClosingControllerTest {
     ) : MonthClosingGateway {
         var ackMonths = mutableListOf<String>()
         var actions = mutableListOf<Pair<String, MonthClosingActionsInput>>()
-        override suspend fun loadClosing(month: String?) = closing
+        var failing = false
+        override suspend fun loadClosing(month: String?): MonthClosingView {
+            if (failing) error("rede")
+            return closing
+        }
         override suspend fun acknowledge(month: String) {
+            if (failing) error("rede")
             ackMonths += month
             closing = closing.copy(pending = false)
         }
         override suspend fun applyActions(month: String, actions: MonthClosingActionsInput) {
+            if (failing) error("rede")
             this.actions += month to actions
             closing = closing.copy(pending = false)
         }
     }
 
     private class FakeEnvelopes(var items: List<EnvelopeView> = emptyList()) : EnvelopeGateway {
-        override suspend fun listEnvelopes(month: YearMonth?) = items
+        var failing = false
+        override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> {
+            if (failing) error("rede")
+            return items
+        }
         override suspend fun createEnvelope(envelope: NewEnvelope) = error("não usado")
         override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit) = error("não usado")
         override suspend fun archiveEnvelope(id: String) = error("não usado")
@@ -175,5 +185,131 @@ class MonthClosingControllerTest {
         val kept = controller.accumulatingOwned(listOf(ownedGoal, participantGoal, limit))
 
         assertEquals(listOf("g1"), kept.map { it.id })
+    }
+
+    private val overrun = MonthClosingOverrunView("e1", "Mercado", "LIMIT", Money.fromApiAmount("-10.00"))
+
+    @Test
+    fun `network failure on load leaves the app usable`() = runSuspend {
+        val controller = MonthClosingController(FakeClosing().apply { failing = true }, FakeEnvelopes())
+
+        controller.checkPending()
+
+        assertIs<MonthClosingUiState.Idle>(controller.state)
+    }
+
+    @Test
+    fun `goBack walks the steps in reverse`() = runSuspend {
+        val controller = MonthClosingController(FakeClosing(sampleClosing(overruns = listOf(overrun))), FakeEnvelopes(listOf(goal())))
+        controller.checkPending()
+        controller.goBack() // SUMMARY: sem passo anterior
+        controller.goNext()
+        controller.goNext()
+        assertEquals(MonthClosingStep.DECISION, assertIs<MonthClosingUiState.Active>(controller.state).step)
+        controller.goNext() // DECISION: sem próximo
+        controller.goBack()
+        assertEquals(MonthClosingStep.OVERRUNS, assertIs<MonthClosingUiState.Active>(controller.state).step)
+        controller.goBack()
+        assertEquals(MonthClosingStep.SUMMARY, assertIs<MonthClosingUiState.Active>(controller.state).step)
+        controller.goNext()
+        controller.goNext()
+        controller.openContribute()
+        controller.goBack()
+        assertEquals(MonthClosingStep.DECISION, assertIs<MonthClosingUiState.Active>(controller.state).step)
+    }
+
+    @Test
+    fun `goBack from decision skips overruns when empty`() = runSuspend {
+        val controller = MonthClosingController(FakeClosing(sampleClosing()), FakeEnvelopes())
+        controller.checkPending()
+        controller.goNext()
+
+        controller.goBack()
+
+        assertEquals(MonthClosingStep.SUMMARY, assertIs<MonthClosingUiState.Active>(controller.state).step)
+    }
+
+    @Test
+    fun `actions are ignored when no closing is active`() = runSuspend {
+        val controller = MonthClosingController(FakeClosing(), FakeEnvelopes())
+
+        controller.goNext()
+        controller.goBack()
+        controller.openContribute()
+        controller.openPermanent()
+
+        assertFalse(controller.keepPlan())
+        assertFalse(controller.contribute("g1", Money.fromApiAmount("1.00")))
+        assertFalse(controller.makePermanent("g1", Money.fromApiAmount("1.00"), 1))
+        assertIs<MonthClosingUiState.Idle>(controller.state)
+    }
+
+    @Test
+    fun `keepPlan failure keeps the flow open with a message`() = runSuspend {
+        val closing = FakeClosing(sampleClosing())
+        val controller = MonthClosingController(closing, FakeEnvelopes())
+        controller.checkPending()
+        closing.failing = true
+
+        assertFalse(controller.keepPlan())
+
+        val active = assertIs<MonthClosingUiState.Active>(controller.state)
+        assertFalse(active.busy)
+        assertEquals("Não foi possível manter o plano agora.", active.message)
+    }
+
+    @Test
+    fun `openContribute and openPermanent report envelope load failures`() = runSuspend {
+        val envelopes = FakeEnvelopes()
+        val controller = MonthClosingController(FakeClosing(sampleClosing()), envelopes)
+        controller.checkPending()
+        envelopes.failing = true
+
+        controller.openContribute()
+        assertEquals("Não foi possível carregar as verbas para aporte.", assertIs<MonthClosingUiState.Active>(controller.state).message)
+        controller.openPermanent()
+        assertEquals("Não foi possível carregar as verbas.", assertIs<MonthClosingUiState.Active>(controller.state).message)
+    }
+
+    @Test
+    fun `contribute rejects zero and reports gateway failure`() = runSuspend {
+        val closing = FakeClosing(sampleClosing())
+        val controller = MonthClosingController(closing, FakeEnvelopes(listOf(goal())))
+        controller.checkPending()
+
+        assertFalse(controller.contribute("g1", Money(0)))
+        assertEquals("Informe um valor maior que zero.", assertIs<MonthClosingUiState.Active>(controller.state).message)
+
+        closing.failing = true
+        assertFalse(controller.contribute("g1", Money.fromApiAmount("5.00")))
+        assertEquals("Não foi possível registrar o aporte.", assertIs<MonthClosingUiState.Active>(controller.state).message)
+    }
+
+    @Test
+    fun `tornar permanente posts base adjustment and dismisses`() = runSuspend {
+        val closing = FakeClosing(sampleClosing())
+        val controller = MonthClosingController(closing, FakeEnvelopes(listOf(goal())))
+        controller.checkPending()
+        controller.openPermanent()
+        assertEquals(listOf("g1"), assertIs<MonthClosingUiState.Active>(controller.state).destinations.map { it.id })
+
+        assertTrue(controller.makePermanent("g1", Money.fromApiAmount("300.00"), 1))
+
+        val adjustment = closing.actions.single().second.baseAdjustments.single()
+        assertEquals("g1", adjustment.envelopeId)
+        assertEquals(1L, adjustment.version)
+        assertIs<MonthClosingUiState.Dismissed>(controller.state)
+    }
+
+    @Test
+    fun `makePermanent failure keeps the flow open`() = runSuspend {
+        val closing = FakeClosing(sampleClosing())
+        val controller = MonthClosingController(closing, FakeEnvelopes())
+        controller.checkPending()
+        closing.failing = true
+
+        assertFalse(controller.makePermanent("g1", Money.fromApiAmount("300.00"), 1))
+
+        assertEquals("Não foi possível tornar a mudança permanente.", assertIs<MonthClosingUiState.Active>(controller.state).message)
     }
 }
