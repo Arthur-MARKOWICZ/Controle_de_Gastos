@@ -179,7 +179,7 @@ aplicativo por subdomínio com Certbot/HTTPS. Consulte o
 O módulo `income` permite configurar a renda do mês corrente, consultar o valor
 efetivo em qualquer mês e navegar pelo histórico de alterações. Dinheiro usa
 `BigDecimal`/`NUMERIC(19,2)` e strings decimais na API. Consulte o contrato em
-[`docs/api/openapi.yaml`](docs/api/openapi.yaml) e a decisão em
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml) (gerado do código, ADR-0037) e a decisão em
 [`docs/decisions/0006-valores-monetarios-decimais-e-renda-mensal.md`](docs/decisions/0006-valores-monetarios-decimais-e-renda-mensal.md).
 
 ## Estado do aplicativo móvel

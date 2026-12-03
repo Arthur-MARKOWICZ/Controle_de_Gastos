@@ -16,7 +16,9 @@
     "auth-login": "tsx src/login-cli.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "gen:api": "openapi-typescript ../docs/api/openapi.yaml -o src/generated/api.d.ts",
+    "check:api": "openapi-typescript ../docs/api/openapi.yaml -o node_modules/.cache/api.d.ts && diff -u src/generated/api.d.ts node_modules/.cache/api.d.ts || (echo \"Tipos do MCP defasados: rode pnpm gen:api\" && exit 1)"
   },
   "engines": {
     "node": ">=24"
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "4.1.11",
+    "openapi-typescript": "7.13.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^4.1.11"

@@ -34,6 +34,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.1")
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation("org.springframework.modulith:spring-modulith-starter-jpa")
     implementation("org.bouncycastle:bcprov-jdk18on:1.84")
@@ -61,6 +62,10 @@ dependencyManagement {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Os 512 MB padrão estouram com os contextos Spring em cache da suíte completa.
+    maxHeapSize = "1g"
+    // ADR-0037: `make api-contract-regenerate` repassa a flag ao teste de contrato.
+    systemProperty("openapi.regenerate", System.getProperty("openapi.regenerate") ?: "false")
 }
 
 // Testes unitários: tudo que roda sem Docker. Os `*IntegrationTest` sobem

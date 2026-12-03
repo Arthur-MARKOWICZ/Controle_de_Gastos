@@ -37,6 +37,12 @@ jobs:
       # Docker do runner. É o que o pre-commit deliberadamente não roda.
       # `check` roda a suíte completa, o relatório JaCoCo e o limite de
       # cobertura do ADR-0030.
+      # ADR-0037: falha cedo se docs/api/openapi.yaml divergir do código.
+      - name: Verificar contrato OpenAPI
+        run: |
+          set -Eeuo pipefail
+          make api-contract-check
+
       - name: Testar backend
         run: |
           set -Eeuo pipefail
@@ -177,6 +183,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd mcp && pnpm install --frozen-lockfile
+
+      # ADR-0037: os tipos gerados precisam bater com docs/api/openapi.yaml.
+      - name: Verificar tipos gerados do contrato
+        run: |
+          set -Eeuo pipefail
+          make mcp-api-types-check
 
       - name: Verificar mcp
         run: |
