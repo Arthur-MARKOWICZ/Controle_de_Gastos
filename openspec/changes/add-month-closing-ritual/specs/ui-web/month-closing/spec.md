@@ -2,28 +2,30 @@
 
 ## Purpose
 
-Guia o titular na web pelo fechamento do mês anterior na primeira abertura do
+Apresenta ao titular na web, em página única, o fechamento do mês anterior na primeira abertura do
 mês novo, com sinais coloridos distintos e ações de manter, aportar pontual ou
 tornar permanente no plano.
 
 ## ADDED Requirements
 
-### Requirement: Guided closing steps on the web
-When month-closing is pending for the owner, the web app SHALL present a guided
-flow with: (1) closed-month resumo consumi/apliquei, (2) overrun list when any,
-(3) decision on surplus. The flow MUST be dismissible via “manter” without
-forcing a contribution.
+### Requirement: Single-page closing on the web
+When month-closing is pending for the owner, the web app SHALL present one
+scrollable page with sections in fixed order: (1) closed-month resumo
+consumi/apliquei with unallocated income, (2) signals and overruns when any,
+(3) decision on surplus inline in the last section. The page MUST be
+dismissible via “manter” without forcing a contribution, and MUST NOT require
+an extra step or screen to reach the surplus decision.
 
-#### Scenario: Pending closing opens the wizard
+#### Scenario: Pending closing opens the closing page
 - **GIVEN** the owner has pending closing for the previous month
 - **WHEN** they complete sign-in and land on the authenticated web shell in the new month
-- **THEN** the closing wizard is shown before or over the main dashboard work
-- **AND** steps include resumo, estouros (if any) and decisão
+- **THEN** the closing page is shown before or over the main dashboard work
+- **AND** sections include resumo, sinais/estouros (if any) and decisão, all on the same page
 
 #### Scenario: Manter dismisses without contribution UI commit
-- **GIVEN** the closing wizard is open
+- **GIVEN** the closing page is open
 - **WHEN** the owner chooses manter / dispensar
-- **THEN** the wizard closes
+- **THEN** the page closes
 - **AND** the client acknowledges the closed month without posting a CONTRIBUTION
 
 ### Requirement: Visually distinct surplus markers
@@ -35,17 +37,17 @@ limite”, “Meta abaixo do plano”).
 
 #### Scenario: Three kinds rendered with distinct tones
 - **GIVEN** the closing payload includes UNALLOCATED_INCOME "100.00", LIMIT_UNUSED "80.00" and GOAL_UNDERFUNDED "150.00"
-- **WHEN** the owner views the surplus step
+- **WHEN** the owner views the closing page
 - **THEN** each kind has a distinct visual tone matching accent, success and danger respectively
 - **AND** each row has a Portuguese label identifying the kind
 
 ### Requirement: One-shot contribution is the primary surplus action
-On the surplus step, the primary action SHALL be registering a pontual
+In the surplus decision section, the primary action SHALL be registering a pontual
 CONTRIBUTION into an owned accumulating envelope. Changing baseAmount MUST be a
 secondary control labeled as making the change permanent in the plan.
 
 #### Scenario: Primary CTA is aporte pontual
-- **GIVEN** the surplus step with UNALLOCATED_INCOME "100.00" and an owned GOAL
+- **GIVEN** the surplus decision section with UNALLOCATED_INCOME "100.00" and an owned GOAL
 - **WHEN** the owner views available actions
 - **THEN** the primary control starts a one-shot contribution flow
 - **AND** a secondary control offers tornar permanente no plano

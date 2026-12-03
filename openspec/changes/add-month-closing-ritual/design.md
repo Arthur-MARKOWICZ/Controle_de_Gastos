@@ -118,12 +118,18 @@ Sem valores monetários. Entra no inventário de privacidade / exclusão de cont
 
 - Após autenticação, no shell/overview: `GET month-closing` (default mês
   anterior).
-- Se `pending=true` → abrir wizard; senão, seguir.
+- Se `pending=true` → abrir a página de fechamento; senão, seguir.
 - Não usar storage local como fonte de verdade do ack (só a API); local MAY
   evitar flicker na mesma sessão.
 - Desktop / MCP: não chamam neste change.
 
 ### 7. Visual
+
+Layout escolhido: **página única** (web) / lista rolável (Android), seções em
+ordem fixa: resumo consumi/apliquei + renda não alocada → sinais e estouros →
+decisão da sobra inline (sem passo extra). Padrão “Manter”; primário “Aporte
+pontual”; “Tornar permanente” como link secundário, com a soma-base vs. renda
+visível ao lado. Contrato da API inalterado.
 
 Tokens existentes: `--accent` (renda não alocada), `--success` (LIMIT_UNUSED),
 `--danger` (GOAL_UNDERFUNDED). Rótulos em português além da cor
@@ -149,7 +155,7 @@ Tokens existentes: `--accent` (renda não alocada), `--success` (LIMIT_UNUSED),
 - **[Trade-off] Sem cron** → Quem nunca abre o app no mês novo não vê o ritual
   até abrir — aceito de propósito para carga leve.
 - **[Trade-off] FIXED fora de LIMIT_UNUSED** → Evita celebrar “economia” em
-  compromisso fixo não pago; overruns de FIXED continuam no passo 2.
+  compromisso fixo não pago; overruns de FIXED continuam na seção de estouros.
 
 ## Migration Plan
 
