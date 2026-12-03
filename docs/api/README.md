@@ -1,8 +1,12 @@
 # Contrato HTTP
 
-O contrato executável inicial está em [`openapi.yaml`](openapi.yaml). Ele cobre
-cadastro, login, renovação, logout, conta atual, configuração/consulta de renda,
-histórico paginado e exportação de relatórios. Os downloads exigem `from`, `to`
+O contrato está em [`openapi.yaml`](openapi.yaml), **gerado do código** do
+backend (ADR-0037). Não edite o arquivo à mão: rode
+`make api-contract-regenerate` após mudar um endpoint e commite o diff;
+`make api-contract-check` (e o CI) reprova se o snapshot divergir do código.
+Ele cobre todas as operações de `/api/v1`, entre elas cadastro, login,
+renovação, logout, conta atual, renda, histórico paginado e exportação de
+relatórios. Os downloads exigem `from`, `to`
 e `format=csv|xlsx`; eles nunca incluem descrições de gastos, e-mails ou
 lançamentos logicamente excluídos.
 

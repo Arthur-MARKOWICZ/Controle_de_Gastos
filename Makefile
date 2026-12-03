@@ -1,4 +1,4 @@
-.PHONY: test check hooks pre-commit backend-test backend-check backend-unit-test web-test web-check mcp-test mcp-check deploy-check mobile-check mobile-unit-test desktop-test desktop-check desktop-skip infra-up infra-down
+.PHONY: test check hooks pre-commit backend-test backend-check api-contract-check api-contract-regenerate backend-unit-test web-test web-check mcp-test mcp-check mcp-api-types-check deploy-check mobile-check mobile-unit-test desktop-test desktop-check desktop-skip infra-up infra-down
 
 test: backend-test web-test mcp-test
 
@@ -13,6 +13,14 @@ backend-test:
 # Suíte completa + relatório e limite de cobertura JaCoCo (ADR-0030).
 backend-check:
 	cd backend && ./gradlew check
+
+# ADR-0037: reprova se docs/api/openapi.yaml divergir do contrato gerado.
+api-contract-check:
+	cd backend && ./gradlew test --tests '*ApiContractIntegrationTest' --tests '*ApiDocsProductionDefaultTest'
+
+# Regrava docs/api/openapi.yaml a partir do código.
+api-contract-regenerate:
+	cd backend && ./gradlew test --tests '*ApiContractIntegrationTest' -Dopenapi.regenerate=true
 
 # Só o que roda sem Docker; os *IntegrationTest ficam de fora.
 backend-unit-test:
@@ -29,7 +37,11 @@ web-check:
 mcp-test:
 	cd mcp && pnpm test
 
-mcp-check:
+# ADR-0037: reprova se mcp/src/generated/api.d.ts divergir de docs/api/openapi.yaml.
+mcp-api-types-check:
+	cd mcp && pnpm check:api
+
+mcp-check: mcp-api-types-check
 	cd mcp && pnpm test:coverage
 	cd mcp && pnpm build
 
