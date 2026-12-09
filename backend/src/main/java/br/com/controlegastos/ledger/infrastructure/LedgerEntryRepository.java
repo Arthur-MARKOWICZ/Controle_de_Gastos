@@ -122,6 +122,47 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
                 filter.author().name(), pageable);
     }
 
+    @Query("""
+        SELECT e FROM LedgerEntry e
+        WHERE e.kind = br.com.controlegastos.ledger.domain.LedgerKind.EXPENSE
+          AND e.occurredAt BETWEEN :from AND :to
+          AND e.deletedAt IS NULL
+          AND (
+            e.ownerId = :userId OR EXISTS (
+              SELECT 1 FROM EnvelopeParticipant participant
+              WHERE participant.envelopeId = e.envelopeId AND participant.userId = :userId
+            )
+          )
+          AND (:filterText = false OR LOWER(e.description) LIKE :pattern ESCAPE '\\')
+          AND (:author = 'ANY' OR (:author = 'ME' AND e.authorId = :userId) OR (:author = 'OTHERS' AND e.authorId <> :userId))
+          AND (:hasAfter = false OR e.occurredAt < :afterDate
+            OR (e.occurredAt = :afterDate AND (e.createdAt < :afterCreatedAt
+              OR (e.createdAt = :afterCreatedAt AND e.id < :afterId))))
+        ORDER BY e.occurredAt DESC, e.createdAt DESC, e.id DESC
+        """)
+    java.util.List<LedgerEntry> findTimeline(
+            @Param("userId") UUID userId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("filterText") boolean filterText,
+            @Param("pattern") String pattern,
+            @Param("author") String author,
+            @Param("hasAfter") boolean hasAfter,
+            @Param("afterDate") LocalDate afterDate,
+            @Param("afterCreatedAt") java.time.Instant afterCreatedAt,
+            @Param("afterId") UUID afterId,
+            Pageable limit);
+
+    /** Feed por keyset: gastos visíveis estritamente após a posição (nula = início), na ordem do feed. */
+    default java.util.List<LedgerEntry> findTimeline(UUID userId, LocalDate from, LocalDate to, HistoryFilter filter,
+            LocalDate afterDate, java.time.Instant afterCreatedAt, UUID afterId, int limit) {
+        boolean hasAfter = afterDate != null;
+        return findTimeline(userId, from, to, filter.textPattern() != null,
+                filter.textPattern() != null ? filter.textPattern() : "", filter.author().name(), hasAfter,
+                hasAfter ? afterDate : LocalDate.EPOCH, hasAfter ? afterCreatedAt : java.time.Instant.EPOCH,
+                hasAfter ? afterId : new UUID(0, 0), org.springframework.data.domain.PageRequest.of(0, limit));
+    }
+
     /** Soma dos gastos ativos do histórico com os mesmos filtros de {@link #findHistory}. */
     @Query(value = """
         SELECT COALESCE(SUM(e.amount), 0) FROM ledger_entry e

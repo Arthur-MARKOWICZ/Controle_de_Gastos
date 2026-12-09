@@ -612,6 +612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/limit-spending-pace": {
         parameters: {
             query?: never;
@@ -1324,6 +1340,24 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+        };
+        TimelineItemResponse: {
+            /** Format: uuid */
+            id?: string;
+            type?: string;
+            occurredAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            amount?: components["schemas"]["Dto"];
+            description?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            /** Format: uuid */
+            authorId?: string;
+        };
+        TimelinePageResponse: {
+            items?: components["schemas"]["TimelineItemResponse"][];
+            nextCursor?: string;
         };
         LimitSpendingPaceRow: {
             /** Format: uuid */
@@ -2679,6 +2713,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CurrentUserResponse"];
+                };
+            };
+        };
+    };
+    timeline: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                types?: string;
+                q?: string;
+                author?: string;
+                cursor?: string;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TimelinePageResponse"];
                 };
             };
         };
