@@ -78,22 +78,18 @@ public class LedgerController {
                 .reduce(Money.zero(), Money::add);
 
         var incomeOpt = incomes.findEffective(userId, ym);
-        Money unallocated;
+        Money fixedIncome = incomeOpt.map(income -> income.amount()).orElse(Money.zero());
+        Money unallocated = fixedIncome.add(incomes.extraTotal(userId, ym)).subtract(allocated);
+        if (unallocated.isNegative()) unallocated = Money.zero();
         IncomeDTO incomeDTO = null;
         BigDecimal usagePct = BigDecimal.ZERO;
         if (incomeOpt.isPresent()) {
-            var income = incomeOpt.get();
-            Money incomeAmount = income.amount();
-            unallocated = incomeAmount.subtract(allocated);
-            if (unallocated.isNegative()) unallocated = Money.zero();
-            incomeDTO = new IncomeDTO(incomeAmount.toPlainString(), incomeAmount.currency(), ym.toString(), income.changedAt());
-            if (!incomeAmount.equals(Money.zero())) {
+            incomeDTO = new IncomeDTO(fixedIncome.toPlainString(), fixedIncome.currency(), ym.toString(), incomeOpt.get().changedAt());
+            if (!fixedIncome.equals(Money.zero())) {
                 usagePct = allocated.amount()
                         .multiply(BigDecimal.valueOf(100))
-                        .divide(incomeAmount.amount(), 2, RoundingMode.HALF_UP);
+                        .divide(fixedIncome.amount(), 2, RoundingMode.HALF_UP);
             }
-        } else {
-            unallocated = Money.zero();
         }
 
         return new SummaryResponse(

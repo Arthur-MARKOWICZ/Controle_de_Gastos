@@ -70,7 +70,8 @@ public class MonthClosingService {
         }
 
         List<Envelope> activeOwned = owned.stream().filter(envelope -> !envelope.isArchived()).toList();
-        Money income = incomes.findEffective(userId, closed).map(snapshot -> snapshot.amount()).orElse(Money.zero());
+        Money income = incomes.findEffective(userId, closed).map(snapshot -> snapshot.amount()).orElse(Money.zero())
+                .add(incomes.extraTotal(userId, closed));
         Money allocated = activeOwned.stream()
                 .map(envelope -> ledger.provisionFor(envelope, closed))
                 .reduce(Money.zero(), Money::add);

@@ -62,6 +62,29 @@ class MonthClosingServiceTest {
     @BeforeEach
     void setUp() {
         service = new MonthClosingService(envelopes, ledger, entries, acks, authentication, incomes, clock);
+        org.mockito.Mockito.lenient().when(incomes.extraTotal(any(), any())).thenReturn(Money.zero());
+    }
+
+    @Test
+    @DisplayName("UNALLOCATED_INCOME soma as rendas extras da competência fechada")
+    void unallocatedIncomeIncludesExtraIncome() {
+        when(authentication.currentUserId()).thenReturn(owner);
+        Envelope only = owned("Tudo", EnvelopePurpose.LIMIT, "4900.00");
+        stubOwnedActive(List.of(only));
+        when(incomes.findEffective(owner, CLOSED))
+                .thenReturn(Optional.of(new IncomeSnapshot(Money.brl("5000.00"), CLOSED, CREATED)));
+        when(incomes.extraTotal(owner, CLOSED)).thenReturn(Money.brl("800.00"));
+        when(ledger.provisionFor(only, CLOSED)).thenReturn(Money.brl("4900.00"));
+        stubEmptyMonthSums(only);
+        stubAvailable(only, "4900.00");
+        stubHistorySummary("5800.00", "0.00", "0.00");
+        when(acks.existsByOwnerIdAndMonth(owner, "2026-11")).thenReturn(false);
+
+        MonthClosing closing = service.getClosing(CLOSED);
+
+        assertThat(signal(closing, MonthClosingSignalKind.UNALLOCATED_INCOME).amount().toPlainString())
+                .isEqualTo("900.00");
+        assertThat(closing.summary().income().toPlainString()).isEqualTo("5800.00");
     }
 
     @Test

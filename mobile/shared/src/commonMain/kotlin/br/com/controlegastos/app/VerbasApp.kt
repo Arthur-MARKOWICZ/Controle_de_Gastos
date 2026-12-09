@@ -389,6 +389,7 @@ private fun SignedInApp(
                         controller = financeController,
                         sharing = gateways.sharing,
                         recurring = gateways.recurring,
+                        extraIncome = gateways.extraIncome,
                         today = today,
                         onOpenEntries = { go(Route.EnvelopeEntries(it.id, it.name)) },
                         onOpenHistory = { backStack = backStack.selectTopLevel(Route.History) },

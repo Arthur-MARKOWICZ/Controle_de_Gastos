@@ -48,6 +48,7 @@ private sealed interface MonthDialog {
     data class DiscardOccurrence(val item: PendingOccurrenceView) : MonthDialog
     data class Create(val purpose: EnvelopePurpose, val allowed: List<EnvelopePurpose>) : MonthDialog
     data object Income : MonthDialog
+    data object ExtraIncome : MonthDialog
     data object Glossary : MonthDialog
 }
 
@@ -71,6 +72,7 @@ internal fun MonthWorkspaceScreen(
     sharing: SharingGateway,
     today: String,
     recurring: RecurringGateway = UnavailableGateway,
+    extraIncome: ExtraIncomeGateway = UnavailableGateway,
     onOpenEntries: (EnvelopeView) -> Unit,
     onOpenHistory: () -> Unit = {},
     onNotify: (String) -> Unit,
@@ -316,7 +318,13 @@ internal fun MonthWorkspaceScreen(
                         "Confira o que já está reservado antes do próximo gasto.",
                     )
                 }
-                item { IncomeSummaryCard(dashboard) { dialog = MonthDialog.Income } }
+                item {
+                    IncomeSummaryCard(
+                        dashboard,
+                        onConfigureIncome = { dialog = MonthDialog.Income },
+                        onExtraIncome = { dialog = MonthDialog.ExtraIncome },
+                    )
+                }
                 item { NegativeBalanceAlert(dashboard.envelopes) }
                 // O estouro precisa aparecer onde a pessoa começa o dia, não só
                 // na aba Verbas; dispensar aqui dispensa nas duas telas.
@@ -454,6 +462,13 @@ internal fun MonthWorkspaceScreen(
         MonthDialog.Income -> IncomeFormDialog(
             current = controller.dashboard?.income?.amount,
             onSubmit = { amount, result -> submit(result) { controller.saveIncome(amount); null } },
+            onDismiss = { dialog = null },
+        )
+        MonthDialog.ExtraIncome -> ExtraIncomeDialog(
+            month = controller.month,
+            today = today,
+            gateway = extraIncome,
+            onChanged = { reload() },
             onDismiss = { dialog = null },
         )
         MonthDialog.Glossary -> GlossaryDialog { dialog = null }

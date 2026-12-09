@@ -15,7 +15,7 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway {
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -505,6 +505,43 @@ class AndroidApiGateway(
         client.request("POST", "/api/v1/recurring-occurrences/$id/discard")
             .orThrow("Não foi possível descartar a pendência")
     }
+
+    // ---------------------------------------------------------- rendas extras
+
+    override suspend fun listExtraIncome(month: YearMonth): ExtraIncomeListView {
+        val body = client.requestJson(
+            "GET", "/api/v1/income/extra?month=${month.toApiMonth()}",
+            failure = "Não foi possível carregar as rendas extras",
+        )
+        return ExtraIncomeListView(
+            entries = body.getJSONArray("entries").mapObjects(::readExtraIncome),
+            total = Money.fromApiAmount(body.getString("total")),
+        )
+    }
+
+    override suspend fun createExtraIncome(input: NewExtraIncome): ExtraIncomeView = readExtraIncome(
+        client.requestJson(
+            "POST", "/api/v1/income/extra",
+            jsonBody = JSONObject()
+                .put("amount", input.amount.toApiAmount())
+                .put("description", input.description)
+                .put("date", input.date)
+                .toString(),
+            failure = "Não foi possível registrar a renda extra",
+        ),
+    )
+
+    override suspend fun deleteExtraIncome(id: String) {
+        client.request("DELETE", "/api/v1/income/extra/$id").orThrow("Não foi possível remover a renda extra")
+    }
+
+    private fun readExtraIncome(json: JSONObject) = ExtraIncomeView(
+        id = json.getString("id"),
+        amount = Money.fromApiAmount(json.getString("amount")),
+        description = json.getString("description"),
+        date = json.getString("date"),
+        competence = json.getString("competence"),
+    )
 
     // ------------------------------------------------------------- relatórios
 
