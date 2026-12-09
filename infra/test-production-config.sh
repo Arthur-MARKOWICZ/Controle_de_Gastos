@@ -60,7 +60,7 @@ assert_contains "$WORKFLOW_FILE" 'AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }
 assert_contains "$WORKFLOW_FILE" 'POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}' 'workflow deve receber POSTGRES_PASSWORD do GitHub Secrets'
 assert_contains "$WORKFLOW_FILE" "'bash -se'" 'segredos devem ser enviados pelo stdin do SSH, não na linha de comando'
 assert_contains "$WORKFLOW_FILE" "ALTER ROLE %I WITH PASSWORD %L" 'workflow deve aplicar a senha ao volume PostgreSQL já inicializado'
-assert_contains "$WORKFLOW_FILE" 'wait_for_http http://127.0.0.1:8080/actuator/health/readiness backend' 'deploy deve aguardar readiness do backend'
+assert_contains "$WORKFLOW_FILE" 'wait_for_http http://127.0.0.1:8083/actuator/health/readiness backend' 'deploy deve aguardar readiness do backend'
 assert_contains "$WORKFLOW_FILE" 'build_with_retry' 'deploy deve repetir o docker build quando o Maven Central devolver 429'
 assert_contains "$BACKEND_DOCKERFILE" 'until ./gradlew dependencies --no-daemon; do' 'Dockerfile do backend deve repetir o download de dependências após recusa HTTP'
 assert_contains "$BACKEND_GRADLE_PROPERTIES" 'systemProp.org.gradle.internal.repository.max.tentatives=10' 'Gradle deve repetir resolução HTTP ao receber 429 do Maven Central'
