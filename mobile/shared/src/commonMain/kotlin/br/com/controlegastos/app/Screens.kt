@@ -74,6 +74,7 @@ internal fun MonthWorkspaceScreen(
     today: String,
     recurring: RecurringGateway = UnavailableGateway,
     extraIncome: ExtraIncomeGateway = UnavailableGateway,
+    homeNote: HomeNoteController? = null,
     onOpenEntries: (EnvelopeView) -> Unit,
     onOpenHistory: () -> Unit = {},
     onNotify: (String) -> Unit,
@@ -326,6 +327,7 @@ internal fun MonthWorkspaceScreen(
                         onExtraIncome = { dialog = MonthDialog.ExtraIncome },
                     )
                 }
+                homeNote?.let { item { HomeNoteCard(it) } }
                 item { NegativeBalanceAlert(dashboard.envelopes) }
                 // O estouro precisa aparecer onde a pessoa começa o dia, não só
                 // na aba Verbas; dispensar aqui dispensa nas duas telas.

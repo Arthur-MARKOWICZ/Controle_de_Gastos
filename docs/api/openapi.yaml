@@ -6,6 +6,35 @@ servers:
 - url: http://localhost
   description: Generated server url
 paths:
+  /api/v1/users/me/note:
+    get:
+      tags:
+      - user-note-controller
+      operationId: readNote
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/NoteResponse"
+    put:
+      tags:
+      - user-note-controller
+      operationId: saveNote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/NoteResponse"
   /api/v1/notifications/web-push/subscriptions:
     put:
       tags:
@@ -1431,6 +1460,19 @@ paths:
           description: OK
 components:
   schemas:
+    NoteRequest:
+      type: object
+      properties:
+        text:
+          type: string
+    NoteResponse:
+      type: object
+      properties:
+        text:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
     Keys:
       type: object
       properties:

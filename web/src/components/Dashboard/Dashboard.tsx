@@ -34,6 +34,7 @@ import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
 import { PendingOccurrences } from "../PendingOccurrences/PendingOccurrences";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 import { PersistentAlerts } from "../PersistentAlerts/PersistentAlerts";
+import { HomeNote } from "../HomeNote/HomeNote";
 import { MonthClosingGate } from "../MonthClosingWizard/MonthClosingGate";
 
 const ARCHIVE_MESSAGE =
@@ -330,6 +331,9 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
             )}
           </div>
         )}
+
+        {/* Fora do bloco de carga: a nota não depende do mês e não deve remontar ao trocá-lo. */}
+        <HomeNote client={api} />
 
         <div className={styles.contentGrid} aria-busy={busy || undefined}>
           <section id="verbas" className={styles.panel} aria-label="Suas verbas" aria-labelledby="verbas-titulo">

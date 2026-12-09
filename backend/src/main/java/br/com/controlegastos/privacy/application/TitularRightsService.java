@@ -41,6 +41,10 @@ public class TitularRightsService {
         payload.put("webPushSubscriptions", exportWebPushSubscriptions(userId));
         payload.put("stockLots", exportStockLots(userId));
         payload.put("cdbPositions", exportCdbPositions(userId));
+        Map<String, Object> note = exportUserNote(userId);
+        if (note != null) {
+            payload.put("userNote", note);
+        }
         return payload;
     }
 
@@ -57,6 +61,7 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM envelope WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM user_note WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM envelope_participant WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM income_revision WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM monthly_income WHERE owner_id = ?", userId);
@@ -199,6 +204,20 @@ public class TitularRightsService {
                     row.put("lastReminderDate", rs.getDate("last_reminder_date") == null
                             ? null
                             : rs.getDate("last_reminder_date").toLocalDate().toString());
+                    row.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
+                    return row;
+                },
+                userId);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    /** Só existe quando a pessoa gravou uma anotação. */
+    private Map<String, Object> exportUserNote(UUID userId) {
+        List<Map<String, Object>> rows = jdbc.query(
+                "SELECT text, updated_at FROM user_note WHERE user_id = ?",
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("text", rs.getString("text"));
                     row.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
                     return row;
                 },

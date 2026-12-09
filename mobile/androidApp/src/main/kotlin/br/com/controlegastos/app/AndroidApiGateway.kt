@@ -15,7 +15,7 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway {
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -427,6 +427,21 @@ class AndroidApiGateway(
 
     override suspend fun hasExpenseToday(): Boolean = readHasExpense(
         client.requestJson("GET", "/api/v1/notifications/today", failure = "Não foi possível consultar os gastos de hoje"),
+    )
+
+    // ------------------------------------------------------------ anotação
+
+    override suspend fun loadUserNote(): UserNoteView = readUserNote(
+        client.requestJson("GET", "/api/v1/users/me/note", failure = "Não foi possível carregar as anotações"),
+    )
+
+    override suspend fun saveUserNote(text: String): UserNoteView = readUserNote(
+        client.requestJson(
+            "PUT",
+            "/api/v1/users/me/note",
+            jsonBody = userNoteJson(text),
+            failure = "Não foi possível salvar as anotações",
+        ),
     )
 
     // ------------------------------------------------------ compartilhamento
