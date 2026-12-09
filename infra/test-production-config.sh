@@ -46,8 +46,8 @@ AUTH_ATTEMPT_HMAC_SECRET=validation-only-attempt-secret-at-least-32-bytes \
 NEXT_PUBLIC_API_URL=https://gastos.example.com \
 docker compose --project-name controle-gastos -f "$COMPOSE_FILE" config >"$RESOLVED_COMPOSE"
 
-test "$(grep -Fc 'host_ip: 127.0.0.1' "$RESOLVED_COMPOSE")" -eq 3 \
-  || fail 'as três portas do Compose devem permanecer publicadas apenas em loopback'
+test "$(grep -Fc 'host_ip: 127.0.0.1' "$RESOLVED_COMPOSE")" -eq 4 \
+  || fail 'as quatro portas do Compose devem permanecer publicadas apenas em loopback'
 assert_contains "$RESOLVED_COMPOSE" 'target: 5432' 'PostgreSQL deve publicar somente sua porta esperada'
 assert_contains "$RESOLVED_COMPOSE" 'target: 8080' 'backend deve publicar somente sua porta esperada'
 assert_contains "$RESOLVED_COMPOSE" 'target: 3000' 'web deve publicar somente sua porta esperada'
@@ -60,7 +60,7 @@ assert_contains "$WORKFLOW_FILE" 'AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }
 assert_contains "$WORKFLOW_FILE" 'POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}' 'workflow deve receber POSTGRES_PASSWORD do GitHub Secrets'
 assert_contains "$WORKFLOW_FILE" "'bash -se'" 'segredos devem ser enviados pelo stdin do SSH, não na linha de comando'
 assert_contains "$WORKFLOW_FILE" "ALTER ROLE %I WITH PASSWORD %L" 'workflow deve aplicar a senha ao volume PostgreSQL já inicializado'
-assert_contains "$WORKFLOW_FILE" 'wait_for_http http://127.0.0.1:8080/actuator/health/readiness backend' 'deploy deve aguardar readiness do backend'
+assert_contains "$WORKFLOW_FILE" 'wait_for_http http://127.0.0.1:8083/actuator/health/readiness backend' 'deploy deve aguardar readiness do backend'
 assert_contains "$WORKFLOW_FILE" 'build_with_retry' 'deploy deve repetir o docker build quando o Maven Central devolver 429'
 assert_contains "$BACKEND_DOCKERFILE" 'until ./gradlew dependencies --no-daemon; do' 'Dockerfile do backend deve repetir o download de dependências após recusa HTTP'
 assert_contains "$BACKEND_GRADLE_PROPERTIES" 'systemProp.org.gradle.internal.repository.max.tentatives=10' 'Gradle deve repetir resolução HTTP ao receber 429 do Maven Central'

@@ -101,10 +101,12 @@ app:
       client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
 
 management:
+  server:
+    port: 8081 # Prometheus (vps-infra); porta separada, fora do proxy
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
