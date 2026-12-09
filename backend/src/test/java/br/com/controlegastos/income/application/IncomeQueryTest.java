@@ -32,4 +32,17 @@ class IncomeQueryTest {
         assertThat(query.extraTotal(owner, YearMonth.of(2026, 12))).isEqualTo(Money.brl("5800.00"));
         assertThat(query.extraTotal(owner, YearMonth.of(2027, 1))).isEqualTo(Money.zero());
     }
+
+    @Test
+    void extraEntriesMapsRepositoryRowsToSnapshotsWithoutExposingTheEntity() {
+        IncomeEntry entry = entry("1200.00");
+        LocalDate from = LocalDate.of(2026, 12, 1);
+        LocalDate to = LocalDate.of(2026, 12, 31);
+        when(extras.findTimeline(owner, from, to, "%13%", null, null, null, 3)).thenReturn(List.of(entry));
+
+        List<IncomeQuery.ExtraIncomeSnapshot> result = query.extraEntries(owner, from, to, "%13%", null, null, null, 3);
+
+        assertThat(result).containsExactly(new IncomeQuery.ExtraIncomeSnapshot(
+                entry.id(), Money.brl("1200.00"), "Extra", LocalDate.of(2026, 12, 5), Instant.EPOCH));
+    }
 }

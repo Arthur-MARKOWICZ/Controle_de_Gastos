@@ -399,12 +399,17 @@ public class LedgerService implements LedgerReportingQuery {
 
     private static final int MAX_SEARCH_LENGTH = 140;
 
-    private LedgerEntryRepository.HistoryFilter historyFilter(HistorySearch search) {
-        String query = search.query() == null ? "" : search.query().strip();
+    /** Padrão LIKE (minúsculas, curingas escapados) da busca textual, ou nulo se vazia; máximo 140 caracteres. */
+    static String searchPattern(String raw) {
+        String query = raw == null ? "" : raw.strip();
         if (query.length() > MAX_SEARCH_LENGTH) {
             throw new IllegalArgumentException("A busca deve ter no máximo 140 caracteres");
         }
-        String pattern = query.isEmpty() ? null : "%" + escapeLike(query.toLowerCase(java.util.Locale.ROOT)) + "%";
+        return query.isEmpty() ? null : "%" + escapeLike(query.toLowerCase(java.util.Locale.ROOT)) + "%";
+    }
+
+    private LedgerEntryRepository.HistoryFilter historyFilter(HistorySearch search) {
+        String pattern = searchPattern(search.query());
         UUID envelopeId = null;
         if (search.envelopeId() != null && !search.envelopeId().isBlank()) {
             try {

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 115 — Linha do tempo (histórico unificado)</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--muted:#e9ecf1;--fg:#111315;--fg2:#525965;--border:#dde1e7;--accent:#1f3a73;--accent-soft:#e9eef8;--coral:#bd2d28;--coral-soft:#fceaea;--ok:#1d6b52;--ok-soft:#e6f4ef;--warn:#9a5b13;--warn-soft:#faf1e4;--roxo:#5b3e7a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:2rem;line-height:1.15;margin:0 0 8px}
+h2{font-size:1.35rem;margin:48px 0 12px;padding-top:16px;border-top:1px solid var(--border)}
+h3{font-size:1.05rem;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{color:var(--fg2);font-size:1.1rem}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
+.tag.be{background:var(--ok-soft);color:var(--ok)}.tag.fe{background:var(--accent-soft)}.tag.mob{background:var(--warn-soft);color:var(--warn)}.tag.qa{background:var(--muted);color:var(--fg2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0}
+ul{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
+code{background:var(--muted);padding:1px 5px;border-radius:4px;font-size:.88em}
+.issue{display:grid;grid-template-columns:44px 1fr;gap:12px}
+.num{width:36px;height:36px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700}
+.meta{font-size:.85rem;color:var(--fg2);margin-top:8px}
+/* mock */
+.mock{max-width:560px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.mock-head{padding:14px 16px;border-bottom:1px solid var(--border)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:.85rem}
+.seg span{padding:5px 12px}.seg .on{background:var(--accent);color:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{font-size:.78rem;padding:3px 10px;border:1px solid var(--border);border-radius:999px;color:var(--fg2)}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.strip{display:flex;gap:16px;padding:10px 16px;background:var(--bg);font-size:.82rem;color:var(--fg2);border-bottom:1px solid var(--border)}
+.strip b{display:block;color:var(--fg);font-size:1rem}
+.day{position:sticky;top:0;background:var(--bg);padding:6px 16px;font-size:.78rem;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)}
+.ev{display:grid;grid-template-columns:32px 1fr auto;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);align-items:center}
+.ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.ic.out{background:var(--coral-soft);color:var(--coral)}.ic.in{background:var(--ok-soft);color:var(--ok)}.ic.sys{background:var(--muted);color:var(--fg2)}.ic.edit{background:var(--warn-soft);color:var(--warn)}
+.ev small{display:block;color:var(--fg2);font-size:.8rem}
+.val{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}.val.in{color:var(--ok)}.val.out{color:var(--fg)}
+.strike{text-decoration:line-through;color:var(--fg2)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--surface)}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}th{background:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<span class="tag">Issue #115</span><span class="tag qa">Rascunho de ideia</span>
+<h1>Histórico → “Linha do tempo” unificada</h1>
+<p class="lead">A issue original só tem o título “melhoria na parte de histórico” e o corpo está vazio. Este documento reformula a ideia, aponta melhorias de UX/UI e backend e quebra o trabalho em sub-issues.</p>
+
+<h2>1. Ponto de partida: o que já existe</h2>
+<div class="note"><b>Atenção:</b> a lista cronológica “mais recente primeiro” <b>já existe</b> na <code>HistoryPage</code> (web) e <code>HistoryScreen</code> (Android): agrupa por dia com “Hoje/Ontem”, tem busca, filtros (verba, autor, excluídos), agrupar por natureza, editar, excluir e ver revisões. Porém ela só mostra <b>gastos</b> (<code>LedgerEntry</code>). Repetir isso como “visão extra” seria duplicar. A ideia nova precisa acrescentar algo.</div>
+<div class="grid">
+<div class="card"><h3>Limitações hoje</h3><ul>
+<li>Só gastos: rendas, rendas extras (13º, férias, freela), fechamentos de mês, recorrências confirmadas e anotações ficam em telas separadas.</li>
+<li>Edições e exclusões só aparecem abrindo as revisões de cada item.</li>
+<li>Paginação por <code>page</code>/<code>size=10</code>: com dados novos entrando, itens duplicam ou somem entre páginas.</li>
+<li>Padrão do período é “início do mês até hoje”; sem atalhos de período rápidos além do mês anterior.</li>
+<li>Cabeçalho de dia não mostra total do dia.</li>
+</ul></div>
+<div class="card"><h3>Proposta reformulada</h3><p>Nova visão <b>“Linha do tempo”</b> dentro de Histórico (alternador <i>Lista · Linha do tempo</i>): um feed único, do mais recente para o mais antigo, com <b>tudo que aconteceu na conta</b>: gastos, rendas, rendas extras, fechamentos, recorrências, edições e exclusões, cada um com ícone e cor próprios, filtráveis por tipo.</p><p>A lista atual continua como está (visão de análise); a linha do tempo é a visão de “o que aconteceu”.</p></div>
+</div>
+
+<h2>2. Protótipo da visão</h2>
+<div class="mock" role="img" aria-label="Protótipo da linha do tempo">
+<div class="mock-head"><div class="seg"><span>Lista</span><span class="on">Linha do tempo</span></div>
+<div class="chips"><span class="chip on">Tudo</span><span class="chip">Gastos</span><span class="chip">Rendas</span><span class="chip">Fechamentos</span><span class="chip">Edições</span><span class="chip">7 dias ▾</span></div></div>
+<div class="strip"><div>Entradas<b>R$ 5.200,00</b></div><div>Saídas<b>R$ 1.842,30</b></div><div>Saldo<b>R$ 3.357,70</b></div></div>
+<div class="day"><span>Hoje · 09 dez</span><span>− R$ 86,40</span></div>
+<div class="ev"><div class="ic out">↓</div><div>Mercado<small>Alimentação · você · 14:12</small></div><div class="val out">− R$ 86,40</div></div>
+<div class="ev"><div class="ic edit">✎</div><div>Gasto editado: Uber<small>R$ 30,00 → R$ 34,50 · 10:03</small></div><div class="val out">+ R$ 4,50</div></div>
+<div class="day"><span>Ontem · 08 dez</span><span>+ R$ 1.200,00</span></div>
+<div class="ev"><div class="ic in">↑</div><div>Renda extra · 13º salário<small>Dez/2026 · 18:40</small></div><div class="val in">+ R$ 1.200,00</div></div>
+<div class="ev"><div class="ic sys">⟳</div><div>Recorrência confirmada: Internet<small>Compromisso fixo · 09:00</small></div><div class="val out">− R$ 119,90</div></div>
+<div class="day"><span>30 nov</span><span>—</span></div>
+<div class="ev"><div class="ic sys">✓</div><div>Mês de novembro fechado<small>Soma-base vs renda · sobrou R$ 420,00</small></div><div class="val">Ver</div></div>
+<div class="ev"><div class="ic out">↓</div><div><span class="strike">Cinema</span> <small style="display:inline">excluído</small><small>Lazer · você · 21:15</small></div><div class="val strike">R$ 52,00</div></div>
+</div>
+
+<h2>3. Melhorias propostas (UX / UI)</h2>
+<div class="grid">
+<div class="card"><h3>Hierarquia e leitura</h3><ul><li>Cabeçalho de dia fixo (sticky) com total líquido do dia.</li><li>Valor alinhado à direita, números tabulares; entradas em verde, saídas em tinta neutra (coral reservado a alerta/excluído).</li><li>Ícone + rótulo textual, nunca só cor (daltonismo, WCAG).</li></ul></div>
+<div class="card"><h3>Filtro por tipo em chips</h3><ul><li>Chips visíveis (não escondidos em “Filtros”), multi-seleção, estado na URL.</li><li>Atalhos de período: Hoje, 7 dias, Este mês, Mês anterior.</li></ul></div>
+<div class="card"><h3>Resumo do período</h3><p>Faixa com Entradas, Saídas e Saldo do período filtrado, reaproveitando <code>/history/summary</code>.</p></div>
+<div class="card"><h3>Ações sem sair do feed</h3><ul><li>Toque expande o item: detalhes, editar, excluir, ver revisões.</li><li>Eventos de sistema levam à tela de origem (verba, renda, fechamento).</li></ul></div>
+<div class="card"><h3>Estados</h3><ul><li>Skeleton ao carregar, vazio com ação (“Registrar gasto”), erro com “Tentar de novo”.</li><li>“Carregar mais” por cursor, sem saltos de itens.</li></ul></div>
+<div class="card"><h3>Acessibilidade e mobile</h3><ul><li>Lista semântica (<code>ol</code>), <code>aria-live</code> ao filtrar, foco visível.</li><li>Alvos de 44px; mesma visão no Android (Compose).</li></ul></div>
+</div>
+
+<h2>4. Desenho de backend (simples, sem tabela nova na v1)</h2>
+<div class="card">
+<ul>
+<li><b>Endpoint:</b> <code>GET /api/v1/timeline?from&amp;to&amp;types=EXPENSE,INCOME,...&amp;q&amp;cursor&amp;size</code>, somente leitura.</li>
+<li><b>Agregação em um <code>TimelineService</code>:</b> cada módulo (ledger, income, month-closing, recurring, audit) devolve seus eventos do período; o service junta e ordena por <code>(occurredAt desc, id desc)</code>. Sem interface/Impl, sem mapper: <code>record TimelineEvent</code> com <code>static from(...)</code> e <code>enum TimelineType</code>.</li>
+<li><b>Paginação por cursor</b> (keyset <code>occurredAt+id</code>, token opaco) no lugar de <code>page/size</code>: estável com inserções novas.</li>
+<li><b>Autorização:</b> respeitar o compartilhamento atual (dono vs participante; autor “eu/outros”).</li>
+<li><b>Performance:</b> conferir índices em <code>occurred_at</code> por tabela antes de qualquer view/tabela materializada. Se a união ficar lenta, evoluir para tabela <code>timeline_event</code> alimentada por eventos de domínio (fica como débito consciente).</li>
+<li><b>Dinheiro/data:</b> <code>BigDecimal</code>/<code>Money</code> existente; datas no fuso America/Sao_Paulo como no resto do app.</li>
+</ul></div>
+
+<h2>5. Sub-issues sugeridas</h2>
+<p>Ordem sugerida: 1 → 2 → 3 → 4 → 5; 6, 7 e 8 podem andar em paralelo depois da 3.</p>
+
+<div style="display:grid;gap:12px">
+
+<div class="card issue"><div class="num">1</div><div><span class="tag be">Backend</span><h3>Endpoint de linha do tempo com paginação por cursor</h3>
+<p>Criar <code>GET /api/v1/timeline</code> que une gastos e rendas (incluindo extras) em ordem decrescente, com filtro por período e tipos e cursor opaco. Contrato documentado no OpenAPI/spec.</p>
+<div class="meta">Pronto quando: ordenação estável com empate de horário, teste de cursor sem duplicar/perder item, respeita dono/participante.</div></div></div>
+
+<div class="card issue"><div class="num">2</div><div><span class="tag be">Backend</span><h3>Eventos de sistema e de auditoria no feed</h3>
+<p>Incluir fechamento de mês, recorrência confirmada, edição (a partir de <code>LedgerEntryRevision</code>) e exclusão lógica como tipos do feed, com texto resumido de “antes → depois”.</p>
+<div class="meta">Depende de: 1. Pronto quando: cada tipo tem teste e o filtro <code>types</code> funciona para todos.</div></div></div>
+
+<div class="card issue"><div class="num">3</div><div><span class="tag fe">Web</span><h3>Alternador Lista · Linha do tempo na HistoryPage</h3>
+<p>Adicionar a visão em <code>/history?view=timeline</code>, agrupada por dia (Hoje/Ontem), cabeçalho sticky com total do dia, ícone/cor por tipo e valor à direita. A lista atual permanece intacta.</p>
+<div class="meta">Depende de: 1. Reaproveitar <code>PageHeader</code>, <code>Notice</code>, <code>formatBRL</code> e tokens do tema claro/escuro.</div></div></div>
+
+<div class="card issue"><div class="num">4</div><div><span class="tag fe">Web</span><h3>Chips de tipo, atalhos de período e busca</h3>
+<p>Filtros por tipo em chips multi-seleção, atalhos (Hoje, 7 dias, Mês, Mês anterior) e busca com debounce; tudo persistido na URL (compartilhável, botão voltar funciona).</p>
+<div class="meta">Depende de: 3.</div></div></div>
+
+<div class="card issue"><div class="num">5</div><div><span class="tag fe">Web</span><h3>Carregar mais, skeleton, vazio e erro</h3>
+<p>“Carregar mais” via cursor, skeleton no primeiro load, estado vazio com CTA, erro com tentativa de novo, <code>aria-live</code> ao trocar filtros e navegação por teclado.</p>
+<div class="meta">Depende de: 3. Pronto quando: auditoria a11y sem pendência.</div></div></div>
+
+<div class="card issue"><div class="num">6</div><div><span class="tag fe">Web</span><h3>Resumo do período (Entradas, Saídas, Saldo)</h3>
+<p>Faixa no topo da linha do tempo com os totais do período filtrado. Estender <code>/history/summary</code> para incluir rendas ou criar o resumo dentro do endpoint da timeline.</p>
+<div class="meta">Depende de: 1.</div></div></div>
+
+<div class="card issue"><div class="num">7</div><div><span class="tag fe">Web</span><h3>Item expansível com ações e links de origem</h3>
+<p>Expandir mostra detalhes e ações (editar, excluir, revisões) para gastos e link “abrir” para rendas, fechamentos e verbas. Reutilizar os diálogos atuais de edição e exclusão.</p>
+<div class="meta">Depende de: 3.</div></div></div>
+
+<div class="card issue"><div class="num">8</div><div><span class="tag mob">Android</span><h3>Linha do tempo no app (Compose)</h3>
+<p>Mesma visão em <code>HistoryScreen</code>, com a lógica de agrupamento no controller compartilhado (como <code>groupHistoryByDay</code>) e testes unitários no <code>commonTest</code>.</p>
+<div class="meta">Depende de: 1 e 2. Pode ficar para um segundo ciclo.</div></div></div>
+
+<div class="card issue"><div class="num">9</div><div><span class="tag qa">Spec / QA</span><h3>OpenSpec e testes de ponta a ponta</h3>
+<p>Abrir a change via <code>/openspec-propose</code> (delta em <code>ledger</code> e <code>ui-web</code>), teste de contrato do endpoint e um fluxo e2e: registrar gasto, editar, excluir e ver os 3 eventos no topo.</p></div></div>
+
+<div class="card issue"><div class="num">10</div><div><span class="tag be">Backend</span><h3>(Opcional) Exportar a linha do tempo em CSV</h3>
+<p>Aproveitar o módulo <code>reporting</code> para exportar o período filtrado. Só se houver demanda.</p></div></div>
+</div>
+
+<h2>6. Decisões em aberto</h2>
+<table>
+<tr><th>Pergunta</th><th>Sugestão</th></tr>
+<tr><td>Ordenar por quando o fato ocorreu (<code>occurredAt</code>) ou por quando foi registrado?</td><td>Por <code>occurredAt</code>; edições e exclusões entram no horário em que foram feitas.</td></tr>
+<tr><td>A linha do tempo substitui a lista?</td><td>Não. Duas visões: lista para analisar, linha do tempo para acompanhar.</td></tr>
+<tr><td>Incluir anotações livres (#116) e alertas?</td><td>Fora da v1; entram como novos <code>TimelineType</code> depois.</td></tr>
+<tr><td>Participantes de verba compartilhada veem eventos de renda do dono?</td><td>Não; só eventos das verbas que participam.</td></tr>
+<tr><td>Ideias futuras</td><td>Desfazer exclusão pelo feed, agrupamento semanal e destaque de gastos atípicos.</td></tr>
+</table>
+</main>
+</body>
+</html>
