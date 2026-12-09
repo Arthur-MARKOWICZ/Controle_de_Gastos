@@ -1,6 +1,7 @@
 package br.com.controlegastos.ledger.web;
 
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Schema;
 import tools.jackson.databind.JsonNode;
 
 /** Leitura e escrita de dinheiro como {amount: "0.00", currency: "BRL"} (ADR-0006). */
@@ -9,7 +10,7 @@ final class MoneyJson {
     private MoneyJson() {
     }
 
-    record Dto(String amount, String currency) {
+    record Dto(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {
         static Dto of(Money money) {
             return new Dto(money.toPlainString(), money.currency());
         }

@@ -1,44 +1,15 @@
 import { parseRefreshCookie, readSetCookieHeaders } from "./cookies.js";
+import type { components } from "./generated/api.js";
 import type { SessionStore } from "./session-store.js";
 
-export type Money = {
-  amount: string;
-  currency: "BRL";
-};
+// Tipos derivados do contrato (ADR-0037): `pnpm gen:api` regenera a partir de docs/api/openapi.yaml.
+type Schemas = components["schemas"];
 
-export type EnvelopePurpose =
-  | "LIMIT"
-  | "GOAL"
-  | "FIXED"
-  | "SAVINGS_TARGET"
-  | "ANNUAL_EXPENSE";
-
-export type FundingMode = "MONTHLY" | "ONE_TIME";
-
-export type CreateEnvelopeInput = {
-  name: string;
-  purpose: EnvelopePurpose;
-  baseAmount: Money;
-  targetAmount?: Money;
-  annualAmount?: Money;
-  dueMonth?: number;
-  dueDay?: number;
-  fundingMode?: FundingMode;
-  wealthAllocation?: boolean;
-};
-
-export type UpdateEnvelopeInput = {
-  version: number;
-  name?: string;
-  purpose?: EnvelopePurpose;
-  baseAmount?: Money;
-  targetAmount?: Money;
-  annualAmount?: Money;
-  dueMonth?: number;
-  dueDay?: number;
-  fundingMode?: FundingMode;
-  wealthAllocation?: boolean;
-};
+export type Money = Schemas["MoneyDTO"];
+export type EnvelopePurpose = Schemas["CreateEnvelopeBody"]["purpose"];
+export type FundingMode = NonNullable<Schemas["CreateEnvelopeBody"]["fundingMode"]>;
+export type CreateEnvelopeInput = Schemas["CreateEnvelopeBody"];
+export type UpdateEnvelopeInput = Schemas["UpdateEnvelopeBody"];
 
 export type RegisterExpenseInput = {
   amount: Money;
@@ -229,7 +200,7 @@ export class ControleGastosApiClient {
           amount: input.amount,
           occurredAt: input.occurredAt,
           description: input.description ?? null,
-        }),
+        } satisfies Schemas["RegisterEntryBody"]),
       },
     );
   }

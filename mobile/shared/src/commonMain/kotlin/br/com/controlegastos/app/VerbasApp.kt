@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,6 +25,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -73,8 +73,10 @@ fun VerbasApp(
     onOAuthCallbackHandled: () -> Unit = {},
     /** Lembrete diário local (ADR-0033); o iOS ainda não agenda. */
     reminderScheduler: ReminderScheduler = NoReminderScheduler,
-    /** A pessoa tocou no lembrete: abre o lançamento rápido. */
+    /** A pessoa tocou no lembrete / widget / tile: abre o lançamento rápido. */
     quickExpenseIntent: Boolean = false,
+    /** Verba forçada pelo widget; nulo no atalho genérico. */
+    quickExpenseEnvelopeId: String? = null,
     onQuickExpenseIntentHandled: () -> Unit = {},
 ) {
     val authController = remember(gateways) { AuthSessionController(gateways.auth) }
@@ -204,6 +206,7 @@ fun VerbasApp(
                 onOpenInBrowser = onOpenInBrowser,
                 reminderScheduler = reminderScheduler,
                 quickExpenseIntent = quickExpenseIntent,
+                quickExpenseEnvelopeId = quickExpenseEnvelopeId,
                 onQuickExpenseIntentHandled = onQuickExpenseIntentHandled,
                 onSignOut = {
                     authState = AuthState.Anonymous
@@ -247,26 +250,36 @@ private fun SignedInApp(
     onOpenInBrowser: ((String) -> Unit)?,
     reminderScheduler: ReminderScheduler,
     quickExpenseIntent: Boolean,
+    quickExpenseEnvelopeId: String?,
     onQuickExpenseIntentHandled: () -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
 ) {
     var backStack by remember { mutableStateOf<BackStack>(listOf(Route.Overview)) }
     var quickExpenseRequested by remember { mutableStateOf(false) }
+    var forcedEnvelopeId by remember { mutableStateOf<String?>(null) }
     val reminder = remember(gateways, reminderScheduler) {
         ReminderSettingsController(gateways.notifications, reminderScheduler)
     }
     // Ao abrir o app, o agendamento local segue o horário salvo na API.
     LaunchedEffect(reminder) { reminder.sync() }
-    LaunchedEffect(quickExpenseIntent) {
+    LaunchedEffect(quickExpenseIntent, quickExpenseEnvelopeId) {
         if (quickExpenseIntent) {
             backStack = listOf(Route.Overview)
+            forcedEnvelopeId = quickExpenseEnvelopeId
             quickExpenseRequested = true
             onQuickExpenseIntentHandled()
         }
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var panelSyncToken by remember { mutableStateOf(0) }
+
+    val monthClosingController = remember(gateways) {
+        MonthClosingController(gateways.monthClosing, gateways.envelopes)
+    }
+    // Primeira abertura autenticada no mês novo: se pending, o ritual cobre o shell.
+    LaunchedEffect(monthClosingController) { monthClosingController.checkPending() }
 
     val financeController = remember(gateways, currentMonth) {
         FinanceDashboardController(
@@ -275,6 +288,7 @@ private fun SignedInApp(
             gateways.envelopes,
             gateways.income,
             gateways.alerts,
+            gateways.reports,
         )
     }
     val historyController = remember(gateways, currentMonth) { HistoryController(gateways.ledger, currentMonth) }
@@ -296,122 +310,162 @@ private fun SignedInApp(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
-    BackHandler(enabled = backStack.canGoBack) { goBack() }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            // Mês futuro não tem data de lançamento válida: sem atalho nele.
-            val monthInView = if (backStack.current == Route.History) historyMonth else panelMonth
-            if (backStack.current in QUICK_EXPENSE_ROUTES && canRegisterIn(monthInView, today)) {
-                ExtendedFloatingActionButton(onClick = { quickExpenseRequested = true }) { Text("Novo gasto") }
-            }
-        },
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (backStack.canGoBack) {
-                        IconButton(onClick = { goBack() }, modifier = Modifier.height(TouchTarget)) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Voltar",
-                            )
+    fun notifyEntryRegistered(registered: RegisterEntryResult) {
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                message = registered.message,
+                actionLabel = "Desfazer",
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                runCatching { financeController.deleteEntry(registered.entryId) }
+                    .onSuccess {
+                        panelSyncToken++
+                        if (backStack.current == Route.History) {
+                            historyController.refresh()
                         }
                     }
-                },
-                // O e-mail não é o assunto de nenhuma tela: ele fica em Mais,
-                // e a barra superior diz só onde a pessoa está.
-                title = { Text(backStack.current.title, fontWeight = FontWeight.Black) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                TOP_LEVEL_ROUTES.forEach { destination ->
-                    NavigationBarItem(
-                        selected = backStack.topLevel == destination,
-                        onClick = { backStack = backStack.selectTopLevel(destination) },
-                        icon = {
-                            Icon(
-                                imageVector = iconOf(destination),
-                                contentDescription = null,
-                            )
+                    .onFailure {
+                        snackbar.showSnackbar(
+                            describeFailure(it, "Não foi possível desfazer o lançamento."),
+                        )
+                    }
+            }
+        }
+    }
+
+    BackHandler(enabled = backStack.canGoBack && !monthClosingController.visible) { goBack() }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbar) },
+            floatingActionButton = {
+                // Mês futuro não tem data de lançamento válida: sem atalho nele.
+                val monthInView = if (backStack.current == Route.History) historyMonth else panelMonth
+                if (backStack.current in QUICK_EXPENSE_ROUTES && canRegisterIn(monthInView, today)) {
+                    ExtendedFloatingActionButton(onClick = { quickExpenseRequested = true }) { Text("Registrar gasto") }
+                }
+            },
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        if (backStack.canGoBack) {
+                            IconButton(onClick = { goBack() }, modifier = Modifier.height(TouchTarget)) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = "Voltar",
+                                )
+                            }
+                        }
+                    },
+                    // O e-mail não é o assunto de nenhuma tela: ele fica em Mais,
+                    // e a barra superior diz só onde a pessoa está.
+                    title = { Text(backStack.current.title, fontWeight = FontWeight.Bold) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    TOP_LEVEL_ROUTES.forEach { destination ->
+                        NavigationBarItem(
+                            selected = backStack.topLevel == destination,
+                            onClick = { backStack = backStack.selectTopLevel(destination) },
+                            icon = {
+                                Icon(
+                                    imageVector = iconOf(destination),
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (val current = backStack.current) {
+                    Route.Overview, Route.Envelopes, Route.Goals, Route.AnnualExpenses -> MonthWorkspaceScreen(
+                        route = current,
+                        controller = financeController,
+                        sharing = gateways.sharing,
+                        recurring = gateways.recurring,
+                        extraIncome = gateways.extraIncome,
+                        today = today,
+                        onOpenEntries = { go(Route.EnvelopeEntries(it.id, it.name)) },
+                        onOpenHistory = { backStack = backStack.selectTopLevel(Route.History) },
+                        onNotify = ::notify,
+                        onEntryRegistered = ::notifyEntryRegistered,
+                        onSessionExpired = onSessionExpired,
+                        onMonthChanged = { panelMonth = it },
+                        quickExpenseRequested = quickExpenseRequested,
+                        quickExpenseEnvelopeId = forcedEnvelopeId,
+                        onQuickExpenseHandled = {
+                            quickExpenseRequested = false
+                            forcedEnvelopeId = null
                         },
-                        label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        panelSyncToken = panelSyncToken,
+                    )
+                    Route.History -> HistoryScreen(
+                        controller = historyController,
+                        envelopeGateway = gateways.envelopes,
+                        today = today,
+                        onSessionExpired = onSessionExpired,
+                        onMonthChanged = { historyMonth = it },
+                        onNotify = ::notify,
+                        onEntryRegistered = ::notifyEntryRegistered,
+                        quickExpenseRequested = quickExpenseRequested,
+                        onQuickExpenseHandled = {
+                            quickExpenseRequested = false
+                            forcedEnvelopeId = null
+                        },
+                        // O lançamento feito na aba Gastos recarrega também o painel,
+                        // que é quem guarda saldo e alertas do mês.
+                        onRegisterEntry = { envelopeId, name, entry ->
+                            financeController.registerEntry(envelopeId, entry, name)
+                        },
+                    )
+                    Route.More -> MoreScreen(
+                        email = user.email,
+                        themeMode = themeMode,
+                        onThemeSelected = onThemeSelected,
+                        onOpen = ::go,
+                        reminder = reminder,
+                        onLogout = {
+                            reminder.signOut()
+                            onSignOut()
+                        },
+                    )
+                    Route.Reports -> ReportsScreen(
+                        gateway = gateways.reports,
+                        currentMonth = currentMonth,
+                        onOpenReport = onOpenReport,
+                        onNotify = ::notify,
+                    )
+                    Route.IncomeHistory -> IncomeHistoryScreen(gateways.income)
+                    Route.Carteira -> CarteiraScreen(
+                        gateway = gateways.investments,
+                        onNotify = ::notify,
+                    )
+                    Route.Security -> SecurityScreen(
+                        gateway = gateways.auth,
+                        qrImageContent = qrImageContent,
+                        onShareText = onShareText,
+                        onOpenInBrowser = onOpenInBrowser,
+                        onLoggedOut = onSignOut,
+                        onNotify = ::notify,
+                    )
+                    is Route.EnvelopeEntries -> EnvelopeEntriesScreen(
+                        envelopeId = current.envelopeId,
+                        envelopeName = current.envelopeName,
+                        gateway = gateways.ledger,
+                        month = financeController.month,
+                        isCurrentMonth = financeController.isCurrentMonth,
                     )
                 }
             }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (val current = backStack.current) {
-                Route.Overview, Route.Envelopes, Route.Goals, Route.AnnualExpenses -> MonthWorkspaceScreen(
-                    route = current,
-                    controller = financeController,
-                    sharing = gateways.sharing,
-                    recurring = gateways.recurring,
-                    today = today,
-                    onOpenEntries = { go(Route.EnvelopeEntries(it.id, it.name)) },
-                    onNotify = ::notify,
-                    onSessionExpired = onSessionExpired,
-                    onMonthChanged = { panelMonth = it },
-                    quickExpenseRequested = quickExpenseRequested,
-                    onQuickExpenseHandled = { quickExpenseRequested = false },
-                )
-                Route.History -> HistoryScreen(
-                    controller = historyController,
-                    envelopeGateway = gateways.envelopes,
-                    today = today,
-                    onSessionExpired = onSessionExpired,
-                    onMonthChanged = { historyMonth = it },
-                    onNotify = ::notify,
-                    quickExpenseRequested = quickExpenseRequested,
-                    onQuickExpenseHandled = { quickExpenseRequested = false },
-                    // O lançamento feito na aba Gastos recarrega também o painel,
-                    // que é quem guarda saldo e alertas do mês.
-                    onRegisterEntry = { envelopeId, name, entry ->
-                        financeController.registerEntry(envelopeId, entry, name)
-                    },
-                )
-                Route.More -> MoreScreen(
-                    email = user.email,
-                    themeMode = themeMode,
-                    onThemeSelected = onThemeSelected,
-                    onOpen = ::go,
-                    reminder = reminder,
-                    onLogout = {
-                        reminder.signOut()
-                        onSignOut()
-                    },
-                )
-                Route.Reports -> ReportsScreen(
-                    gateway = gateways.reports,
-                    currentMonth = currentMonth,
-                    onOpenReport = onOpenReport,
-                    onNotify = ::notify,
-                )
-                Route.IncomeHistory -> IncomeHistoryScreen(gateways.income)
-                Route.Carteira -> CarteiraScreen(
-                    gateway = gateways.investments,
-                    onNotify = ::notify,
-                )
-                Route.Security -> SecurityScreen(
-                    gateway = gateways.auth,
-                    qrImageContent = qrImageContent,
-                    onShareText = onShareText,
-                    onOpenInBrowser = onOpenInBrowser,
-                    onLoggedOut = onSignOut,
-                    onNotify = ::notify,
-                )
-                is Route.EnvelopeEntries -> EnvelopeEntriesScreen(
-                    envelopeId = current.envelopeId,
-                    envelopeName = current.envelopeName,
-                    gateway = gateways.ledger,
-                    month = financeController.month,
-                    isCurrentMonth = financeController.isCurrentMonth,
-                )
-            }
+        }
+        if (monthClosingController.visible) {
+            MonthClosingHost(monthClosingController)
         }
     }
 }
@@ -423,7 +477,6 @@ private val QUICK_EXPENSE_ROUTES =
 private fun iconOf(route: Route.TopLevel): ImageVector = when (route) {
     Route.Overview -> Icons.Outlined.Home
     Route.Envelopes -> Icons.Outlined.AccountBalanceWallet
-    Route.Goals -> Icons.Outlined.Flag
     Route.History -> Icons.AutoMirrored.Outlined.List
     Route.More -> Icons.Outlined.MoreHoriz
 }

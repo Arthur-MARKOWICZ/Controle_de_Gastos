@@ -1,1514 +1,2319 @@
 openapi: 3.1.0
 info:
-  title: Controle de gastos API
-  version: 1.0.0
+  title: OpenAPI definition
+  version: v0
 servers:
-  - url: /api/v1
+- url: http://localhost
+  description: Generated server url
 paths:
-  /auth/register:
-    post:
-      summary: Solicita cadastro público
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/RegisterCredentials' }
-      responses:
-        '202':
-          description: Resposta idêntica para conta criada, existente ou tentativa limitada
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Message' }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-  /auth/login:
-    post:
-      summary: Autentica por e-mail e senha
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LoginCredentials' }
-      responses:
-        '200':
-          description: >-
-            Sem MFA: access token, refresh enviado somente por Set-Cookie.
-            Com MFA ativo: desafio de segundo fator, sem Set-Cookie.
-          headers:
-            Set-Cookie:
-              schema: { type: string }
-              description: >-
-                __Secure-refresh_token; Secure; HttpOnly; SameSite=Strict;
-                Path=/api/v1/auth. Ausente quando a resposta é um MfaChallenge.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/Token'
-                  - $ref: '#/components/schemas/MfaChallenge'
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /auth/mfa/verify:
-    post:
-      summary: Confirma o segundo fator (TOTP) de um login pendente
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MfaVerifyRequest' }
-      responses:
-        '200':
-          description: Access token; refresh é enviado somente por Set-Cookie
-          headers:
-            Set-Cookie:
-              schema: { type: string }
-              description: __Secure-refresh_token; Secure; HttpOnly; SameSite=Strict; Path=/api/v1/auth
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Token' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /auth/mfa/recovery:
-    post:
-      summary: Consome um recovery code e inicia uma sessão restrita de recuperação
-      description: >-
-        A sessão restrita retornada só acessa /mfa/enroll e /mfa/enroll/confirm;
-        qualquer outro endpoint responde 403. Não cria auth_session nem Set-Cookie.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MfaRecoveryRequest' }
-      responses:
-        '200':
-          description: Token restrito, válido apenas para concluir a configuração de um novo TOTP
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/RestrictedToken' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /auth/refresh:
-    post:
-      summary: Rotaciona o refresh e emite novo access token
-      responses:
-        '200':
-          description: Tokens renovados; substitui o cookie anterior
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Token' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /auth/logout:
-    post:
-      summary: Revoga imediatamente a sessão atual
-      security: [{ bearerAuth: [] }]
-      responses:
-        '204': { description: Sessão revogada e cookie removido }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /auth/password-reset-requests:
-    post:
-      summary: Solicita instruções para redefinir a senha
-      description: Sempre retorna a mesma resposta para e-mail existente, inexistente ou limitado.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PasswordResetRequest' }
-      responses:
-        '202':
-          description: Solicitação recebida; não confirma a existência da conta
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Message' }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-  /auth/password-resets:
-    post:
-      summary: Redefine a senha usando o token recebido por e-mail
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PasswordResetConfirmation' }
-      responses:
-        '204': { description: Senha alterada, sessões revogadas e refresh cookie removido }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-  /auth/password:
-    post:
-      summary: Cadastra uma senha para uma conta criada por login social
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AddPasswordRequest' }
-      responses:
-        '204': { description: Senha cadastrada }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '409':
-          description: A conta já tem senha (code PASSWORD_ALREADY_SET)
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-  /auth/login-methods:
-    get:
-      summary: Lista como a conta autenticada consegue entrar
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Métodos de login da conta
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LoginMethods' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /auth/oauth/{provider}/authorize-url:
-    post:
-      summary: Devolve a URL de autorização do provedor
-      description: >-
-        Sem Bearer inicia um login; com Bearer vincula o provedor à conta
-        autenticada. Usado pelo cliente web, que navega até a URL devolvida.
-      parameters: [{ $ref: '#/components/parameters/OAuthProvider' }]
-      responses:
-        '200':
-          description: URL de autorização
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthorizationUrl' }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-  /auth/oauth/{provider}/start:
-    get:
-      summary: Redireciona o navegador do sistema para o provedor
-      description: >-
-        Ponto de entrada do login social em cliente nativo (ADR-020). O
-        aplicativo abre esta rota em Custom Tabs ou ASWebAuthenticationSession,
-        nunca em WebView embutida. Com client=mobile a sessão volta por código de
-        handoff no App Link, em vez de cookie.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProvider'
-        - name: client
-          in: query
-          required: false
-          schema: { type: string, enum: [mobile] }
-      responses:
-        '302': { description: Redirecionamento para a autorização do provedor }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-  /auth/oauth/{provider}/callback:
-    get:
-      summary: Conclui o fluxo OAuth e devolve o navegador ao cliente
-      description: >-
-        Sempre responde 302. Para o cliente web, entrega a sessão em Set-Cookie e
-        redireciona para /oauth/callback. Para o cliente nativo, redireciona para
-        o App Link com o código de handoff. Ao vincular, volta para
-        /conta/seguranca. Falhas voltam com error=oauth_failed.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProvider'
-        - { name: code, in: query, required: false, schema: { type: string } }
-        - { name: state, in: query, required: false, schema: { type: string } }
-      responses:
-        '302': { description: Redirecionamento para o cliente, com ou sem refresh cookie }
-  /auth/oauth/mobile-handoff:
-    post:
-      summary: Troca o código de handoff pela sessão, uma única vez
-      description: >-
-        O refresh volta no corpo, e não em cookie, porque o navegador do sistema
-        não o compartilha com o aplicativo nativo. O código vale por 60 segundos
-        e é consumido na primeira troca (ADR-020).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MobileHandoffRequest' }
-      responses:
-        '200':
-          description: Sessão criada
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MobileSession' }
-        '400':
-          description: Código ausente, expirado ou já consumido (code OAUTH_LOGIN_FAILED)
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /auth/oauth/{provider}:
-    delete:
-      summary: Desconecta um provedor da conta autenticada
-      security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/OAuthProvider' }]
-      responses:
-        '204': { description: Provedor desconectado }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '409':
-          description: É o último método de login da conta (code LAST_LOGIN_METHOD)
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-  /mfa/enroll:
-    post:
-      summary: Inicia a configuração de MFA por TOTP
-      description: >-
-        Exige a senha atual; invalida qualquer configuração pendente anterior.
-        Aceita tanto uma sessão normal quanto o token restrito emitido por
-        /auth/mfa/recovery; neste último caso substitui um TOTP já ativo.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PasswordConfirmation' }
-      responses:
-        '200':
-          description: QR Code e chave manual para configurar o aplicativo autenticador
-          headers:
-            Cache-Control:
-              schema: { type: string, const: no-store }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MfaEnrollmentStart' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '409': { $ref: '#/components/responses/MfaAlreadyEnabled' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /mfa/enroll/confirm:
-    post:
-      summary: Confirma o primeiro código TOTP e ativa o MFA
-      description: >-
-        Em sucesso, revoga todas as sessões (inclusive a atual) e emite dez
-        recovery codes, exibidos apenas nesta resposta. Aceita tanto uma
-        sessão normal quanto o token restrito de /auth/mfa/recovery; neste
-        caso nenhum token/cookie de login é retornado, exigindo novo login.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MfaCodeConfirmation' }
-      responses:
-        '200':
-          description: MFA ativo; recovery codes exibidos uma única vez
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MfaRecoveryCodes' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '429': { $ref: '#/components/responses/TooManyAttempts' }
-  /mfa/disable:
-    post:
-      summary: Desativa o MFA
-      description: Exige a senha atual; revoga todas as sessões do usuário.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PasswordConfirmation' }
-      responses:
-        '204': { description: MFA desativado e sessões revogadas }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/MfaNotEnabled' }
-  /mfa/recovery-codes:
-    post:
-      summary: Gera dez novos recovery codes, invalidando os anteriores
-      description: Exige a senha atual; não revoga sessões existentes.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PasswordConfirmation' }
-      responses:
-        '200':
-          description: Novos recovery codes, exibidos uma única vez
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MfaRecoveryCodes' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/MfaNotEnabled' }
-  /mfa/status:
-    get:
-      summary: Consulta o estado atual do MFA da conta autenticada
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Estado do MFA
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MfaStatus' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /users/me:
-    get:
-      summary: Retorna a conta autenticada
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Conta atual
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CurrentUser' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /income:
+  /api/v1/notifications/web-push/subscriptions:
     put:
-      summary: Configura ou altera a renda do mês corrente
-      description: A vigência usa America/Sao_Paulo. Repetir o mesmo valor é idempotente.
-      security: [{ bearerAuth: [] }]
+      tags:
+      - web-push-controller
+      operationId: register
       requestBody:
-        required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/IncomeChange' }
+            schema:
+              $ref: "#/components/schemas/SubscriptionRequest"
+        required: true
       responses:
-        '200':
-          description: Renda aplicável ao mês corrente
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Income' }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '409': { $ref: '#/components/responses/IncomeConflict' }
+        "204":
+          description: No Content
+  /api/v1/notifications/preferences:
     get:
-      summary: Consulta a renda aplicável a um mês
-      description: Sem o parâmetro month, consulta o mês corrente em America/Sao_Paulo.
-      security: [{ bearerAuth: [] }]
+      tags:
+      - notification-controller
+      operationId: preferences
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PreferencesResponse"
+    put:
+      tags:
+      - notification-controller
+      operationId: update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreferencesRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PreferencesResponse"
+  /api/v1/income:
+    get:
+      tags:
+      - income-controller
+      operationId: find
       parameters:
-        - in: query
-          name: month
-          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-          description: Mês no formato YYYY-MM.
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
-        '200':
-          description: Renda efetiva no mês consultado
+        "200":
+          description: OK
           content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Income' }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-        '401': { $ref: '#/components/responses/AuthenticationFailed' }
-        '404': { $ref: '#/components/responses/IncomeNotConfigured' }
-  /income/history:
-     get:
-       summary: Lista alterações reais da renda do usuário autenticado
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: query
-           name: page
-           schema: { type: integer, minimum: 0, default: 0 }
-         - in: query
-           name: size
-           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-       responses:
-         '200':
-           description: Histórico em ordem decrescente de alteração
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/IncomeHistoryPage' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /envelopes:
-     get:
-       summary: Lista verbas visíveis ao usuário (owner ou participante)
-       description: >
-         Os campos available, isNegative e goalProgress nesta resposta NÃO são saldo autoritativo;
-         available espelha baseAmount e isNegative é sempre false. Use GET /ledger/summary para saldo real.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: query
-           name: month
-           schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-           description: Mês no formato YYYY-MM; padrão mês corrente em America/Sao_Paulo.
-       responses:
-         '200':
-           description: Lista de verbas (saldo autoritativo apenas via /ledger/summary)
-           content:
-             application/json:
-               schema: { type: array, items: { $ref: '#/components/schemas/Envelope' } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-     post:
-       summary: Cria nova verba
-       security: [{ bearerAuth: [] }]
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/CreateEnvelope' }
-       responses:
-         '201':
-           description: Verba criada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/Envelope' }
-         '400':
-           description: Dados inválidos, ou soma das verbas-base excede a renda (code allocation.exceeds_income)
-           content:
-             application/problem+json:
-               schema: { $ref: '#/components/schemas/Problem' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /envelopes/uncategorized:
-     put:
-       summary: Devolve a verba de sistema "Sem categoria" do usuário, criando-a se preciso (idempotente)
-       description: >
-         Verba LIMIT com base 0.00, imutável (não renomeia, não altera valores, não arquiva, não aceita
-         participantes; tentativas retornam 409 SYSTEM_ENVELOPE_IMMUTABLE) e sem alertas de limite.
-         O gasto é lançado pelo endpoint comum de entries.
-       security: [{ bearerAuth: [] }]
-       responses:
-         '200':
-           description: Verba "Sem categoria" do usuário
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/Envelope' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /envelopes/{id}:
-     get:
-       summary: Detalha uma verba
-       description: >
-         available/isNegative/goalProgress nesta resposta não são saldo autoritativo;
-         use GET /ledger/summary.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       responses:
-         '200':
-           description: Verba encontrada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/Envelope' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-     patch:
-       summary: Atualiza nome, propósito ou valor-base da verba (somente owner)
-       description: Requer version do GET/summary; conflito de versão retorna 409 ENVELOPE_CONCURRENT_CHANGE; verba de sistema retorna 409 SYSTEM_ENVELOPE_IMMUTABLE.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/UpdateEnvelope' }
-       responses:
-         '200':
-           description: Verba atualizada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/Envelope' }
-         '400':
-           description: Dados inválidos, ou soma das verbas-base excede a renda (code allocation.exceeds_income)
-           content:
-             application/problem+json:
-               schema: { $ref: '#/components/schemas/Problem' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '409':
-           description: Conflito de versão otimista (code ENVELOPE_CONCURRENT_CHANGE)
-           content:
-             application/problem+json:
-               schema: { $ref: '#/components/schemas/Problem' }
-  /envelopes/{id}/archive:
-     post:
-       summary: Arquiva verba (idempotente, somente owner)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       responses:
-         '204': { description: Verba arquivada }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '409':
-           description: Verba de sistema não pode ser arquivada (code SYSTEM_ENVELOPE_IMMUTABLE)
-           content:
-             application/problem+json:
-               schema: { $ref: '#/components/schemas/Problem' }
-  /envelopes/{id}/participants:
-     get:
-       summary: Lista participantes da verba (somente owner)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       responses:
-         '200':
-           description: Participantes ativos
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/ParticipantList' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-     post:
-       summary: Convida usuário com e-mail verificado (somente owner)
-       description: >
-         Conta inexistente ou não verificada recebe erro genérico (sem enumerar contas).
-         Aceite por token/e-mail fica fora deste corte (ADR-0026).
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/InviteParticipant' }
-       responses:
-         '201':
-           description: Participante adicionado (ou já existente)
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/Participant' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /envelopes/{id}/participants/{userId}:
-     delete:
-       summary: Remove participante da verba (somente owner)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-         - in: path
-           name: userId
-           required: true
-           schema: { type: string, format: uuid }
-       responses:
-         '204': { description: Participante removido }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /envelopes/{id}/entries:
-     get:
-       summary: Lista movimentações de uma verba (filtro por mês)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-         - in: query
-           name: month
-           schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-         - in: query
-           name: page
-           schema: { type: integer, minimum: 0, default: 0 }
-         - in: query
-           name: size
-           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-         - in: query
-           name: kind
-           schema: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-       responses:
-         '200':
-           description: Página de movimentações
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/LedgerEntryPage' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '404': { $ref: '#/components/responses/NotFound' }
-     post:
-       summary: Registra gasto ou aporte em uma verba
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: path
-           name: id
-           required: true
-           schema: { type: string, format: uuid }
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/CreateEntry' }
-       responses:
-         '201':
-           description: Movimentação registrada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/LedgerEntry' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /alerts:
-    get:
-      summary: Lista alertas in-app ativos do titular
-      description: >
-        Fase 1 (issue #35): saldo negativo persistido sem valores monetários.
-        Sem push/e-mail nesta entrega.
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/IncomeResponse"
+    put:
+      tags:
+      - income-controller
+      operationId: change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
       responses:
-        '200':
-          description: Alertas ativos (não dispensados nem resolvidos)
+        "200":
+          description: OK
           content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AlertList' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /alerts/{id}/dismiss:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/IncomeResponse"
+  /api/v1/envelopes/{id}/recurring-entries/{recurringId}:
+    put:
+      tags:
+      - recurring-entry-controller
+      operationId: update_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recurringId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RecurringEntryResponse"
+    delete:
+      tags:
+      - recurring-entry-controller
+      operationId: delete
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recurringId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/envelopes/uncategorized:
+    put:
+      tags:
+      - envelope-controller
+      operationId: uncategorized
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/recurring-occurrences/{occurrenceId}/discard:
     post:
-      summary: Dispensa um alerta ativo do titular
+      tags:
+      - recurring-occurrence-controller
+      operationId: discard
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+      - name: occurrenceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
-        '204':
-          description: Alerta dispensado
-        '404':
-          description: Alerta inexistente ou de outro titular
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /ledger/summary:
-     get:
-       summary: Resumo financeiro do mês (renda, alocado, não alocado, verbas com saldo)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - in: query
-           name: month
-           schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-           description: Mês no formato YYYY-MM; padrão mês corrente em America/Sao_Paulo.
-       responses:
-         '200':
-           description: Resumo do mês
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/LedgerSummary' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /history:
-     get:
-       summary: Lista gastos visíveis no intervalo, paginados e agrupáveis por tipo de verba
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: query, name: from, required: true, schema: { type: string, format: date } }
-         - { in: query, name: to, required: true, schema: { type: string, format: date } }
-         - { in: query, name: includeDeleted, schema: { type: boolean, default: false }, description: Apenas o owner recebe seus gastos excluídos. }
-         - { in: query, name: page, schema: { type: integer, minimum: 0, default: 0 } }
-         - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
-       responses:
-         '200': { description: Página de gastos, content: { application/json: { schema: { $ref: '#/components/schemas/HistoryPage' } } } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /history/summary:
-     get:
-       summary: Retorna agregados do histórico para todo o intervalo
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: query, name: from, required: true, schema: { type: string, format: date } }
-         - { in: query, name: to, required: true, schema: { type: string, format: date } }
-       responses:
-         '200': { description: Cards e séries dos gráficos, content: { application/json: { schema: { $ref: '#/components/schemas/HistorySummary' } } } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /reports/expenses-by-purpose:
-     get:
-       summary: Exporta gastos por tipo e por verba no período
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: query, name: from, required: true, schema: { type: string, format: date } }
-         - { in: query, name: to, required: true, schema: { type: string, format: date } }
-         - { in: query, name: format, required: true, schema: { type: string, enum: [csv, xlsx] } }
-       responses:
-         '200':
-           description: Arquivo de relatório
-           headers:
-             Content-Disposition: { schema: { type: string } }
-             Cache-Control: { schema: { type: string, example: no-store } }
-           content:
-             text/csv: { schema: { type: string, format: binary } }
-             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /reports/limit-exceeded-months:
-     get:
-       summary: Exporta meses completos com saldo negativo em verbas LIMIT
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: query, name: from, required: true, schema: { type: string, format: date } }
-         - { in: query, name: to, required: true, schema: { type: string, format: date } }
-         - { in: query, name: format, required: true, schema: { type: string, enum: [csv, xlsx] } }
-       responses:
-         '200':
-           description: Arquivo de relatório
-           headers:
-             Content-Disposition: { schema: { type: string } }
-             Cache-Control: { schema: { type: string, example: no-store } }
-           content:
-             text/csv: { schema: { type: string, format: binary } }
-             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /reports/goals-below-target:
-     get:
-       summary: Exporta metas GOAL abaixo dos aportes esperados em meses completos
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: query, name: from, required: true, schema: { type: string, format: date } }
-         - { in: query, name: to, required: true, schema: { type: string, format: date } }
-         - { in: query, name: format, required: true, schema: { type: string, enum: [csv, xlsx] } }
-       responses:
-         '200':
-           description: Arquivo de relatório
-           headers:
-             Content-Disposition: { schema: { type: string } }
-             Cache-Control: { schema: { type: string, example: no-store } }
-           content:
-             text/csv: { schema: { type: string, format: binary } }
-             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /ledger/entries/{id}:
-     patch:
-       summary: Edita valor, verba e descrição de um gasto (autor ou owner da verba; data imutável)
-       description: Autorizado se currentUser == authorId do lançamento ou currentUser == ownerId da verba.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-       requestBody:
-         required: true
-         content: { application/json: { schema: { $ref: '#/components/schemas/UpdateExpense' } } }
-       responses:
-         '200': { description: Gasto atualizado, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerEntry' } } } }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-     delete:
-       summary: Exclui logicamente um gasto (autor ou owner da verba)
-       description: Autorizado se currentUser == authorId do lançamento ou currentUser == ownerId da verba.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-       responses:
-         '204': { description: Gasto excluído logicamente }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /ledger/entries/{id}/revisions:
-     get:
-       summary: Lista revisões de edição/exclusão de um gasto (somente owner)
-       description: >
-         Trilha append-only do estado anterior a cada EDIT/DELETE (ADR-0027).
-         Participantes não consultam a trilha.
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-         - in: query
-           name: page
-           schema: { type: integer, minimum: 0, default: 0 }
-         - in: query
-           name: size
-           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-       responses:
-         '200':
-           description: Revisões mais recentes primeiro
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/LedgerEntryRevisionPage' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /envelopes/{id}/recurring-entries:
-     get:
-       summary: Lista recorrências da verba (somente proprietário, ADR-0031)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-       responses:
-         '200':
-           description: Recorrências não excluídas, por dia do mês
-           content:
-             application/json:
-               schema:
-                 type: array
-                 items: { $ref: '#/components/schemas/RecurringEntry' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-     post:
-       summary: Cria recorrência mensal (somente proprietário)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/CreateRecurringEntry' }
-       responses:
-         '201':
-           description: Recorrência criada e ativa
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/RecurringEntry' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /envelopes/{id}/recurring-entries/{recurringId}:
-     put:
-       summary: Edita, ativa ou desativa a recorrência; pendências já geradas mantêm o valor sugerido
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-         - { in: path, name: recurringId, required: true, schema: { type: string, format: uuid } }
-       requestBody:
-         required: true
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/UpdateRecurringEntry' }
-       responses:
-         '200':
-           description: Recorrência atualizada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/RecurringEntry' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '409': { $ref: '#/components/responses/RecurringConflict' }
-     delete:
-       summary: Exclui logicamente a recorrência e descarta suas pendências; lançamentos confirmados permanecem
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-         - { in: path, name: recurringId, required: true, schema: { type: string, format: uuid } }
-       responses:
-         '204': { description: Recorrência excluída }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-  /recurring-occurrences/pending:
-     get:
-       summary: Pendências das verbas de que o usuário é proprietário, do mês e vencidas
-       security: [{ bearerAuth: [] }]
-       responses:
-         '200':
-           description: Pendências separadas pela competência em America/Sao_Paulo
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/PendingOccurrences' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-  /recurring-occurrences/{occurrenceId}/confirm:
-     post:
-       summary: Confirma a pendência criando o lançamento (valor e data opcionais; padrão = sugestão e data prevista)
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: occurrenceId, required: true, schema: { type: string, format: uuid } }
-       requestBody:
-         required: false
-         content:
-           application/json:
-             schema: { $ref: '#/components/schemas/ConfirmOccurrence' }
-       responses:
-         '200':
-           description: Pendência confirmada
-           content:
-             application/json:
-               schema: { $ref: '#/components/schemas/OccurrenceConfirmation' }
-         '400': { $ref: '#/components/responses/InvalidRequest' }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '409': { $ref: '#/components/responses/RecurringConflict' }
-  /recurring-occurrences/{occurrenceId}/discard:
-     post:
-       summary: Descarta a pendência sem criar lançamento
-       security: [{ bearerAuth: [] }]
-       parameters:
-         - { in: path, name: occurrenceId, required: true, schema: { type: string, format: uuid } }
-       responses:
-         '204': { description: Pendência descartada }
-         '401': { $ref: '#/components/responses/AuthenticationFailed' }
-         '403': { $ref: '#/components/responses/Forbidden' }
-         '404': { $ref: '#/components/responses/NotFound' }
-         '409': { $ref: '#/components/responses/RecurringConflict' }
+        "204":
+          description: No Content
+  /api/v1/recurring-occurrences/{occurrenceId}/confirm:
+    post:
+      tags:
+      - recurring-occurrence-controller
+      operationId: confirm
+      parameters:
+      - name: occurrenceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConfirmationResponse"
+  /api/v1/notifications/web-push/subscriptions/remove:
+    post:
+      tags:
+      - web-push-controller
+      operationId: remove
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/month-closing/{month}/actions:
+    post:
+      tags:
+      - month-closing-controller
+      operationId: actions
+      parameters:
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/month-closing/{month}/ack:
+    post:
+      tags:
+      - month-closing-controller
+      operationId: acknowledge
+      parameters:
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+  /api/v1/mfa/recovery-codes:
+    post:
+      tags:
+      - mfa-controller
+      operationId: regenerateRecoveryCodes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RecoveryCodesResponse"
+  /api/v1/mfa/enroll:
+    post:
+      tags:
+      - mfa-controller
+      operationId: enroll
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnrollmentStartResponse"
+  /api/v1/mfa/enroll/confirm:
+    post:
+      tags:
+      - mfa-controller
+      operationId: confirm_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeConfirmationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RecoveryCodesResponse"
+  /api/v1/mfa/disable:
+    post:
+      tags:
+      - mfa-controller
+      operationId: disable
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+  /api/v1/investments/stocks:
+    get:
+      tags:
+      - stock-lot-controller
+      operationId: list
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockLotResponse"
+    post:
+      tags:
+      - stock-lot-controller
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/StockLotResponse"
+  /api/v1/investments/cdbs:
+    get:
+      tags:
+      - cdb-position-controller
+      operationId: list_1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CdbPositionResponse"
+    post:
+      tags:
+      - cdb-position-controller
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CdbPositionResponse"
+  /api/v1/income/extra:
+    get:
+      tags:
+      - income-entry-controller
+      operationId: list_2
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+    post:
+      tags:
+      - income-entry-controller
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EntryResponse"
+  /api/v1/envelopes:
+    get:
+      tags:
+      - envelope-controller
+      operationId: list_3
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnvelopeResponse"
+    post:
+      tags:
+      - envelope-controller
+      operationId: create_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEnvelopeBody"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/envelopes/{id}/recurring-entries:
+    get:
+      tags:
+      - recurring-entry-controller
+      operationId: list_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecurringEntryResponse"
+    post:
+      tags:
+      - recurring-entry-controller
+      operationId: create_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RecurringEntryResponse"
+  /api/v1/envelopes/{id}/entries:
+    get:
+      tags:
+      - ledger-entry-controller
+      operationId: list_5
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EntryPageResponse"
+    post:
+      tags:
+      - ledger-entry-controller
+      operationId: create_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterEntryBody"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EntryResponse"
+  /api/v1/envelopes/{id}/archive:
+    post:
+      tags:
+      - envelope-controller
+      operationId: archive
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/envelopes/{envelopeId}/participants:
+    get:
+      tags:
+      - sharing-controller
+      operationId: list_6
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ParticipantListResponse"
+    post:
+      tags:
+      - sharing-controller
+      operationId: invite
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ParticipantResponse"
+  /api/v1/auth/register:
+    post:
+      tags:
+      - auth-controller
+      operationId: register_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - auth-controller
+      operationId: refresh
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+  /api/v1/auth/password:
+    post:
+      tags:
+      - auth-controller
+      operationId: addPassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddPasswordRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/password-resets:
+    post:
+      tags:
+      - auth-controller
+      operationId: resetPassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetConfirmation"
+        required: true
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/password-reset-requests:
+    post:
+      tags:
+      - auth-controller
+      operationId: requestPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+  /api/v1/auth/oauth/{provider}/authorize-url:
+    post:
+      tags:
+      - o-auth-controller
+      operationId: authorizeUrl
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AuthorizationUrlResponse"
+  /api/v1/auth/oauth/mobile-handoff:
+    post:
+      tags:
+      - o-auth-controller
+      operationId: mobileHandoff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileHandoffRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MobileSessionResponse"
+  /api/v1/auth/mfa/verify:
+    post:
+      tags:
+      - auth-controller
+      operationId: verifyMfa
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaVerifyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+  /api/v1/auth/mfa/recovery:
+    post:
+      tags:
+      - auth-controller
+      operationId: verifyRecoveryCode
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaRecoveryRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RestrictedTokenResponse"
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth-controller
+      operationId: logout
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth-controller
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+  /api/v1/alerts/{id}/dismiss:
+    post:
+      tags:
+      - alert-controller
+      operationId: dismiss
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/ledger/entries/{id}:
+    delete:
+      tags:
+      - history-controller
+      operationId: delete_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+    patch:
+      tags:
+      - history-controller
+      operationId: edit
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EntryResponse"
+  /api/v1/envelopes/{id}:
+    get:
+      tags:
+      - envelope-controller
+      operationId: get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnvelopeResponse"
+    patch:
+      tags:
+      - envelope-controller
+      operationId: update_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEnvelopeBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/users/me:
+    get:
+      tags:
+      - user-controller
+      operationId: currentUser
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CurrentUserResponse"
+  /api/v1/reports/limit-spending-pace:
+    get:
+      tags:
+      - reporting-controller
+      operationId: limitSpendingPace
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LimitSpendingPaceRow"
+  /api/v1/reports/limit-exceeded-months:
+    get:
+      tags:
+      - reporting-controller
+      operationId: limitExceededMonths
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+  /api/v1/reports/goals-below-target:
+    get:
+      tags:
+      - reporting-controller
+      operationId: goalsBelowTarget
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+  /api/v1/reports/expenses-by-purpose:
+    get:
+      tags:
+      - reporting-controller
+      operationId: expensesByPurpose
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+  /api/v1/recurring-occurrences/pending:
+    get:
+      tags:
+      - recurring-occurrence-controller
+      operationId: pending
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PendingResponse"
+  /api/v1/privacy/export:
+    get:
+      tags:
+      - titular-rights-controller
+      operationId: export
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties: {}
+  /api/v1/notifications/web-push/public-key:
+    get:
+      tags:
+      - web-push-controller
+      operationId: publicKey
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PublicKeyResponse"
+  /api/v1/notifications/today:
+    get:
+      tags:
+      - notification-controller
+      operationId: today
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TodayResponse"
+  /api/v1/month-closing:
+    get:
+      tags:
+      - month-closing-controller
+      operationId: get_1
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MonthClosingResponse"
+  /api/v1/mfa/status:
+    get:
+      tags:
+      - mfa-controller
+      operationId: status
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties: {}
+  /api/v1/ledger/summary:
+    get:
+      tags:
+      - ledger-controller
+      operationId: summary
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SummaryResponse"
+  /api/v1/ledger/expense-suggestions:
+    get:
+      tags:
+      - ledger-controller
+      operationId: expenseSuggestions
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExpenseSuggestionsResponse"
+  /api/v1/ledger/entries/{id}/revisions:
+    get:
+      tags:
+      - history-controller
+      operationId: revisions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RevisionPageResponse"
+  /api/v1/investments/summary:
+    get:
+      tags:
+      - portfolio-summary-controller
+      operationId: summarize
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SummaryResponse"
+  /api/v1/income/history:
+    get:
+      tags:
+      - income-controller
+      operationId: history
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+  /api/v1/history:
+    get:
+      tags:
+      - history-controller
+      operationId: history_1
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: includeDeleted
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: envelopeId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: author
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 10
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/HistoryPageResponse"
+  /api/v1/history/summary:
+    get:
+      tags:
+      - history-controller
+      operationId: summary_1
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/HistorySummaryResponse"
+  /api/v1/auth/oauth/{provider}/start:
+    get:
+      tags:
+      - o-auth-controller
+      operationId: start
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: client
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/oauth/{provider}/callback:
+    get:
+      tags:
+      - o-auth-controller
+      operationId: callback
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: code
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/login-methods:
+    get:
+      tags:
+      - auth-controller
+      operationId: loginMethodsStatus
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/LoginMethodsResponse"
+  /api/v1/alerts:
+    get:
+      tags:
+      - alert-controller
+      operationId: list_7
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AlertListResponse"
+  /api/v1/privacy/account:
+    delete:
+      tags:
+      - titular-rights-controller
+      operationId: erase
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/investments/stocks/{id}:
+    delete:
+      tags:
+      - stock-lot-controller
+      operationId: delete_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/investments/cdbs/{id}:
+    delete:
+      tags:
+      - cdb-position-controller
+      operationId: delete_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/income/extra/{id}:
+    delete:
+      tags:
+      - income-entry-controller
+      operationId: remove_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/envelopes/{envelopeId}/participants/{userId}:
+    delete:
+      tags:
+      - sharing-controller
+      operationId: remove_2
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/auth/oauth/{provider}:
+    delete:
+      tags:
+      - o-auth-controller
+      operationId: unlink
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   schemas:
-    RegisterCredentials:
+    Keys:
       type: object
-      additionalProperties: false
-      required: [email, password]
       properties:
-        email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 12, maxLength: 128 }
-    LoginCredentials:
-      type: object
-      additionalProperties: false
-      required: [email, password]
-      properties:
-        email: { type: string }
-        password: { type: string }
-    PasswordResetRequest:
-      type: object
-      additionalProperties: false
-      required: [email]
-      properties:
-        email: { type: string, format: email, maxLength: 254 }
-    PasswordResetConfirmation:
-      type: object
-      additionalProperties: false
-      required: [token, newPassword]
-      properties:
-        token: { type: string, minLength: 1, maxLength: 256 }
-        newPassword: { type: string, minLength: 12, maxLength: 128 }
-    AddPasswordRequest:
-      type: object
-      additionalProperties: false
-      required: [password]
-      properties:
-        password: { type: string, minLength: 12, maxLength: 128 }
-    LoginMethods:
-      type: object
-      required: [hasPassword, linkedProviders]
-      properties:
-        hasPassword: { type: boolean }
-        linkedProviders:
-          type: array
-          items: { type: string, enum: [GOOGLE, GITHUB] }
-    AuthorizationUrl:
-      type: object
-      required: [authorizationUrl]
-      properties:
-        authorizationUrl: { type: string, format: uri }
-    MobileHandoffRequest:
-      type: object
-      additionalProperties: false
-      required: [code]
-      properties:
-        code: { type: string, minLength: 1, maxLength: 512 }
-    MobileSession:
-      type: object
-      required: [accessToken, tokenType, expiresIn, refreshToken, refreshCookieName]
-      properties:
-        accessToken: { type: string }
-        tokenType: { type: string, const: Bearer }
-        expiresIn: { type: integer }
-        refreshToken:
+        p256dh:
           type: string
-          description: Guardado pelo aplicativo com proteção da plataforma; nunca é registrado em log.
-        refreshCookieName:
+        auth:
           type: string
-          description: >-
-            Nome sob o qual o aplicativo deve enviar o refresh em /auth/refresh.
-            É configurável por AUTH_COOKIE_NAME, por isso vem na resposta.
-    Token:
+    SubscriptionRequest:
       type: object
-      required: [accessToken, tokenType, expiresIn]
       properties:
-        accessToken: { type: string }
-        tokenType: { type: string, const: Bearer }
-        expiresIn: { type: integer, const: 900 }
-    MfaChallenge:
+        endpoint:
+          type: string
+        keys:
+          $ref: "#/components/schemas/Keys"
+    PreferencesRequest:
       type: object
-      required: [mfaRequired, challengeId, expiresIn]
       properties:
-        mfaRequired: { type: boolean, const: true }
-        challengeId: { type: string }
-        expiresIn: { type: integer, const: 300 }
-    MfaVerifyRequest:
+        dailyReminder:
+          type: boolean
+        negativeBalance:
+          type: boolean
+        sharedExpense:
+          type: boolean
+        reminderTime:
+          type: string
+    PreferencesResponse:
       type: object
-      additionalProperties: false
-      required: [challengeId, code]
       properties:
-        challengeId: { type: string, minLength: 1, maxLength: 512 }
-        code: { type: string, minLength: 1, maxLength: 10 }
-    MfaRecoveryRequest:
+        dailyReminder:
+          type: boolean
+        negativeBalance:
+          type: boolean
+        sharedExpense:
+          type: boolean
+        reminderTime:
+          type: string
+    JsonNode: {}
+    IncomeResponse:
       type: object
-      additionalProperties: false
-      required: [challengeId, recoveryCode]
-      properties:
-        challengeId: { type: string, minLength: 1, maxLength: 512 }
-        recoveryCode: { type: string, minLength: 1, maxLength: 32 }
-    RestrictedToken:
-      type: object
-      required: [restrictedToken, tokenType, expiresIn]
-      properties:
-        restrictedToken: { type: string }
-        tokenType: { type: string, const: Bearer }
-        expiresIn: { type: integer, const: 600 }
-    PasswordConfirmation:
-      type: object
-      additionalProperties: false
-      required: [password]
-      properties:
-        password: { type: string, minLength: 1 }
-    MfaCodeConfirmation:
-      type: object
-      additionalProperties: false
-      required: [code]
-      properties:
-        code: { type: string, minLength: 1, maxLength: 10 }
-    MfaEnrollmentStart:
-      type: object
-      required: [otpauthUri, qrImageDataUri, manualEntryKey, pendingExpiresAt]
-      properties:
-        otpauthUri: { type: string }
-        qrImageDataUri: { type: string, description: PNG codificado em base64 (data URI) }
-        manualEntryKey: { type: string, description: Segredo TOTP em Base32 para configuração manual }
-        pendingExpiresAt: { type: string, format: date-time }
-    MfaRecoveryCodes:
-      type: object
-      required: [recoveryCodes]
-      properties:
-        recoveryCodes:
-          type: array
-          minItems: 10
-          maxItems: 10
-          items: { type: string }
-    MfaStatus:
-      type: object
-      required: [status]
-      properties:
-        status: { type: string, enum: [DISABLED, PENDING, ENABLED] }
-        pendingExpiresAt: { type: string, format: date-time, nullable: true }
-    Message:
-      type: object
-      required: [message]
-      properties:
-        message: { type: string }
-    Problem:
-      type: object
-      required: [type, title, status, detail, code]
-      properties:
-        type: { type: string, format: uri-reference }
-        title: { type: string }
-        status: { type: integer }
-        detail: { type: string }
-        instance: { type: string, format: uri-reference }
-        code: { type: string }
-    CurrentUser:
-      type: object
-      required: [id, email, emailVerified, createdAt, updatedAt]
-      properties:
-        id: { type: string, format: uuid }
-        email: { type: string, format: email }
-        emailVerified: { type: boolean }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    IncomeChange:
-      type: object
-      additionalProperties: false
-      required: [amount]
       properties:
         amount:
           type: string
-          pattern: '^\d+(\.\d{1,2})?$'
-          examples: ['5000.00']
-    Income:
-      type: object
-      required: [amount, currency, effectiveFrom, changedAt]
-      properties:
-        amount: { type: string, pattern: '^\d{1,17}\.\d{2}$', examples: ['5000.00'] }
-        currency: { type: string, const: BRL }
-        effectiveFrom: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-        changedAt: { type: string, format: date-time }
-    IncomeHistoryItem:
-      allOf:
-        - $ref: '#/components/schemas/Income'
-        - type: object
-          required: [id, changedBy]
-          properties:
-            id: { type: string, format: uuid }
-            changedBy: { type: string, format: uuid }
-    InAppAlert:
-      type: object
-      additionalProperties: false
-      required: [id, type, envelopeId, envelopeName, referenceMonth, createdAt]
-      properties:
-        id: { type: string, format: uuid }
-        type: { type: string, enum: [NEGATIVE_BALANCE] }
-        envelopeId: { type: string, format: uuid }
-        envelopeName: { type: string, maxLength: 80 }
-        referenceMonth: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-        createdAt: { type: string, format: date-time }
-    AlertList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/InAppAlert' }
-    LedgerEntryRevision:
-      type: object
-      additionalProperties: false
-      required: [id, ledgerEntryId, action, actorUserId, previousEnvelopeId, previousAmount, changedAt]
-      properties:
-        id: { type: string, format: uuid }
-        ledgerEntryId: { type: string, format: uuid }
-        action: { type: string, enum: [EDIT, DELETE] }
-        actorUserId: { type: string, format: uuid }
-        previousEnvelopeId: { type: string, format: uuid }
-        previousAmount: { $ref: '#/components/schemas/Money' }
-        previousDescription: { type: string, maxLength: 140, nullable: true }
-        changedAt: { type: string, format: date-time }
-    LedgerEntryRevisionPage:
-      type: object
-      additionalProperties: false
-      required: [items, page, size, hasNext]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/LedgerEntryRevision' }
-        page: { type: integer, minimum: 0 }
-        size: { type: integer, minimum: 1, maximum: 100 }
-        hasNext: { type: boolean }
-    Participant:
-      type: object
-      additionalProperties: false
-      required: [userId, email, addedAt]
-      properties:
-        userId: { type: string, format: uuid }
-        email: { type: string, format: email, maxLength: 254 }
-        addedAt: { type: string, format: date-time }
-    ParticipantList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/Participant' }
-    InviteParticipant:
-      type: object
-      additionalProperties: false
-      required: [email]
-      properties:
-        email: { type: string, format: email, maxLength: 254 }
-    IncomeHistoryPage:
-      type: object
-      additionalProperties: false
-      required: [items, page, size, hasNext]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/IncomeHistoryItem' }
-        page: { type: integer, minimum: 0 }
-        size: { type: integer, minimum: 1, maximum: 100 }
-        hasNext: { type: boolean }
-    RecurringEntry:
-      type: object
-      required: [id, envelopeId, kind, amount, dayOfMonth, active, firstCompetence, version]
-      properties:
-        id: { type: string, format: uuid }
-        envelopeId: { type: string, format: uuid }
-        kind: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-        amount: { $ref: '#/components/schemas/Money' }
-        dayOfMonth: { type: integer, minimum: 1, maximum: 31, description: 'Dia inexistente no mês vira o último dia' }
-        description: { type: [string, 'null'], maxLength: 140 }
-        active: { type: boolean }
-        firstCompetence: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-        version: { type: integer }
-    CreateRecurringEntry:
-      type: object
-      required: [kind, amount, dayOfMonth]
-      properties:
-        kind: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-        amount: { $ref: '#/components/schemas/Money' }
-        dayOfMonth: { type: integer, minimum: 1, maximum: 31 }
-        description: { type: [string, 'null'], maxLength: 140 }
-    UpdateRecurringEntry:
-      allOf:
-        - { $ref: '#/components/schemas/CreateRecurringEntry' }
-        - type: object
-          required: [active]
-          properties:
-            active: { type: boolean }
-    PendingOccurrence:
-      type: object
-      required: [id, recurringEntryId, envelopeId, envelopeName, kind, suggestedAmount, dueDate, competence]
-      properties:
-        id: { type: string, format: uuid }
-        recurringEntryId: { type: string, format: uuid }
-        envelopeId: { type: string, format: uuid }
-        envelopeName: { type: string }
-        kind: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-        description: { type: [string, 'null'] }
-        suggestedAmount: { $ref: '#/components/schemas/Money' }
-        dueDate: { type: string, format: date }
-        competence: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-    PendingOccurrences:
-      type: object
-      required: [current, overdue]
-      properties:
-        current: { type: array, items: { $ref: '#/components/schemas/PendingOccurrence' } }
-        overdue: { type: array, items: { $ref: '#/components/schemas/PendingOccurrence' } }
-    ConfirmOccurrence:
+        currency:
+          type: string
+        effectiveFrom:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+    Dto:
       type: object
       properties:
-        amount: { $ref: '#/components/schemas/Money' }
-        occurredAt: { type: string, format: date }
-    OccurrenceConfirmation:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+      required:
+      - amount
+      - currency
+    RecurringEntryResponse:
       type: object
-      required: [id, status, ledgerEntryId]
       properties:
-        id: { type: string, format: uuid }
-        status: { type: string, const: CONFIRMED }
-        ledgerEntryId: { type: string, format: uuid }
-    Money:
+        id:
+          type: string
+          format: uuid
+        envelopeId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Dto"
+        dayOfMonth:
+          type: integer
+          format: int32
+        description:
+          type: string
+        active:
+          type: boolean
+        firstCompetence:
+          type: string
+        version:
+          type: integer
+          format: int64
+    AnnualExpenseDTO:
       type: object
-      required: [amount, currency]
       properties:
-        amount: { type: string, pattern: '^\d{1,17}\.\d{2}$', examples: ['400.00'] }
-        currency: { type: string, const: BRL }
-    MoneyNegative:
+        annualAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        dueMonth:
+          type: integer
+          format: int32
+        dueDay:
+          type: integer
+          format: int32
+        fundingMode:
+          type: string
+    EnvelopeResponse:
       type: object
-      required: [amount, currency]
       properties:
-        amount: { type: string, pattern: '^-?\d{1,17}\.\d{2}$', examples: ['-25.00'] }
-        currency: { type: string, const: BRL }
-    Envelope:
-      type: object
-      required: [id, ownerId, name, purpose, baseAmount, targetAmount, targetReachedAt, annualExpense, goalProgress, available, isNegative, role, wealthAllocation, createdAt, archivedAt, version]
-      properties:
-        id: { type: string, format: uuid }
-        ownerId: { type: string, format: uuid }
-        name: { type: string, minLength: 1, maxLength: 80 }
-        purpose: { type: string, enum: [LIMIT, GOAL, FIXED, SAVINGS_TARGET, ANNUAL_EXPENSE] }
-        baseAmount: { $ref: '#/components/schemas/Money' }
-        targetAmount: { allOf: [{ $ref: '#/components/schemas/Money' }], nullable: true, description: Obrigatório e positivo somente para SAVINGS_TARGET. }
-        targetReachedAt: { type: string, format: date-time, nullable: true }
-        annualExpense: { allOf: [{ $ref: '#/components/schemas/AnnualExpense' }], nullable: true }
-        goalProgress: { allOf: [{ $ref: '#/components/schemas/GoalProgress' }], nullable: true, description: Preenchido no resumo do ledger somente para GOAL. }
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        purpose:
+          type: string
+        baseAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetReachedAt:
+          type: string
+          format: date-time
+        annualExpense:
+          $ref: "#/components/schemas/AnnualExpenseDTO"
+        goalProgress:
+          $ref: "#/components/schemas/GoalProgressDTO"
         available:
-          allOf: [{ $ref: '#/components/schemas/MoneyNegative' }]
-          description: >
-            Em GET /envelopes* espelha baseAmount (não é saldo autoritativo).
-            Em GET /ledger/summary é o saldo real do mês.
+          $ref: "#/components/schemas/MoneyDTO"
         isNegative:
           type: boolean
-          description: Em GET /envelopes* é sempre false; saldo negativo autoritativo vem de /ledger/summary.
-        role: { type: string, enum: [OWNER, PARTICIPANT] }
+        role:
+          type: string
         wealthAllocation:
           type: boolean
-          description: >
-            Quando true, saídas EXPENSE desta verba contam como alocação de patrimônio
-            (`applied`) e não como consumo (`expenses`) no resumo do histórico (ADR-0028).
-        createdAt: { type: string, format: date-time }
-        archivedAt: { type: string, format: date-time, nullable: true }
-        version: { type: integer, minimum: 0 }
-        system: { type: boolean, description: 'true na verba de sistema "Sem categoria" (imutável).' }
-    CreateEnvelope:
+        createdAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+        system:
+          type: boolean
+    GoalProgressDTO:
       type: object
-      additionalProperties: false
-      required: [name, purpose, baseAmount]
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        purpose: { type: string, enum: [LIMIT, GOAL, FIXED, SAVINGS_TARGET, ANNUAL_EXPENSE] }
-        baseAmount: { $ref: '#/components/schemas/Money' }
-        targetAmount: { $ref: '#/components/schemas/Money' }
-        annualAmount: { $ref: '#/components/schemas/Money' }
-        dueMonth: { type: integer, minimum: 1, maximum: 12 }
-        dueDay: { type: integer, minimum: 1, maximum: 31 }
-        fundingMode: { type: string, enum: [MONTHLY, ONE_TIME] }
-        wealthAllocation: { type: boolean, default: false }
-    UpdateEnvelope:
+        plannedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        contributedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        remainingAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        percent:
+          type: integer
+          format: int32
+    MoneyDTO:
       type: object
-      additionalProperties: false
-      required: [version]
       properties:
-        version: { type: integer, minimum: 0, description: Versão lida no GET/summary; obrigatória para lock otimista. }
-        name: { type: string, minLength: 1, maxLength: 80 }
-        purpose: { type: string, enum: [LIMIT, GOAL, FIXED, SAVINGS_TARGET, ANNUAL_EXPENSE] }
-        baseAmount: { $ref: '#/components/schemas/Money' }
-        targetAmount: { $ref: '#/components/schemas/Money' }
-        annualAmount: { $ref: '#/components/schemas/Money' }
-        dueMonth: { type: integer, minimum: 1, maximum: 12 }
-        dueDay: { type: integer, minimum: 1, maximum: 31 }
-        fundingMode: { type: string, enum: [MONTHLY, ONE_TIME] }
-        wealthAllocation: { type: boolean }
-    AnnualExpense:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+      required:
+      - amount
+      - currency
+    ConfirmationResponse:
       type: object
-      additionalProperties: false
-      required: [annualAmount, dueMonth, dueDay, fundingMode]
       properties:
-        annualAmount: { $ref: '#/components/schemas/Money' }
-        dueMonth: { type: integer, minimum: 1, maximum: 12 }
-        dueDay: { type: integer, minimum: 1, maximum: 31 }
-        fundingMode: { type: string, enum: [MONTHLY, ONE_TIME] }
-    GoalProgress:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        ledgerEntryId:
+          type: string
+          format: uuid
+    RemoveRequest:
       type: object
-      required: [plannedAmount, contributedAmount, remainingAmount, percent]
       properties:
-        plannedAmount: { $ref: '#/components/schemas/Money' }
-        contributedAmount: { $ref: '#/components/schemas/Money' }
-        remainingAmount: { $ref: '#/components/schemas/Money' }
-        percent: { type: integer, minimum: 0, maximum: 100 }
-    LedgerEntry:
+        endpoint:
+          type: string
+    PasswordConfirmationRequest:
       type: object
-      required: [id, envelopeId, kind, amount, occurredAt, description, authorId, createdAt, targetJustReached]
       properties:
-        id: { type: string, format: uuid }
-        envelopeId: { type: string, format: uuid }
-        kind: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-        amount: { $ref: '#/components/schemas/Money' }
-        occurredAt: { type: string, format: date, examples: ['2026-08-27'] }
-        description: { type: string, maxLength: 140, nullable: true }
-        authorId: { type: string, format: uuid }
-        createdAt: { type: string, format: date-time }
-        deletedAt: { type: string, format: date-time, nullable: true }
-        targetJustReached: { type: boolean, description: Verdadeiro somente no aporte que alcançou pela primeira vez o alvo de SAVINGS_TARGET. }
-    UpdateExpense:
+        password:
+          type: string
+          minLength: 1
+      required:
+      - password
+    RecoveryCodesResponse:
       type: object
-      additionalProperties: false
-      required: [envelopeId, amount]
       properties:
-        envelopeId: { type: string, format: uuid }
-        amount: { $ref: '#/components/schemas/Money' }
-        description: { type: string, maxLength: 140, nullable: true }
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+    EnrollmentStartResponse:
+      type: object
+      properties:
+        otpauthUri:
+          type: string
+        qrImageDataUri:
+          type: string
+        manualEntryKey:
+          type: string
+        pendingExpiresAt:
+          type: string
+          format: date-time
+    CodeConfirmationRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 10
+          minLength: 0
+      required:
+      - code
+    QuoteDto:
+      type: object
+      properties:
+        price:
+          $ref: "#/components/schemas/Dto"
+        quotedAt:
+          type: string
+    StockLotResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ticker:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        acquisitionCost:
+          $ref: "#/components/schemas/Dto"
+        purchaseDate:
+          type: string
+        createdAt:
+          type: string
+        currentQuote:
+          $ref: "#/components/schemas/QuoteDto"
+        currentValue:
+          $ref: "#/components/schemas/Dto"
+    CdbPositionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        principal:
+          $ref: "#/components/schemas/Dto"
+        annualRate:
+          type: string
+        startDate:
+          type: string
+        maturityDate:
+          type: string
+        estimatedValue:
+          $ref: "#/components/schemas/Dto"
+        createdAt:
+          type: string
+    EntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: string
+        currency:
+          type: string
+        description:
+          type: string
+        date:
+          type: string
+        competence:
+          type: string
+    CreateEnvelopeBody:
+      type: object
+      properties:
+        name:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - LIMIT
+          - GOAL
+          - FIXED
+          - SAVINGS_TARGET
+          - ANNUAL_EXPENSE
+        baseAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        annualAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        dueMonth:
+          type: integer
+          format: int32
+        dueDay:
+          type: integer
+          format: int32
+        fundingMode:
+          type: string
+          enum:
+          - MONTHLY
+          - ONE_TIME
+        wealthAllocation:
+          type: boolean
+      required:
+      - name
+      - purpose
+    RegisterEntryBody:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - EXPENSE
+          - CONTRIBUTION
+        amount:
+          $ref: "#/components/schemas/MoneyDTO"
+        occurredAt:
+          type: string
+          format: date
+        description:
+          type:
+          - string
+          - "null"
+      required:
+      - amount
+      - kind
+      - occurredAt
+    ParticipantResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 128
+          minLength: 12
+      required:
+      - email
+      - password
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+    AddPasswordRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          maxLength: 128
+          minLength: 12
+      required:
+      - password
+    PasswordResetConfirmation:
+      type: object
+      properties:
+        token:
+          type: string
+          maxLength: 256
+          minLength: 0
+        newPassword:
+          type: string
+          maxLength: 128
+          minLength: 12
+      required:
+      - newPassword
+      - token
+    PasswordResetRequest:
+      type: object
+      properties:
+        email:
+          type: string
+      required:
+      - email
+    AuthorizationUrlResponse:
+      type: object
+      properties:
+        authorizationUrl:
+          type: string
+    MobileHandoffRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 512
+          minLength: 0
+      required:
+      - code
+    MobileSessionResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        refreshToken:
+          type: string
+        refreshCookieName:
+          type: string
+    MfaVerifyRequest:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          maxLength: 512
+          minLength: 0
+        code:
+          type: string
+          maxLength: 10
+          minLength: 0
+      required:
+      - challengeId
+      - code
+    MfaRecoveryRequest:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          maxLength: 512
+          minLength: 0
+        recoveryCode:
+          type: string
+          maxLength: 32
+          minLength: 0
+      required:
+      - challengeId
+      - recoveryCode
+    RestrictedTokenResponse:
+      type: object
+      properties:
+        restrictedToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+      - email
+      - password
+    MoneyResponse:
+      type: object
+      properties:
+        amount:
+          type: string
+        currency:
+          type: string
+    UpdateEnvelopeBody:
+      type: object
+      properties:
+        version:
+          type: integer
+          format: int64
+        name:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - LIMIT
+          - GOAL
+          - FIXED
+          - SAVINGS_TARGET
+          - ANNUAL_EXPENSE
+        baseAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        annualAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        dueMonth:
+          type: integer
+          format: int32
+        dueDay:
+          type: integer
+          format: int32
+        fundingMode:
+          type: string
+          enum:
+          - MONTHLY
+          - ONE_TIME
+        wealthAllocation:
+          type: boolean
+      required:
+      - version
+    CurrentUserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    LimitSpendingPaceRow:
+      type: object
+      properties:
+        envelopeId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        capacity:
+          type: string
+        spent:
+          type: string
+        projectedMonthSpend:
+          type: string
+        dailyRemainingAllowance:
+          type: string
+        projectedOverrunDay:
+          type: string
+          format: date
+        month:
+          type: string
+    PendingItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        recurringEntryId:
+          type: string
+          format: uuid
+        envelopeId:
+          type: string
+          format: uuid
+        envelopeName:
+          type: string
+        kind:
+          type: string
+        description:
+          type: string
+        suggestedAmount:
+          $ref: "#/components/schemas/Dto"
+        dueDate:
+          type: string
+        competence:
+          type: string
+    PendingResponse:
+      type: object
+      properties:
+        current:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingItem"
+        overdue:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingItem"
+    PublicKeyResponse:
+      type: object
+      properties:
+        publicKey:
+          type: string
+    TodayResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        hasExpense:
+          type: boolean
+    MonthClosingResponse:
+      type: object
+      properties:
+        month:
+          type: string
+        pending:
+          type: boolean
+        summary:
+          $ref: "#/components/schemas/SummaryResponse"
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalResponse"
+        overruns:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverrunResponse"
+    OverrunResponse:
+      type: object
+      properties:
+        envelopeId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        purpose:
+          type: string
+        amount:
+          type: string
+    SignalResponse:
+      type: object
+      properties:
+        kind:
+          type: string
+        envelopeId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        amount:
+          type: string
+    SummaryResponse:
+      type: object
+      properties:
+        income:
+          type: string
+        expenses:
+          type: string
+        applied:
+          type: string
+        netBalance:
+          type: string
+    ExpenseSuggestionItem:
+      type: object
+      properties:
+        envelopeId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        suggestedAmount:
+          $ref: "#/components/schemas/Dto"
+    ExpenseSuggestionsResponse:
+      type: object
+      properties:
+        asOf:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpenseSuggestionItem"
+    RevisionPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RevisionResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        hasNext:
+          type: boolean
+    RevisionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ledgerEntryId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        actorUserId:
+          type: string
+          format: uuid
+        previousEnvelopeId:
+          type: string
+          format: uuid
+        previousAmount:
+          $ref: "#/components/schemas/MoneyResponse"
+        previousDescription:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
     HistoryItem:
       type: object
-      required: [entry, envelopeName, purpose, role]
       properties:
-        entry: { $ref: '#/components/schemas/LedgerEntry' }
-        envelopeName: { type: string }
-        purpose: { type: string, enum: [LIMIT, GOAL, FIXED, SAVINGS_TARGET, ANNUAL_EXPENSE] }
-        role: { type: string, enum: [OWNER, PARTICIPANT] }
-    HistoryPage:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: string
+        currency:
+          type: string
+        effectiveFrom:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+        changedBy:
+          type: string
+          format: uuid
+    HistoryResponse:
       type: object
-      required: [items, page, size, hasNext]
       properties:
-        items: { type: array, items: { $ref: '#/components/schemas/HistoryItem' } }
-        page: { type: integer, minimum: 0 }
-        size: { type: integer, minimum: 1, maximum: 100 }
-        hasNext: { type: boolean }
-    HistorySummary:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItem"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        hasNext:
+          type: boolean
+    ListResponse:
       type: object
-      required: [income, expenses, applied, netBalance, accumulatedBalance, monthlyTotals, purposeTotals]
       properties:
-        income: { $ref: '#/components/schemas/Money' }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryResponse"
+        total:
+          type: string
+        currency:
+          type: string
+    HistoryItemResponse:
+      type: object
+      properties:
+        entry:
+          $ref: "#/components/schemas/EntryResponse"
+        envelopeName:
+          type: string
+        purpose:
+          type: string
+        role:
+          type: string
+    HistoryPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItemResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        hasNext:
+          type: boolean
+        matchedTotal:
+          $ref: "#/components/schemas/MoneyResponse"
+    HistorySummaryResponse:
+      type: object
+      properties:
+        income:
+          $ref: "#/components/schemas/MoneyResponse"
         expenses:
-          allOf: [{ $ref: '#/components/schemas/Money' }]
-          description: Consumo do período — EXPENSE em verbas com wealthAllocation=false.
+          $ref: "#/components/schemas/MoneyResponse"
         applied:
-          allOf: [{ $ref: '#/components/schemas/Money' }]
-          description: Alocação de patrimônio — EXPENSE em verbas com wealthAllocation=true (ADR-0028).
+          $ref: "#/components/schemas/MoneyResponse"
         netBalance:
-          allOf: [{ $ref: '#/components/schemas/MoneyNegative' }]
-          description: income − expenses − applied.
-        accumulatedBalance: { $ref: '#/components/schemas/MoneyNegative' }
+          $ref: "#/components/schemas/MoneyResponse"
+        accumulatedBalance:
+          $ref: "#/components/schemas/MoneyResponse"
         monthlyTotals:
           type: array
           items:
-            type: object
-            required: [month, amount]
-            properties:
-              month: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' }
-              amount: { $ref: '#/components/schemas/Money' }
+            $ref: "#/components/schemas/MonthlyTotalResponse"
         purposeTotals:
           type: array
           items:
-            type: object
-            required: [purpose, amount]
-            properties:
-              purpose: { type: string, enum: [LIMIT, GOAL, FIXED, SAVINGS_TARGET, ANNUAL_EXPENSE] }
-              amount: { $ref: '#/components/schemas/Money' }
-    CreateEntry:
+            $ref: "#/components/schemas/PurposeTotalResponse"
+    MonthlyTotalResponse:
       type: object
-      additionalProperties: false
-      required: [kind, amount, occurredAt]
       properties:
-        kind: { type: string, enum: [EXPENSE, CONTRIBUTION] }
-        amount: { $ref: '#/components/schemas/Money' }
-        occurredAt: { type: string, format: date, pattern: '^\d{4}-\d{2}-\d{2}$' }
-        description: { type: string, maxLength: 140, nullable: true }
-    LedgerEntryPage:
+        month:
+          type: string
+        amount:
+          $ref: "#/components/schemas/MoneyResponse"
+    PurposeTotalResponse:
       type: object
-      required: [items, page, size, hasNext]
       properties:
-        items: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
-        page: { type: integer, minimum: 0 }
-        size: { type: integer, minimum: 1, maximum: 100 }
-        hasNext: { type: boolean }
-    LedgerSummary:
+        purpose:
+          type: string
+        amount:
+          $ref: "#/components/schemas/MoneyResponse"
+    EntryPageResponse:
       type: object
-      required: [income, allocated, unallocated, usagePct, envelopes]
       properties:
-        income:
-          nullable: true
-          type: object
-          required: [amount, currency, effectiveFrom, changedAt]
-          properties:
-            amount: { type: string, pattern: '^\d{1,17}\.\d{2}$' }
-            currency: { type: string, const: BRL }
-            effectiveFrom: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
-            changedAt: { type: string, format: date-time }
-        allocated: { $ref: '#/components/schemas/Money' }
-        unallocated: { $ref: '#/components/schemas/Money' }
-        usagePct: { type: number, minimum: 0, description: 'Percentual da renda alocada, com escala 2 e arredondamento HALF_UP.' }
-        envelopes: { type: array, items: { $ref: '#/components/schemas/Envelope' } }
-  parameters:
-    OAuthProvider:
-      name: provider
-      in: path
-      required: true
-      schema: { type: string, enum: [google, github] }
-  responses:
-    InvalidRequest:
-      description: Dados inválidos
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    AuthenticationFailed:
-      description: Resposta genérica de autenticação
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    TooManyAttempts:
-      description: Janela de tentativas excedida
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    MfaAlreadyEnabled:
-      description: MFA já está ativo para esta conta
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    MfaNotEnabled:
-      description: MFA não está ativo para esta conta
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    IncomeNotConfigured:
-      description: Não existe renda efetiva no mês solicitado
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    IncomeConflict:
-      description: Renda abaixo das verbas-base ou alteração concorrente
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    RecurringConflict:
-      description: Pendência já confirmada/descartada, recorrência excluída ou alteração concorrente
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    NotFound:
-      description: Recurso não encontrado ou não autorizado
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    Forbidden:
-      description: Operação não permitida para o papel do usuário
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        hasNext:
+          type: boolean
+    ParticipantListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParticipantResponse"
+    LoginMethodsResponse:
+      type: object
+      properties:
+        hasPassword:
+          type: boolean
+        linkedProviders:
+          type: array
+          items:
+            type: string
+            enum:
+            - GOOGLE
+            - GITHUB
+    AlertListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertResponse"
+    AlertResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        envelopeId:
+          type: string
+          format: uuid
+        envelopeName:
+          type: string
+        referenceMonth:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

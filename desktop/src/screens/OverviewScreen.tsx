@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, WarningCircle } from "@phosphor-icons/react";
 import { Amount } from "../components/Amount";
+import { ExtraIncomePanel } from "../components/ExtraIncomePanel";
 import { MonthSelector } from "../components/MonthSelector";
 import { PendingOccurrences } from "../components/PendingOccurrences";
 import { useExpenseCapture } from "../components/useExpenseCapture";
 import { dismissAlert, listAlerts } from "../lib/api";
 import { IpcError } from "../lib/ipc";
+import { spendingPaceLabel } from "../lib/spendingPace";
+import { useLimitSpendingPace } from "../lib/use-limit-spending-pace";
 import { useSummary } from "../lib/use-summary";
 import type { Alert } from "../lib/types";
 import styles from "./Screens.module.css";
@@ -32,8 +35,10 @@ export function OverviewScreen({
   onAuthRequired,
 }: ScreenProps) {
   const { state } = useSummary(month, revision, onAuthRequired);
+  const paceById = useLimitSpendingPace(month, revision);
   const envelopes = state.kind === "ready" ? state.summary.envelopes : [];
-  const { dialog } = useExpenseCapture(envelopes, onRegistered);
+  const { openQuick, dialog, toast, hasSpendable } = useExpenseCapture(envelopes, onRegistered);
+  const paceRows = Object.values(paceById);
 
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [alertError, setAlertError] = useState<string | null>(null);
@@ -81,7 +86,15 @@ export function OverviewScreen({
     <div className={styles.screen}>
       <header className={styles.header}>
         <h1 className={styles.title}>Visão geral</h1>
-        <MonthSelector month={month} onChange={onMonthChange} />
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          {hasSpendable ? (
+            <button className={styles.rowAction} type="button" onClick={openQuick}>
+              <Plus size={20} aria-hidden />
+              Registrar gasto
+            </button>
+          ) : null}
+          <MonthSelector month={month} onChange={onMonthChange} />
+        </div>
       </header>
 
       {state.kind === "loading" ? <p role="status">Carregando o resumo…</p> : null}
@@ -127,8 +140,29 @@ export function OverviewScreen({
         </section>
       ) : null}
 
+      <ExtraIncomePanel month={month} onChanged={onRegistered} onAuthRequired={onAuthRequired} />
+
       {/* Confirmar recorrência recarrega o resumo pelo mesmo caminho do gasto manual. */}
       <PendingOccurrences onChanged={onRegistered} onAuthRequired={onAuthRequired} revision={revision} />
+
+      {paceRows.length > 0 ? (
+        <section aria-labelledby="titulo-ritmo">
+          <h2 className={styles.sectionTitle} id="titulo-ritmo">
+            Ritmo das verbas de limite
+          </h2>
+          <ul className={styles.alerts}>
+            {paceRows.map((pace) => (
+              <li className={styles.alert} key={pace.envelopeId}>
+                <span className={styles.alertText}>
+                  <strong>{pace.name}</strong>
+                  {" — "}
+                  {spendingPaceLabel(pace)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section aria-labelledby="titulo-alertas">
         <h2 className={styles.sectionTitle} id="titulo-alertas">
@@ -180,6 +214,7 @@ export function OverviewScreen({
       ) : null}
 
       {dialog}
+      {toast}
     </div>
   );
 }

@@ -6,6 +6,12 @@ sealed interface DashboardState {
     data class Error(val message: String) : DashboardState
 }
 
+/** Confirmação de lançamento com id para o snackbar Desfazer. */
+data class RegisterEntryResult(
+    val message: String,
+    val entryId: String,
+)
+
 /**
  * Estado financeiro de um mês: saldos, verbas e as operações que os alteram.
  *
@@ -19,6 +25,7 @@ class FinanceDashboardController(
     private val envelopes: EnvelopeGateway = UnavailableGateway,
     private val income: IncomeGateway = UnavailableGateway,
     private val alerts: AlertGateway = UnavailableGateway,
+    private val reports: ReportGateway = UnavailableGateway,
 ) {
     var month: YearMonth = currentMonth
         private set
@@ -38,6 +45,10 @@ class FinanceDashboardController(
     var activeAlerts: List<InAppAlertView> = emptyList()
         private set
 
+    /** Ritmo LIMIT por envelopeId; vazio se a API falhar. */
+    var spendingPaceById: Map<String, LimitSpendingPaceRow> = emptyMap()
+        private set
+
     val isCurrentMonth: Boolean get() = month == currentMonth
 
     val dashboard: FinancialDashboard? get() = (state as? DashboardState.Content)?.dashboard
@@ -49,6 +60,9 @@ class FinanceDashboardController(
             lastFailure = null
             state = DashboardState.Content(ledger.loadDashboard(month.takeUnless { it == currentMonth }))
             activeAlerts = runCatching { alerts.listActiveAlerts() }.getOrDefault(emptyList())
+            spendingPaceById = runCatching {
+                reports.loadLimitSpendingPace(month.toApiMonth()).associateBy { it.envelopeId }
+            }.getOrDefault(emptyMap())
         } catch (failure: Throwable) {
             lastFailure = failure
             if (!keepContent) {
@@ -80,30 +94,54 @@ class FinanceDashboardController(
     val expenseEnvelopes: List<EnvelopeView>
         get() = dashboard?.envelopes.orEmpty().expenseEnvelopes()
 
+    suspend fun loadExpenseSuggestions(): ExpenseSuggestions = ledger.loadExpenseSuggestions()
+
     /**
      * @param envelopeName nome conhecido por quem chamou, para o lançamento feito
      * de uma tela cujo mês não é o do painel ainda ser confirmado pelo nome certo.
-     * @return confirmação do lançamento, com alerta quando o gasto deixou a verba negativa.
+     * @return confirmação do lançamento (mensagem + id), com alerta quando o gasto
+     * deixou a verba negativa.
      */
     suspend fun registerEntry(
         envelopeId: String,
         entry: NewLedgerEntry,
         envelopeName: String? = null,
-    ): String {
+    ): RegisterEntryResult {
         // O PUT vem antes do POST: se falhar, nada foi lançado e o erro sobe sem sucesso falso.
         val uncategorized = if (envelopeId == UNCATEGORIZED_OPTION_ID) envelopes.ensureUncategorized() else null
         val targetId = uncategorized?.id ?: envelopeId
         val name = uncategorized?.name ?: envelopeName ?: envelopeNamed(envelopeId)
         val created = ledger.createEntry(targetId, entry)
         refresh()
-        if (created.targetJustReached) return "Meta de $name alcançada."
+        if (created.targetJustReached) {
+            return RegisterEntryResult("Meta de $name alcançada.", created.id)
+        }
         val confirmation = "${entry.kind.label} de ${entry.amount.toBrl()} em $name."
         val after = dashboard?.envelopes?.firstOrNull { it.id == targetId }
-        return if (entry.kind == LedgerKind.EXPENSE && after?.overspent == true) {
+        val message = if (entry.kind == LedgerKind.EXPENSE && after?.overspent == true) {
             "$confirmation A verba ficou negativa: ${after.available.toBrl()}."
         } else {
             confirmation
         }
+        return RegisterEntryResult(message, created.id)
+    }
+
+    /** Últimos lançamentos do mês para a Visão geral; não inclui histórico de renda. */
+    suspend fun loadRecentEntries(limit: Int = 5): List<HistoryItemView> {
+        val page = ledger.loadHistory(
+            from = month.firstDay(),
+            to = month.lastDay(),
+            page = 0,
+            includeDeleted = false,
+            size = limit,
+        )
+        return page.items.take(limit)
+    }
+
+    /** Soft-delete para Desfazer imediatamente após registrar. */
+    suspend fun deleteEntry(id: String) {
+        ledger.deleteEntry(id)
+        refresh()
     }
 
     private fun envelopeNamed(id: String): String =

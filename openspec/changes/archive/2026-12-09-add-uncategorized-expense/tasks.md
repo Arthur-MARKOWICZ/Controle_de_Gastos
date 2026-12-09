@@ -3,7 +3,7 @@
 ## 1. Backend: verba de sistema
 
 - [x] 1.1 Escrever testes de domínio falhando para `Envelope.isSystem()` e para a recusa de rename, alteração financeira e arquivamento; implementar e ver `./gradlew test` verde nesses testes.
-- [x] 1.2 Migração V25 (`system_kind` + índice único parcial) e mapeamento JPA; verificar com o teste de migração/integração existente subindo o schema.
+- [x] 1.2 Migração V27 (`system_kind` + índice único parcial) e mapeamento JPA; verificar com o teste de migração/integração existente subindo o schema.
 - [x] 1.3 Teste falhando e implementação de `EnvelopeService.getOrCreateUncategorized()` (criação, repetição, dois usuários distintos, corrida com releitura); testes verdes.
 - [x] 1.4 Recusar adicionar participante à verba de sistema; teste de serviço verde.
 - [x] 1.5 `PUT /api/v1/envelopes/uncategorized` no `EnvelopeController` com handler de erro; teste de controller cobre 200 idempotente, 401 e recusa de arquivar/editar como 409/422.

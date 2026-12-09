@@ -121,6 +121,26 @@ class AndroidApiGatewayTest {
         assertFalse(File(cacheDir, "relatorios").listFiles().orEmpty().any())
     }
 
+    @Test
+    fun `le ritmo LIMIT com strings decimais e dia de estouro`() = runBlocking {
+        server.on(
+            "GET",
+            "/api/v1/reports/limit-spending-pace",
+            FakeApiServer.Reply(
+                200,
+                """[{"envelopeId":"e1","name":"Combustível","capacity":"400.00","spent":"200.00","projectedMonthSpend":"620.00","dailyRemainingAllowance":"9.09","projectedOverrunDay":"2026-10-20","month":"2026-10"}]""",
+            ),
+        )
+
+        val row = gateway.loadLimitSpendingPace("2026-10").single()
+
+        assertEquals("e1", row.envelopeId)
+        assertEquals("400.00", row.capacity)
+        assertEquals("9.09", row.dailyRemainingAllowance)
+        assertEquals("2026-10-20", row.projectedOverrunDay)
+        assertEquals("month=2026-10", server.requests.single().query)
+    }
+
     // --------------------------------------------------------------------- verbas
 
     @Test
@@ -178,5 +198,34 @@ class AndroidApiGatewayTest {
 
         assertEquals("INCOME_BELOW_BASE_ALLOCATIONS", error.code)
         assertEquals("""{"amount":"0.00"}""", server.requests.single().body)
+    }
+
+    @Test
+    fun `lista e registra rendas extras com strings decimais`() = runBlocking {
+        val entry = """{"id": "x-1", "amount": "5000.00", "currency": "BRL", "description": "13º salário",
+            "date": "2026-12-20", "competence": "2026-12"}"""
+        server.on("GET", "/api/v1/income/extra", FakeApiServer.Reply(200,
+            """{"entries": [$entry], "total": "5000.00", "currency": "BRL"}"""))
+        server.on("POST", "/api/v1/income/extra", FakeApiServer.Reply(201, entry))
+
+        val list = gateway.listExtraIncome(YearMonth(2026, 12))
+        val created = gateway.createExtraIncome(NewExtraIncome(Money(500_000), "13º salário", "2026-12-20"))
+
+        assertEquals(Money(500_000), list.total)
+        assertEquals("13º salário", list.entries.single().description)
+        assertEquals("x-1", created.id)
+        val sent = JSONObject(server.requestsTo("POST", "/api/v1/income/extra").single().body)
+        assertEquals(setOf("amount", "description", "date"), sent.keys().asSequence().toSet())
+        assertEquals("5000.00", sent.getString("amount"))
+    }
+
+    @Test
+    fun `remove renda extra e propaga o 404`() = runBlocking {
+        server.on("DELETE", "/api/v1/income/extra/x-1", FakeApiServer.Reply(204))
+        server.on("DELETE", "/api/v1/income/extra/x-2", FakeApiServer.Reply(404, problem("INCOME_ENTRY_NOT_FOUND", "Renda extra não encontrada")))
+
+        gateway.deleteExtraIncome("x-1")
+
+        assertEquals("INCOME_ENTRY_NOT_FOUND", assertFailsWith<ApiException> { gateway.deleteExtraIncome("x-2") }.code)
     }
 }

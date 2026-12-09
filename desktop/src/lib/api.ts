@@ -9,6 +9,10 @@
 import { apiCall, IpcError, type ApiMethod } from "./ipc";
 import type {
   Alert,
+  ExpenseSuggestions,
+  ExtraIncome,
+  ExtraIncomeList,
+  LimitSpendingPaceRowDTO,
   NotificationPreferences,
   LedgerSummary,
   PendingOccurrences,
@@ -62,6 +66,17 @@ export function getLedgerSummary(month: string): Promise<LedgerSummary> {
     "GET",
     `/api/v1/ledger/summary?month=${encodeURIComponent(month)}`,
   );
+}
+
+export function getLimitSpendingPace(month: string): Promise<LimitSpendingPaceRowDTO[]> {
+  return request<LimitSpendingPaceRowDTO[]>(
+    "GET",
+    `/api/v1/reports/limit-spending-pace?month=${encodeURIComponent(month)}`,
+  );
+}
+
+export function getExpenseSuggestions(): Promise<ExpenseSuggestions> {
+  return request<ExpenseSuggestions>("GET", "/api/v1/ledger/expense-suggestions");
 }
 
 export function listAlerts(): Promise<{ items: Alert[] }> {
@@ -167,6 +182,20 @@ export function updateRecurringEntry(
 /** Exclusão lógica: lançamentos já confirmados permanecem; pendências são descartadas. */
 export function deleteRecurringEntry(envelopeId: string, id: string): Promise<void> {
   return request<void>("DELETE", `${recurringPath(envelopeId)}/${encodeURIComponent(id)}`);
+}
+
+const EXTRA_INCOME_PATH = "/api/v1/income/extra";
+
+export function listExtraIncome(month: string): Promise<ExtraIncomeList> {
+  return request<ExtraIncomeList>("GET", `${EXTRA_INCOME_PATH}?month=${encodeURIComponent(month)}`);
+}
+
+export function createExtraIncome(input: { amount: string; description: string; date: string }): Promise<ExtraIncome> {
+  return request<ExtraIncome>("POST", EXTRA_INCOME_PATH, input);
+}
+
+export function deleteExtraIncome(id: string): Promise<void> {
+  return request<void>("DELETE", `${EXTRA_INCOME_PATH}/${encodeURIComponent(id)}`);
 }
 
 export { IpcError };

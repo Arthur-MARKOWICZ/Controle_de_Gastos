@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import styles from "./Verbas.module.css";
 import { useEnvelopes } from "../../hooks/useEnvelopes";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
+import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
 import { currentMonthSaoPaulo, formatMonthLabel, parseMonthParam } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 import { BalanceSummary } from "../BalanceSummary/BalanceSummary";
@@ -13,6 +14,7 @@ import { Dialog } from "../ui/Dialog";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
+import { useToast } from "../ui/ToastProvider";
 import { PageHeader } from "../ui/PageHeader";
 import { EnvelopeForm } from "../EnvelopeForm/EnvelopeForm";
 import { ExpenseForm, overdraftNotice, type ExpenseResult } from "../ExpenseForm/ExpenseForm";
@@ -37,6 +39,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const searchParams = useSearchParams();
   const router = useRouter();
   const { client } = useAuth();
+  const { showToast } = useToast();
 
   const rawMonth = parseMonthParam(searchParams.get("month"));
   const month = rawMonth ?? currentMonthSaoPaulo();
@@ -55,6 +58,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
     error: summaryError,
     refresh: refreshSummary,
   } = useLedgerSummary(month);
+  const { byEnvelopeId: paceById, refresh: refreshPace } = useLimitSpendingPace(month);
 
   const [purposeFilter, setPurposeFilter] = useState<PurposeFilter>("ALL");
   const [query, setQuery] = useState("");
@@ -132,6 +136,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
       setFeedback(`Verba "${envelope.name}" encerrada`);
       void refreshEnvelopes();
       void refreshSummary();
+      void refreshPace();
     } catch {
       setFeedback("Não foi possível encerrar a verba");
     }
@@ -150,6 +155,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
       );
       void refreshEnvelopes();
       void refreshSummary();
+      void refreshPace();
     } catch {
       setFeedback("Não foi possível atualizar a classificação da verba");
     }
@@ -160,19 +166,48 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
     setFeedback("Verba criada com sucesso");
     void refreshEnvelopes();
     void refreshSummary();
+    void refreshPace();
   }
 
   function handleExpenseSuccess(result: ExpenseResult) {
     const name = expenseTarget?.name ?? "verba";
     setExpenseTarget(null);
-    setFeedback(`Gasto registrado em "${name}"${overdraftNotice(result)}`);
+    const message = `Gasto registrado em "${name}"${overdraftNotice(result)}`;
+    setFeedback(message);
+    showToast({
+      message,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          void createApiClient(client)
+            .deleteHistoryEntry(result.entryId)
+            .then(() => {
+              setFeedback("Lançamento desfeito.");
+              setAlertsRefreshKey((key) => key + 1);
+              void refreshEnvelopes();
+              void refreshSummary();
+            })
+            .catch(() => {
+              setFeedback("Não foi possível desfazer o lançamento.");
+            });
+        },
+      },
+    });
     void refreshEnvelopes();
     void refreshSummary();
+    void refreshPace();
     setAlertsRefreshKey((key) => key + 1);
   }
 
+  const firstSpendable = source.find((env) => !env.archivedAt) ?? null;
+
   return (
-    <AppShell current="envelopes" email={email} onLogout={onLogout}>
+    <AppShell
+      current="envelopes"
+      email={email}
+      onLogout={onLogout}
+      onQuickExpense={firstSpendable ? () => { setFeedback(null); setExpenseTarget(firstSpendable); } : undefined}
+    >
         {feedback && (
           <Notice tone="success" onClose={() => setFeedback(null)}>{feedback}</Notice>
         )}
@@ -208,6 +243,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               onClick={() => {
                 void refreshEnvelopes();
                 void refreshSummary();
+                void refreshPace();
               }}
             >
               Tentar novamente
@@ -261,6 +297,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   key={p}
                   purpose={p}
                   envelopes={byPurpose[p]}
+                  paceById={paceById}
                   onRegisterExpense={(target) => { setFeedback(null); setExpenseTarget(target); }}
                   onManageParticipants={(target) => { setFeedback(null); setParticipantsTarget(target); }}
                   onManageRecurring={(target) => { setFeedback(null); setRecurringTarget(target); }}
@@ -300,6 +337,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
           <EnvelopeForm
             initialPurpose={showNewEnvelope ?? "LIMIT"}
             allowedPurposes={["LIMIT", "FIXED"]}
+            unallocatedAmount={summary?.unallocated.amount}
             onOpenGlossary={() => {
               setShowNewEnvelope(null);
               setShowGlossary(true);

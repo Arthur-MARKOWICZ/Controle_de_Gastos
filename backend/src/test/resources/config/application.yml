@@ -9,3 +9,8 @@ spring:
   datasource:
     hikari:
       connection-timeout: 2000
+
+# ADR-0037: só os testes servem o contrato OpenAPI.
+springdoc:
+  api-docs:
+    enabled: true

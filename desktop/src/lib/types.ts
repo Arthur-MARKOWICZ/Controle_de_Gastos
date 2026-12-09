@@ -49,6 +49,17 @@ export type LedgerSummary = {
   envelopes: SummaryEnvelope[];
 };
 
+export type ExpenseSuggestionItem = {
+  envelopeId: string;
+  name: string;
+  suggestedAmount: MoneyDTO | null;
+};
+
+export type ExpenseSuggestions = {
+  asOf: string;
+  items: ExpenseSuggestionItem[];
+};
+
 /** Preferências de notificação (ADR-0033); horário `HH:mm` em Brasília. */
 export type NotificationPreferences = {
   dailyReminder: boolean;
@@ -63,6 +74,18 @@ export type Alert = {
   envelopeId: string;
   envelopeName: string;
   referenceMonth: string;
+};
+
+/** Projeção de ritmo LIMIT (`GET /api/v1/reports/limit-spending-pace`). */
+export type LimitSpendingPaceRowDTO = {
+  envelopeId: string;
+  name: string;
+  capacity: string;
+  spent: string;
+  projectedMonthSpend: string;
+  dailyRemainingAllowance: string;
+  projectedOverrunDay: string | null;
+  month: string;
 };
 
 export const PURPOSE_LABELS: Record<EnvelopePurpose, string> = {
@@ -114,3 +137,14 @@ export type RecurringEntryInput = {
   dayOfMonth: number;
   description: string | null;
 };
+
+export type ExtraIncome = {
+  id: string;
+  amount: string;
+  currency: string;
+  description: string;
+  date: string;
+  competence: string;
+};
+
+export type ExtraIncomeList = { entries: ExtraIncome[]; total: string; currency: string };

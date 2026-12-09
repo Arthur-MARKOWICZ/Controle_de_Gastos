@@ -17,6 +17,8 @@ data class VerbasGateways(
     val recurring: RecurringGateway = UnavailableGateway,
     val notifications: NotificationGateway = UnavailableGateway,
     val investments: InvestmentsGateway = UnavailableGateway,
+    val monthClosing: MonthClosingGateway = UnavailableGateway,
+    val extraIncome: ExtraIncomeGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -36,7 +38,7 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 /** Usado pelo iOS, que ainda não tem cliente HTTP (ADR-004). */
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
-    NotificationGateway, InvestmentsGateway {
+    NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway {
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = error(UNAVAILABLE)
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)
@@ -71,8 +73,15 @@ object UnavailableGateway :
     override suspend fun loadDashboard(month: YearMonth?): FinancialDashboard = error(UNAVAILABLE)
     override suspend fun listEntries(envelopeId: String, month: YearMonth?): List<LedgerEntryView> = error(UNAVAILABLE)
     override suspend fun createEntry(envelopeId: String, entry: NewLedgerEntry): LedgerEntryView = error(UNAVAILABLE)
-    override suspend fun loadHistory(from: String, to: String, page: Int, includeDeleted: Boolean, filter: HistoryFilter): HistoryPageView =
-        error(UNAVAILABLE)
+    override suspend fun loadExpenseSuggestions(): ExpenseSuggestions = error(UNAVAILABLE)
+    override suspend fun loadHistory(
+        from: String,
+        to: String,
+        page: Int,
+        includeDeleted: Boolean,
+        filter: HistoryFilter,
+        size: Int,
+    ): HistoryPageView = error(UNAVAILABLE)
     override suspend fun loadHistorySummary(from: String, to: String): HistorySummaryView = error(UNAVAILABLE)
     override suspend fun updateEntry(id: String, edit: LedgerEntryEdit): LedgerEntryView = error(UNAVAILABLE)
     override suspend fun deleteEntry(id: String) = error(UNAVAILABLE)
@@ -82,6 +91,10 @@ object UnavailableGateway :
     override suspend fun saveIncome(amount: Money): IncomeView = error(UNAVAILABLE)
     override suspend fun loadIncomeHistory(page: Int): IncomeHistoryPageView = error(UNAVAILABLE)
 
+    override suspend fun listExtraIncome(month: YearMonth): ExtraIncomeListView = error(UNAVAILABLE)
+    override suspend fun createExtraIncome(input: NewExtraIncome): ExtraIncomeView = error(UNAVAILABLE)
+    override suspend fun deleteExtraIncome(id: String) = error(UNAVAILABLE)
+
     override suspend fun downloadReport(
         report: ReportId,
         from: String,
@@ -89,9 +102,15 @@ object UnavailableGateway :
         format: ReportFormat,
     ): DownloadedReport = error(UNAVAILABLE)
 
+    override suspend fun loadLimitSpendingPace(month: String): List<LimitSpendingPaceRow> = error(UNAVAILABLE)
+
     override suspend fun loadSummary(): PortfolioSummaryView = error(UNAVAILABLE)
     override suspend fun registerStockLot(input: NewStockLot): StockLotView = error(UNAVAILABLE)
     override suspend fun deleteStockLot(id: String) = error(UNAVAILABLE)
     override suspend fun registerCdb(input: NewCdbPosition): CdbPositionView = error(UNAVAILABLE)
     override suspend fun deleteCdb(id: String) = error(UNAVAILABLE)
+
+    override suspend fun loadClosing(month: String?): MonthClosingView = error(UNAVAILABLE)
+    override suspend fun acknowledge(month: String) = error(UNAVAILABLE)
+    override suspend fun applyActions(month: String, actions: MonthClosingActionsInput) = error(UNAVAILABLE)
 }

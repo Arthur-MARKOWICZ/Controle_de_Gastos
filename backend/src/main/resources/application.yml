@@ -32,6 +32,13 @@ spring:
       "[mail.smtp.timeout]": 5000
       "[mail.smtp.writetimeout]": 5000
 
+# ADR-0037: o contrato só é servido nos testes; nunca em produção.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 app:
   auth:
     issuer: ${AUTH_JWT_ISSUER:controle-gastos-api}
@@ -94,10 +101,12 @@ app:
       client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
 
 management:
+  server:
+    port: 8081 # Prometheus (vps-infra); porta separada, fora do proxy
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:

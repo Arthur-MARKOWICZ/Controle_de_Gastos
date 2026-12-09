@@ -148,6 +148,17 @@ export type LedgerSummaryDTO = {
   envelopes: EnvelopeDTO[];
 };
 
+export type ExpenseSuggestionItemDTO = {
+  envelopeId: string;
+  name: string;
+  suggestedAmount: MoneyDTO | null;
+};
+
+export type ExpenseSuggestionsDTO = {
+  asOf: string;
+  items: ExpenseSuggestionItemDTO[];
+};
+
 export type IncomeDTO = {
   amount: string;
   currency: "BRL";
@@ -159,6 +170,73 @@ export type IncomeHistoryItemDTO = IncomeDTO & { id: string; changedBy: string }
 export type IncomeHistoryPageDTO = { items: IncomeHistoryItemDTO[]; page: number; size: number; hasNext: boolean };
 export type ReportId = "expenses-by-purpose" | "limit-exceeded-months" | "goals-below-target";
 export type ReportFormat = "csv" | "xlsx";
+
+export type LimitSpendingPaceRowDTO = {
+  envelopeId: string;
+  name: string;
+  capacity: string;
+  spent: string;
+  projectedMonthSpend: string;
+  dailyRemainingAllowance: string;
+  projectedOverrunDay: string | null;
+  month: string;
+};
+
+/** Sinais de sobra do ritual de fechamento mensal. */
+export type MonthClosingSignalKind = "UNALLOCATED_INCOME" | "LIMIT_UNUSED" | "GOAL_UNDERFUNDED";
+
+export type MonthClosingSummaryDTO = {
+  income: string;
+  expenses: string;
+  applied: string;
+  netBalance: string;
+};
+
+export type MonthClosingSignalDTO = {
+  kind: MonthClosingSignalKind;
+  envelopeId?: string | null;
+  name?: string | null;
+  amount: string;
+};
+
+export type MonthClosingOverrunDTO = {
+  envelopeId: string;
+  name: string;
+  purpose: "LIMIT" | "FIXED";
+  amount: string;
+};
+
+export type MonthClosingDTO = {
+  month: string;
+  pending: boolean;
+  summary: MonthClosingSummaryDTO;
+  signals: MonthClosingSignalDTO[];
+  overruns: MonthClosingOverrunDTO[];
+};
+
+export type MonthClosingContributionDTO = { envelopeId: string; amount: string };
+export type MonthClosingBaseAdjustmentDTO = {
+  envelopeId: string;
+  newBaseAmount: string;
+  version: number;
+};
+export type MonthClosingActionsRequest = {
+  contributions?: MonthClosingContributionDTO[];
+  baseAdjustments?: MonthClosingBaseAdjustmentDTO[];
+};
+
+export type ExtraIncomeDTO = {
+  id: string;
+  amount: string;
+  currency: string;
+  description: string;
+  date: string;
+  competence: string;
+};
+
+export type ExtraIncomeListDTO = { entries: ExtraIncomeDTO[]; total: string; currency: string };
+
+export type ExtraIncomeRequest = { amount: string; description: string; date: string };
 
 export type LedgerKind = "EXPENSE" | "CONTRIBUTION";
 
@@ -378,6 +456,33 @@ export function createApiClient(authClient: AuthClient) {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
       return authClient.request(`/api/v1/ledger/summary${qs}`).then(handleResponse<LedgerSummaryDTO>);
     },
+    getLimitSpendingPace(month: string): Promise<LimitSpendingPaceRowDTO[]> {
+      const qs = `?month=${encodeURIComponent(month)}`;
+      return authClient.request(`/api/v1/reports/limit-spending-pace${qs}`).then(handleResponse<LimitSpendingPaceRowDTO[]>);
+    },
+    getMonthClosing(month?: string): Promise<MonthClosingDTO> {
+      const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+      return authClient.request(`/api/v1/month-closing${qs}`).then(handleResponse<MonthClosingDTO>);
+    },
+    acknowledgeMonthClosing(month: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/month-closing/${encodeURIComponent(month)}/ack`, { method: "POST" })
+        .then(handleResponse<void>);
+    },
+    postMonthClosingActions(month: string, body: MonthClosingActionsRequest): Promise<void> {
+      return authClient
+        .request(`/api/v1/month-closing/${encodeURIComponent(month)}/actions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<void>);
+    },
+    getExpenseSuggestions(): Promise<ExpenseSuggestionsDTO> {
+      return authClient
+        .request("/api/v1/ledger/expense-suggestions")
+        .then(handleResponse<ExpenseSuggestionsDTO>);
+    },
     getIncome(month?: string): Promise<IncomeDTO> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
       return authClient.request(`/api/v1/income${qs}`).then(handleResponse<IncomeDTO>);
@@ -467,6 +572,25 @@ export function createApiClient(authClient: AuthClient) {
           `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/${encodeURIComponent(userId)}`,
           { method: "DELETE" },
         )
+        .then(handleResponse<void>);
+    },
+    listExtraIncome(month: string): Promise<ExtraIncomeListDTO> {
+      return authClient
+        .request(`/api/v1/income/extra?month=${encodeURIComponent(month)}`)
+        .then(handleResponse<ExtraIncomeListDTO>);
+    },
+    createExtraIncome(body: ExtraIncomeRequest): Promise<ExtraIncomeDTO> {
+      return authClient
+        .request("/api/v1/income/extra", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<ExtraIncomeDTO>);
+    },
+    deleteExtraIncome(id: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/income/extra/${encodeURIComponent(id)}`, { method: "DELETE" })
         .then(handleResponse<void>);
     },
     listRecurringEntries(envelopeId: string): Promise<RecurringEntryDTO[]> {

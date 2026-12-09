@@ -6,6 +6,8 @@ import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.MonthDay;
 import java.time.YearMonth;
@@ -58,6 +60,7 @@ public class EnvelopeController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(schema = @Schema(implementation = CreateEnvelopeBody.class)))
     EnvelopeResponse create(@RequestBody JsonNode body) {
         String name = textField(body, "name");
         EnvelopePurpose purpose = purposeField(body, "purpose");
@@ -73,6 +76,7 @@ public class EnvelopeController {
     }
 
     @PatchMapping("/{id}")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(schema = @Schema(implementation = UpdateEnvelopeBody.class)))
     EnvelopeResponse update(@PathVariable UUID id, @RequestBody JsonNode body) {
         if (body == null || !body.isObject() || body.size() == 0) {
             throw new IllegalArgumentException("Informe ao menos um campo para atualização");
@@ -222,7 +226,20 @@ public class EnvelopeController {
         );
     }
 
-    record MoneyDTO(String amount, String currency) {}
+    // Só documentação do contrato (ADR-0037): a leitura continua manual via JsonNode.
+    record CreateEnvelopeBody(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopePurpose purpose,
+            MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
+            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation) {}
+
+    record UpdateEnvelopeBody(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long version,
+            String name, EnvelopePurpose purpose,
+            MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
+            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation) {}
+
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
     record GoalProgressDTO(MoneyDTO plannedAmount, MoneyDTO contributedAmount, MoneyDTO remainingAmount, int percent) {}
 

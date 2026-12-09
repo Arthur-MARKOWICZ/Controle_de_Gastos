@@ -4,8 +4,10 @@ import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
+import br.com.controlegastos.ledger.application.ExpenseSuggestionService;
 import br.com.controlegastos.ledger.application.LedgerService;
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -24,15 +26,30 @@ public class LedgerController {
 
     private final EnvelopeService envelopes;
     private final LedgerService ledger;
+    private final ExpenseSuggestionService suggestions;
     private final IncomeQuery incomes;
     private final AuthenticationService authentication;
 
     LedgerController(EnvelopeService envelopes, LedgerService ledger,
+                     ExpenseSuggestionService suggestions,
                      IncomeQuery incomes, AuthenticationService authentication) {
         this.envelopes = envelopes;
         this.ledger = ledger;
+        this.suggestions = suggestions;
         this.incomes = incomes;
         this.authentication = authentication;
+    }
+
+    @GetMapping("/expense-suggestions")
+    ExpenseSuggestionsResponse expenseSuggestions() {
+        ExpenseSuggestionService.SuggestionResult result = suggestions.suggest();
+        List<ExpenseSuggestionItem> items = result.items().stream()
+                .map(item -> new ExpenseSuggestionItem(
+                        item.envelopeId(),
+                        item.name(),
+                        item.suggestedAmount() == null ? null : MoneyJson.Dto.of(item.suggestedAmount())))
+                .toList();
+        return new ExpenseSuggestionsResponse(result.asOf().toOffsetDateTime().toString(), items);
     }
 
     @GetMapping("/summary")
@@ -61,22 +78,18 @@ public class LedgerController {
                 .reduce(Money.zero(), Money::add);
 
         var incomeOpt = incomes.findEffective(userId, ym);
-        Money unallocated;
+        Money fixedIncome = incomeOpt.map(income -> income.amount()).orElse(Money.zero());
+        Money unallocated = fixedIncome.add(incomes.extraTotal(userId, ym)).subtract(allocated);
+        if (unallocated.isNegative()) unallocated = Money.zero();
         IncomeDTO incomeDTO = null;
         BigDecimal usagePct = BigDecimal.ZERO;
         if (incomeOpt.isPresent()) {
-            var income = incomeOpt.get();
-            Money incomeAmount = income.amount();
-            unallocated = incomeAmount.subtract(allocated);
-            if (unallocated.isNegative()) unallocated = Money.zero();
-            incomeDTO = new IncomeDTO(incomeAmount.toPlainString(), incomeAmount.currency(), ym.toString(), income.changedAt());
-            if (!incomeAmount.equals(Money.zero())) {
+            incomeDTO = new IncomeDTO(fixedIncome.toPlainString(), fixedIncome.currency(), ym.toString(), incomeOpt.get().changedAt());
+            if (!fixedIncome.equals(Money.zero())) {
                 usagePct = allocated.amount()
                         .multiply(BigDecimal.valueOf(100))
-                        .divide(incomeAmount.amount(), 2, RoundingMode.HALF_UP);
+                        .divide(fixedIncome.amount(), 2, RoundingMode.HALF_UP);
             }
-        } else {
-            unallocated = Money.zero();
         }
 
         return new SummaryResponse(
@@ -92,7 +105,7 @@ public class LedgerController {
         try { return YearMonth.parse(month); } catch (DateTimeParseException e) { throw new IllegalArgumentException("Mês inválido"); }
     }
 
-    record MoneyDTO(String amount, String currency) {}
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
     record GoalProgressDTO(MoneyDTO plannedAmount, MoneyDTO contributedAmount, MoneyDTO remainingAmount, int percent) {
         static GoalProgressDTO from(LedgerService.GoalProgress progress) {
@@ -106,4 +119,6 @@ public class LedgerController {
     record IncomeDTO(String amount, String currency, String effectiveFrom, Instant changedAt) {}
     record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}
+    record ExpenseSuggestionItem(UUID envelopeId, String name, MoneyJson.Dto suggestedAmount) {}
+    record ExpenseSuggestionsResponse(String asOf, List<ExpenseSuggestionItem> items) {}
 }

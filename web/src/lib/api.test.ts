@@ -40,6 +40,17 @@ describe("createApiClient", () => {
     expect(request).toHaveBeenCalledWith("/api/v1/alerts");
   });
 
+  it("consulta sugestões de gasto em GET /ledger/expense-suggestions", async () => {
+    const body = {
+      asOf: "2026-11-27T14:30:00-03:00",
+      items: [{ envelopeId: "e1", name: "Almoço", suggestedAmount: { amount: "32.50", currency: "BRL" } }],
+    };
+    const { api, request } = clientReturning(jsonResponse(200, body));
+
+    await expect(api.getExpenseSuggestions()).resolves.toEqual(body);
+    expect(request).toHaveBeenCalledWith("/api/v1/ledger/expense-suggestions");
+  });
+
   it("resolve undefined para 204 sem tentar ler corpo", async () => {
     const { api } = clientReturning(new Response(null, { status: 204 }));
 
@@ -52,6 +63,18 @@ describe("createApiClient", () => {
     await api.getEnvelopes("2026-09&x=1");
 
     expect(request).toHaveBeenCalledWith("/api/v1/envelopes?month=2026-09%26x%3D1");
+  });
+
+  it("busca ritmo de LIMIT por mês sem recalcular no cliente", async () => {
+    const rows = [{
+      envelopeId: "e1", name: "Combustível", capacity: "400.00", spent: "200.00",
+      projectedMonthSpend: "620.00", dailyRemainingAllowance: "9.09",
+      projectedOverrunDay: "2026-10-20", month: "2026-10",
+    }];
+    const { api, request } = clientReturning(jsonResponse(200, rows));
+
+    await expect(api.getLimitSpendingPace("2026-10")).resolves.toEqual(rows);
+    expect(request).toHaveBeenCalledWith("/api/v1/reports/limit-spending-pace?month=2026-10");
   });
 
   it("envia valores monetários como string decimal no corpo", async () => {
