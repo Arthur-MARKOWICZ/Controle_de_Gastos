@@ -46,8 +46,8 @@ AUTH_ATTEMPT_HMAC_SECRET=validation-only-attempt-secret-at-least-32-bytes \
 NEXT_PUBLIC_API_URL=https://gastos.example.com \
 docker compose --project-name controle-gastos -f "$COMPOSE_FILE" config >"$RESOLVED_COMPOSE"
 
-test "$(grep -Fc 'host_ip: 127.0.0.1' "$RESOLVED_COMPOSE")" -eq 3 \
-  || fail 'as três portas do Compose devem permanecer publicadas apenas em loopback'
+test "$(grep -Fc 'host_ip: 127.0.0.1' "$RESOLVED_COMPOSE")" -eq 4 \
+  || fail 'as quatro portas do Compose devem permanecer publicadas apenas em loopback'
 assert_contains "$RESOLVED_COMPOSE" 'target: 5432' 'PostgreSQL deve publicar somente sua porta esperada'
 assert_contains "$RESOLVED_COMPOSE" 'target: 8080' 'backend deve publicar somente sua porta esperada'
 assert_contains "$RESOLVED_COMPOSE" 'target: 3000' 'web deve publicar somente sua porta esperada'
