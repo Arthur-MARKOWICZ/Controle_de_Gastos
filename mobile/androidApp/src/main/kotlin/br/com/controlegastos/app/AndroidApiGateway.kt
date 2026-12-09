@@ -186,6 +186,13 @@ class AndroidApiGateway(
         client.request("POST", "/api/v1/envelopes/$id/archive").orThrow("Não foi possível encerrar a verba")
     }
 
+    override suspend fun ensureUncategorized(): EnvelopeView = readEnvelope(
+        client.requestJson(
+            "PUT", "/api/v1/envelopes/uncategorized",
+            failure = "Não foi possível preparar o gasto sem categoria",
+        ),
+    )
+
     // ----------------------------------------------------------- lançamentos
 
     override suspend fun loadDashboard(month: YearMonth?): FinancialDashboard {
@@ -618,6 +625,7 @@ class AndroidApiGateway(
         wealthAllocation = json.optBoolean("wealthAllocation", false),
         archivedAt = json.optStringOrNull("archivedAt"),
         version = json.optLong("version", 0),
+        system = json.optBoolean("system", false),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(

@@ -78,7 +78,11 @@ data class EnvelopeView(
     val wealthAllocation: Boolean = false,
     val archivedAt: String? = null,
     val version: Long = 0,
+    /** Verba de sistema "Sem categoria": imutável e sem alerta de limite. */
+    val system: Boolean = false,
 ) {
+    /** Saldo negativo que merece destaque de estouro; na verba de sistema ele é o normal. */
+    val overspent: Boolean get() = isNegative && !system
     val purposeLabel: String get() = EnvelopePurpose.labelOf(purpose)
     val isOwner: Boolean get() = role == EnvelopeRole.OWNER
 }
@@ -122,4 +126,7 @@ interface EnvelopeGateway {
     suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView
     suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView
     suspend fun archiveEnvelope(id: String)
+
+    /** `PUT /envelopes/uncategorized`: devolve a verba "Sem categoria", criada se preciso. */
+    suspend fun ensureUncategorized(): EnvelopeView
 }

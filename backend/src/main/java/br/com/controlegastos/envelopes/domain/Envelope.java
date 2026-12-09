@@ -18,6 +18,8 @@ import java.util.UUID;
 @Table(name = "envelope")
 public class Envelope {
 
+    public static final String UNCATEGORIZED_NAME = "Sem categoria";
+
     @Id
     private UUID id;
 
@@ -65,6 +67,10 @@ public class Envelope {
     @Column(name = "wealth_allocation", nullable = false)
     private boolean wealthAllocation;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "system_kind", length = 20)
+    private SystemKind systemKind;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -95,6 +101,20 @@ public class Envelope {
         envelope.purpose = EnvelopePurpose.ANNUAL_EXPENSE;
         envelope.changeAnnualExpense(annualAmount, dueDate, fundingMode);
         return envelope;
+    }
+
+    public static Envelope createUncategorized(UUID ownerId, Instant now) {
+        Envelope envelope = new Envelope(UUID.randomUUID(), ownerId, UNCATEGORIZED_NAME, EnvelopePurpose.LIMIT, Money.zero(), null, now);
+        envelope.systemKind = SystemKind.UNCATEGORIZED;
+        return envelope;
+    }
+
+    public boolean isSystem() {
+        return systemKind != null;
+    }
+
+    private void requireNotSystem() {
+        if (isSystem()) throw new SystemEnvelopeException("A verba \"Sem categoria\" não pode ser alterada");
     }
 
     public UUID id() {
@@ -154,26 +174,32 @@ public class Envelope {
     }
 
     public void markWealthAllocation(boolean wealthAllocation) {
+        requireNotSystem();
         this.wealthAllocation = wealthAllocation;
     }
 
     public void rename(String newName) {
+        requireNotSystem();
         this.name = requireValidName(newName);
     }
 
     public void changePurpose(EnvelopePurpose newPurpose) {
+        requireNotSystem();
         applyFinancialConfiguration(newPurpose, baseAmount, targetAmount);
     }
 
     public void changeBaseAmount(Money newAmount) {
+        requireNotSystem();
         applyFinancialConfiguration(purpose, newAmount, targetAmount);
     }
 
     public void changeTargetAmount(Money newAmount) {
+        requireNotSystem();
         applyFinancialConfiguration(purpose, baseAmount, newAmount);
     }
 
     public void changeFinancialConfiguration(EnvelopePurpose newPurpose, Money newBaseAmount, Money newTargetAmount) {
+        requireNotSystem();
         applyFinancialConfiguration(newPurpose, newBaseAmount, newTargetAmount);
     }
 
@@ -209,6 +235,7 @@ public class Envelope {
     }
 
     public void archive(Instant now) {
+        requireNotSystem();
         if (isArchived()) return;
         this.archivedAt = Objects.requireNonNull(now, "O instante é obrigatório");
     }

@@ -52,8 +52,9 @@ private sealed interface MonthDialog {
 
 /** Lançamento aberto pelo card: a verba já está escolhida e o tipo vem da ação primária. */
 private fun entrySheetFor(envelope: EnvelopeView): MonthDialog.Entry = MonthDialog.Entry(
-    envelopes = listOf(envelope),
-    initialEnvelopeId = envelope.id,
+    // A verba de sistema entra pela opção fixa "Sem categoria" da folha, não como verba comum.
+    envelopes = if (envelope.system) emptyList() else listOf(envelope),
+    initialEnvelopeId = if (envelope.system) UNCATEGORIZED_OPTION_ID else envelope.id,
     kind = envelopeCardActions(envelope).primaryKind,
 )
 

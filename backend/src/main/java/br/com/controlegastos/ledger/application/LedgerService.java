@@ -369,7 +369,8 @@ public class LedgerService implements LedgerReportingQuery {
 
     private void notifyBalanceTransition(Envelope envelope, YearMonth month, Money before) {
         Money after = availableFor(envelope, month);
-        if (before.isNegative() == after.isNegative()) {
+        // Verba de sistema tem base zero: saldo negativo é o normal, não um estouro de limite.
+        if (envelope.isSystem() || before.isNegative() == after.isNegative()) {
             return;
         }
         events.publishEvent(new EnvelopeBalanceTransitioned(envelope.ownerId(), envelope.id(), envelope.name(),

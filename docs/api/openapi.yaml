@@ -442,6 +442,21 @@ paths:
              application/problem+json:
                schema: { $ref: '#/components/schemas/Problem' }
          '401': { $ref: '#/components/responses/AuthenticationFailed' }
+  /envelopes/uncategorized:
+     put:
+       summary: Devolve a verba de sistema "Sem categoria" do usuário, criando-a se preciso (idempotente)
+       description: >
+         Verba LIMIT com base 0.00, imutável (não renomeia, não altera valores, não arquiva, não aceita
+         participantes; tentativas retornam 409 SYSTEM_ENVELOPE_IMMUTABLE) e sem alertas de limite.
+         O gasto é lançado pelo endpoint comum de entries.
+       security: [{ bearerAuth: [] }]
+       responses:
+         '200':
+           description: Verba "Sem categoria" do usuário
+           content:
+             application/json:
+               schema: { $ref: '#/components/schemas/Envelope' }
+         '401': { $ref: '#/components/responses/AuthenticationFailed' }
   /envelopes/{id}:
      get:
        summary: Detalha uma verba
@@ -464,7 +479,7 @@ paths:
          '401': { $ref: '#/components/responses/AuthenticationFailed' }
      patch:
        summary: Atualiza nome, propósito ou valor-base da verba (somente owner)
-       description: Requer version do GET/summary; conflito de versão retorna 409 ENVELOPE_CONCURRENT_CHANGE.
+       description: Requer version do GET/summary; conflito de versão retorna 409 ENVELOPE_CONCURRENT_CHANGE; verba de sistema retorna 409 SYSTEM_ENVELOPE_IMMUTABLE.
        security: [{ bearerAuth: [] }]
        parameters:
          - in: path
@@ -509,6 +524,11 @@ paths:
          '401': { $ref: '#/components/responses/AuthenticationFailed' }
          '403': { $ref: '#/components/responses/Forbidden' }
          '404': { $ref: '#/components/responses/NotFound' }
+         '409':
+           description: Verba de sistema não pode ser arquivada (code SYSTEM_ENVELOPE_IMMUTABLE)
+           content:
+             application/problem+json:
+               schema: { $ref: '#/components/schemas/Problem' }
   /envelopes/{id}/participants:
      get:
        summary: Lista participantes da verba (somente owner)
@@ -1285,6 +1305,7 @@ components:
         createdAt: { type: string, format: date-time }
         archivedAt: { type: string, format: date-time, nullable: true }
         version: { type: integer, minimum: 0 }
+        system: { type: boolean, description: 'true na verba de sistema "Sem categoria" (imutável).' }
     CreateEnvelope:
       type: object
       additionalProperties: false

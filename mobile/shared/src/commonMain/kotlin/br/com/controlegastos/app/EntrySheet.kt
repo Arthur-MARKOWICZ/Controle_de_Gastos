@@ -65,7 +65,7 @@ internal fun EntrySheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var envelopeId by remember {
-        mutableStateOf(initialEnvelopeId ?: envelopes.singleOrNull()?.id)
+        mutableStateOf(defaultEntryEnvelopeId(initialEnvelopeId, envelopes, kind))
     }
     var digits by remember { mutableStateOf("") }
     var occurredAt by remember { mutableStateOf(defaultOccurredAt(month, today).orEmpty()) }
@@ -74,9 +74,12 @@ internal fun EntrySheet(
     var message by remember { mutableStateOf<String?>(null) }
 
     val selected = envelopes.firstOrNull { it.id == envelopeId }
+    val uncategorized = envelopeId == UNCATEGORIZED_OPTION_ID
     val amount = AmountInput.toMoney(digits)
     val dateValid = isSelectableEntryDate(occurredAt, month, today)
     val contribution = kind == LedgerKind.CONTRIBUTION
+    // "Sem categoria" é sempre uma escolha de gasto, mesmo sem nenhuma outra verba.
+    val optionCount = envelopes.size + if (contribution) 0 else 1
 
     ModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -92,7 +95,7 @@ internal fun EntrySheet(
         ) {
             Column {
                 Text(
-                    sheetTitle(contribution, selected, envelopes.size),
+                    sheetTitle(contribution, selected, optionCount),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -103,7 +106,7 @@ internal fun EntrySheet(
                 )
             }
 
-            if (envelopes.isEmpty()) {
+            if (contribution && envelopes.isEmpty()) {
                 Text(
                     "Nenhuma verba de limite, compromisso fixo ou gasto anual em ${month.label()}. " +
                         "Crie uma verba antes de lançar.",
@@ -116,13 +119,24 @@ internal fun EntrySheet(
                 return@Column
             }
 
-            if (envelopes.size > 1) {
+            if (optionCount > 1) {
                 Text("Verba", style = MaterialTheme.typography.labelLarge)
                 envelopes.forEach { option ->
                     EnvelopeOption(
-                        envelope = option,
+                        name = option.name,
+                        detail = "Disponível ${option.available.toBrl()}",
+                        detailIsError = option.isNegative,
                         selected = option.id == envelopeId,
                         onSelect = { envelopeId = option.id },
+                    )
+                }
+                if (!contribution) {
+                    EnvelopeOption(
+                        name = "Sem categoria",
+                        detail = "Para anotar sem escolher uma verba",
+                        detailIsError = false,
+                        selected = uncategorized,
+                        onSelect = { envelopeId = UNCATEGORIZED_OPTION_ID },
                     )
                 }
             }
@@ -163,13 +177,13 @@ internal fun EntrySheet(
             }
 
             Button(
-                enabled = !busy && selected != null && amount.cents > 0 && dateValid,
+                enabled = !busy && (selected != null || uncategorized) && amount.cents > 0 && dateValid,
                 onClick = {
-                    val target = selected ?: return@Button
+                    val targetId = selected?.id ?: UNCATEGORIZED_OPTION_ID.takeIf { uncategorized } ?: return@Button
                     busy = true
                     message = null
                     onSubmit(
-                        target.id,
+                        targetId,
                         NewLedgerEntry(
                             kind = kind,
                             amount = amount,
@@ -222,7 +236,13 @@ private fun sheetTitle(contribution: Boolean, selected: EnvelopeView?, options: 
 }
 
 @Composable
-private fun EnvelopeOption(envelope: EnvelopeView, selected: Boolean, onSelect: () -> Unit) {
+private fun EnvelopeOption(
+    name: String,
+    detail: String,
+    detailIsError: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .heightIn(min = TouchTarget)
@@ -232,10 +252,10 @@ private fun EnvelopeOption(envelope: EnvelopeView, selected: Boolean, onSelect: 
     ) {
         RadioButton(selected = selected, onClick = null)
         Column(Modifier.weight(1f)) {
-            Text(envelope.name, fontWeight = FontWeight.SemiBold)
+            Text(name, fontWeight = FontWeight.SemiBold)
             Text(
-                "Disponível ${envelope.available.toBrl()}",
-                color = if (envelope.isNegative) MaterialTheme.colorScheme.error
+                detail,
+                color = if (detailIsError) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

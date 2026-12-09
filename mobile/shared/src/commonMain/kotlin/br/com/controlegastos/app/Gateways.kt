@@ -41,6 +41,7 @@ object UnavailableGateway :
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)
     override suspend fun archiveEnvelope(id: String) = error(UNAVAILABLE)
+    override suspend fun ensureUncategorized(): EnvelopeView = error(UNAVAILABLE)
 
     override suspend fun listActiveAlerts(): List<InAppAlertView> = error(UNAVAILABLE)
     override suspend fun loadNotificationPreferences(): NotificationPreferencesView = error(UNAVAILABLE)

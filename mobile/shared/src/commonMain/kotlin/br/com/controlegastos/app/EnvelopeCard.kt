@@ -94,13 +94,13 @@ internal fun EnvelopeCard(
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(7.dp).semantics {
-                    contentDescription = if (envelope.isNegative) {
+                    contentDescription = if (envelope.overspent) {
                         "Progresso de ${envelope.name}: saldo negativo"
                     } else {
                         "Progresso de ${envelope.name}: ${(progress * 100).toInt()}%"
                     }
                 },
-                color = if (envelope.isNegative) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose),
+                color = if (envelope.overspent) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose),
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
@@ -184,7 +184,7 @@ private fun EnvelopeCardActionBar(
  */
 @Composable
 private fun EnvelopeStatus(envelope: EnvelopeView) {
-    val negative = envelope.isNegative
+    val negative = envelope.overspent
     val reached = !negative && envelope.targetReachedAt != null
     val color = when {
         negative -> MaterialTheme.colorScheme.error

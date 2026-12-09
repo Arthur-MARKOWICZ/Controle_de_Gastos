@@ -36,7 +36,9 @@ internal data class EnvelopeCardActions(
 internal fun envelopeCardActions(envelope: EnvelopeView): EnvelopeCardActions {
     val owner = envelope.isOwner
     val primary = if (owner && isGoal(envelope)) EnvelopeAction.CONTRIBUTE else EnvelopeAction.REGISTER
-    val menu = if (owner) {
+    val menu = if (envelope.system) {
+        listOf(EnvelopeAction.ENTRIES)
+    } else if (owner) {
         listOf(
             EnvelopeAction.ENTRIES,
             EnvelopeAction.PARTICIPANTS,
@@ -50,14 +52,22 @@ internal fun envelopeCardActions(envelope: EnvelopeView): EnvelopeCardActions {
     return EnvelopeCardActions(primary, menu)
 }
 
-/** Verbas que recebem gasto; metas recebem aporte pelo próprio card. */
+/** Opção fixa "Sem categoria" da folha; vira a verba de sistema real só ao confirmar. */
+internal const val UNCATEGORIZED_OPTION_ID = "uncategorized"
+
+/** Verba que a folha pré-seleciona: a pedida, a única, ou "Sem categoria" quando não há verba de gasto. */
+internal fun defaultEntryEnvelopeId(initial: String?, envelopes: List<EnvelopeView>, kind: LedgerKind): String? =
+    initial ?: envelopes.singleOrNull()?.id
+        ?: UNCATEGORIZED_OPTION_ID.takeIf { kind == LedgerKind.EXPENSE && envelopes.isEmpty() }
+
+/** Verbas que recebem gasto; metas recebem aporte pelo próprio card. A de sistema vira a opção fixa da folha. */
 internal fun List<EnvelopeView>.expenseEnvelopes(): List<EnvelopeView> {
     val wanted = setOf(
         EnvelopePurpose.LIMIT.api,
         EnvelopePurpose.FIXED.api,
         EnvelopePurpose.ANNUAL_EXPENSE.api,
     )
-    return filter { it.purpose in wanted }
+    return filter { it.purpose in wanted && !it.system }
 }
 
 internal fun isGoal(envelope: EnvelopeView): Boolean =
@@ -80,6 +90,7 @@ internal fun headlineAmount(envelope: EnvelopeView): String {
 internal fun statusLine(envelope: EnvelopeView): String {
     val goal = envelope.goalProgress
     return when {
+        envelope.system -> "Gastos sem categoria"
         envelope.isNegative -> "Saldo negativo. O gasto foi registrado mesmo assim."
         envelope.targetReachedAt != null -> "Meta alcançada"
         goal != null && envelope.purpose == EnvelopePurpose.GOAL.api ->

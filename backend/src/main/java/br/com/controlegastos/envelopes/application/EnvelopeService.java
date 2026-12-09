@@ -8,6 +8,8 @@ import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.MonthlyAllocationPlan;
 import br.com.controlegastos.envelopes.domain.MonthlyCommittedAllocation;
+import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
+import br.com.controlegastos.envelopes.domain.SystemKind;
 import br.com.controlegastos.envelopes.infrastructure.EnvelopeParticipantRepository;
 import br.com.controlegastos.envelopes.infrastructure.EnvelopeRepository;
 import br.com.controlegastos.identity.application.AuthenticationService;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.modulith.NamedInterface;
 import br.com.controlegastos.envelopes.EnvelopeArchivedEvent;
@@ -82,6 +85,22 @@ public class EnvelopeService {
         candidate.markWealthAllocation(wealthAllocation);
         ensureFitsIncome(ownerId, month, null, MonthlyCommittedAllocation.amountFor(candidate, month));
         return envelopes.save(candidate);
+    }
+
+    /** Sem @Transactional: o save abre a própria transação, então a violação do índice único é capturável aqui.
+     * Devolve a verba "Sem categoria" do usuário, criando-a na primeira vez (idempotente sob corrida). */
+    public Envelope getOrCreateUncategorized() {
+        UUID ownerId = authentication.currentUserId();
+        return envelopes.findByOwnerIdAndSystemKind(ownerId, SystemKind.UNCATEGORIZED)
+                .orElseGet(() -> createUncategorized(ownerId));
+    }
+
+    private Envelope createUncategorized(UUID ownerId) {
+        try {
+            return envelopes.saveAndFlush(Envelope.createUncategorized(ownerId, clock.instant()));
+        } catch (DataIntegrityViolationException raced) {
+            return envelopes.findByOwnerIdAndSystemKind(ownerId, SystemKind.UNCATEGORIZED).orElseThrow(() -> raced);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -207,6 +226,9 @@ public class EnvelopeService {
 
     @Transactional
     public EnvelopeParticipant addParticipant(UUID envelopeId, UUID userId, UUID addedBy, Instant now) {
+        if (envelopes.findById(envelopeId).map(Envelope::isSystem).orElse(false)) {
+            throw new SystemEnvelopeException("A verba \"Sem categoria\" não pode ser compartilhada");
+        }
         EnvelopeParticipant row = new EnvelopeParticipant(envelopeId, userId, now, addedBy);
         return participants.save(row);
     }
