@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/envelopes/uncategorized": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["uncategorized"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recurring-occurrences/{occurrenceId}/discard": {
         parameters: {
             query?: never;
@@ -1088,6 +1104,51 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        AnnualExpenseDTO: {
+            annualAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: int32 */
+            dueMonth?: number;
+            /** Format: int32 */
+            dueDay?: number;
+            fundingMode?: string;
+        };
+        EnvelopeResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            ownerId?: string;
+            name?: string;
+            purpose?: string;
+            baseAmount?: components["schemas"]["MoneyDTO"];
+            targetAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: date-time */
+            targetReachedAt?: string;
+            annualExpense?: components["schemas"]["AnnualExpenseDTO"];
+            goalProgress?: components["schemas"]["GoalProgressDTO"];
+            available?: components["schemas"]["MoneyDTO"];
+            isNegative?: boolean;
+            role?: string;
+            wealthAllocation?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            archivedAt?: string;
+            /** Format: int64 */
+            version?: number;
+            system?: boolean;
+        };
+        GoalProgressDTO: {
+            plannedAmount?: components["schemas"]["MoneyDTO"];
+            contributedAmount?: components["schemas"]["MoneyDTO"];
+            remainingAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: int32 */
+            percent?: number;
+        };
+        MoneyDTO: {
+            amount: string;
+            /** @enum {string} */
+            currency: "BRL";
+        };
         ConfirmationResponse: {
             /** Format: uuid */
             id?: string;
@@ -1164,50 +1225,6 @@ export interface components {
             /** @enum {string} */
             fundingMode?: "MONTHLY" | "ONE_TIME";
             wealthAllocation?: boolean;
-        };
-        MoneyDTO: {
-            amount: string;
-            /** @enum {string} */
-            currency: "BRL";
-        };
-        AnnualExpenseDTO: {
-            annualAmount?: components["schemas"]["MoneyDTO"];
-            /** Format: int32 */
-            dueMonth?: number;
-            /** Format: int32 */
-            dueDay?: number;
-            fundingMode?: string;
-        };
-        EnvelopeResponse: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            ownerId?: string;
-            name?: string;
-            purpose?: string;
-            baseAmount?: components["schemas"]["MoneyDTO"];
-            targetAmount?: components["schemas"]["MoneyDTO"];
-            /** Format: date-time */
-            targetReachedAt?: string;
-            annualExpense?: components["schemas"]["AnnualExpenseDTO"];
-            goalProgress?: components["schemas"]["GoalProgressDTO"];
-            available?: components["schemas"]["MoneyDTO"];
-            isNegative?: boolean;
-            role?: string;
-            wealthAllocation?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            archivedAt?: string;
-            /** Format: int64 */
-            version?: number;
-        };
-        GoalProgressDTO: {
-            plannedAmount?: components["schemas"]["MoneyDTO"];
-            contributedAmount?: components["schemas"]["MoneyDTO"];
-            remainingAmount?: components["schemas"]["MoneyDTO"];
-            /** Format: int32 */
-            percent?: number;
         };
         RegisterEntryBody: {
             /** @enum {string} */
@@ -1700,6 +1717,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    uncategorized: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EnvelopeResponse"];
+                };
             };
         };
     };

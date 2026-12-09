@@ -23,7 +23,7 @@ Hoje todo gasto exige uma verba (`envelope_id NOT NULL`). Quem só quer anotar u
 
 ## Impact
 
-- Backend: coluna `system_kind` em `envelope` (migração V27, índice único parcial `(owner_id, system_kind)`), `EnvelopeService`, `EnvelopeController`, listener de alertas do módulo `notifications`.
+- Backend: coluna `system_kind` em `envelope` (migração V28, índice único parcial `(owner_id, system_kind)`), `EnvelopeService`, `EnvelopeController`, listener de alertas do módulo `notifications`.
 - Android: folha de lançamento e cliente da API (contrato OpenAPI regenerado).
 - ADRs: nenhum contradito. Relacionados: 0007 (gastos, registro e saldo), 0015 e 0016 (propósitos de verba), 0026 (compartilhamento assimétrico).
 

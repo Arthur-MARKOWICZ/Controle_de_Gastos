@@ -16,7 +16,7 @@
 ## Decisions
 
 1. **Verba de sistema, não `envelope_id` nulo.** Mantém `NOT NULL`, FKs, permissões e consultas. Alternativa descartada: nulo, que obrigaria tratar órfão em histórico, pesquisa, relatórios, alertas e fechamento.
-2. **Coluna `system_kind VARCHAR(20) NULL` em `envelope`** (valor `UNCATEGORIZED`) com índice único parcial `(owner_id, system_kind) WHERE system_kind IS NOT NULL` (migração V27). Alternativa: casar pelo nome "Sem categoria", frágil porque a pessoa pode criar verba com esse nome.
+2. **Coluna `system_kind VARCHAR(20) NULL` em `envelope`** (valor `UNCATEGORIZED`) com índice único parcial `(owner_id, system_kind) WHERE system_kind IS NOT NULL` (migração V28). Alternativa: casar pelo nome "Sem categoria", frágil porque a pessoa pode criar verba com esse nome.
 3. **Endpoint `PUT /api/v1/envelopes/uncategorized`** devolve o `EnvelopeResponse` existente (200). `EnvelopeService.getOrCreateUncategorized()` busca por `(owner, system_kind)`; se não existir, cria e, em `DataIntegrityViolationException`, relê. Alternativa: endpoint de gasto sem `envelopeId`, que muda o contrato de lançamento e o OpenAPI sem ganho.
 4. **Imutabilidade no domínio:** `Envelope.isSystem()`; `rename`, `changeFinancialConfiguration`, `archive` e adicionar participante lançam exceção de regra (mapeada para 409/422 no handler existente). Corpo da recusa em pt-BR, sem dados pessoais.
 5. **Sem alertas:** `LedgerAlertListener`/`AlertService` ignoram verba `isSystem()`. Verificar na implementação se o evento `ExpenseRecorded` já carrega o dado necessário; se não, consultar a verba.
