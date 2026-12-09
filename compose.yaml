@@ -59,6 +59,8 @@ services:
       INVESTMENTS_QUOTES_BRAPI_TOKEN: ${INVESTMENTS_QUOTES_BRAPI_TOKEN:-}
     ports:
       - "${BACKEND_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+      - "127.0.0.1:8083:8081" # management (health + prometheus)
+    networks: [default, monitoring]
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,6 +80,10 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+networks:
+  monitoring:
+    external: true # docker network create monitoring (vps-infra)
 
 volumes:
   postgres-data:
