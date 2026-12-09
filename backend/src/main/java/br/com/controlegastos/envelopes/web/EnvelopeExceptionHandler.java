@@ -3,6 +3,7 @@ package br.com.controlegastos.envelopes.web;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
 import br.com.controlegastos.envelopes.domain.AllocationExceedsIncomeException;
+import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,14 @@ class EnvelopeExceptionHandler {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
         p.setTitle("Operação não permitida");
         p.setProperty("code", "FORBIDDEN");
+        return p;
+    }
+
+    @ExceptionHandler(SystemEnvelopeException.class)
+    ProblemDetail systemEnvelope(SystemEnvelopeException ex) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        p.setTitle("Verba de sistema");
+        p.setProperty("code", "SYSTEM_ENVELOPE_IMMUTABLE");
         return p;
     }
 

@@ -164,6 +164,18 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/envelopes/uncategorized:
+    put:
+      tags:
+      - envelope-controller
+      operationId: uncategorized
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EnvelopeResponse"
   /api/v1/recurring-occurrences/{occurrenceId}/discard:
     post:
       tags:
@@ -1548,6 +1560,87 @@ components:
         version:
           type: integer
           format: int64
+    AnnualExpenseDTO:
+      type: object
+      properties:
+        annualAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        dueMonth:
+          type: integer
+          format: int32
+        dueDay:
+          type: integer
+          format: int32
+        fundingMode:
+          type: string
+    EnvelopeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        purpose:
+          type: string
+        baseAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        targetReachedAt:
+          type: string
+          format: date-time
+        annualExpense:
+          $ref: "#/components/schemas/AnnualExpenseDTO"
+        goalProgress:
+          $ref: "#/components/schemas/GoalProgressDTO"
+        available:
+          $ref: "#/components/schemas/MoneyDTO"
+        isNegative:
+          type: boolean
+        role:
+          type: string
+        wealthAllocation:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+        system:
+          type: boolean
+    GoalProgressDTO:
+      type: object
+      properties:
+        plannedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        contributedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        remainingAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        percent:
+          type: integer
+          format: int32
+    MoneyDTO:
+      type: object
+      properties:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+      required:
+      - amount
+      - currency
     ConfirmationResponse:
       type: object
       properties:
@@ -1699,85 +1792,6 @@ components:
       required:
       - name
       - purpose
-    MoneyDTO:
-      type: object
-      properties:
-        amount:
-          type: string
-          pattern: "^\\d{1,17}\\.\\d{2}$"
-        currency:
-          type: string
-          enum:
-          - BRL
-      required:
-      - amount
-      - currency
-    AnnualExpenseDTO:
-      type: object
-      properties:
-        annualAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        dueMonth:
-          type: integer
-          format: int32
-        dueDay:
-          type: integer
-          format: int32
-        fundingMode:
-          type: string
-    EnvelopeResponse:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        ownerId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        purpose:
-          type: string
-        baseAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        targetAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        targetReachedAt:
-          type: string
-          format: date-time
-        annualExpense:
-          $ref: "#/components/schemas/AnnualExpenseDTO"
-        goalProgress:
-          $ref: "#/components/schemas/GoalProgressDTO"
-        available:
-          $ref: "#/components/schemas/MoneyDTO"
-        isNegative:
-          type: boolean
-        role:
-          type: string
-        wealthAllocation:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        archivedAt:
-          type: string
-          format: date-time
-        version:
-          type: integer
-          format: int64
-    GoalProgressDTO:
-      type: object
-      properties:
-        plannedAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        contributedAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        remainingAmount:
-          $ref: "#/components/schemas/MoneyDTO"
-        percent:
-          type: integer
-          format: int32
     RegisterEntryBody:
       type: object
       properties:

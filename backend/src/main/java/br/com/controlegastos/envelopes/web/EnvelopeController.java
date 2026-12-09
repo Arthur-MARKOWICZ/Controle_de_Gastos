@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,6 +44,11 @@ public class EnvelopeController {
         YearMonth ym = parseMonthOrCurrent(month);
         var visibles = envelopes.listVisible();
         return visibles.stream().map(e -> toResponse(e, ym)).toList();
+    }
+
+    @PutMapping("/uncategorized")
+    EnvelopeResponse uncategorized() {
+        return toResponse(envelopes.getOrCreateUncategorized(), YearMonth.now(EnvelopeService.BUSINESS_ZONE));
     }
 
     @GetMapping("/{id}")
@@ -216,7 +222,7 @@ public class EnvelopeController {
                 null,
                 new MoneyDTO(available.toPlainString(), available.currency()),
                 isNegative, role, e.wealthAllocation(),
-                e.createdAt(), e.archivedAt(), e.version()
+                e.createdAt(), e.archivedAt(), e.version(), e.isSystem()
         );
     }
 
@@ -240,5 +246,5 @@ public class EnvelopeController {
     record EnvelopeResponse(UUID id, UUID ownerId, String name, String purpose,
                             MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available,
                             boolean isNegative, String role, boolean wealthAllocation,
-                            Instant createdAt, Instant archivedAt, long version) {}
+                            Instant createdAt, Instant archivedAt, long version, boolean system) {}
 }

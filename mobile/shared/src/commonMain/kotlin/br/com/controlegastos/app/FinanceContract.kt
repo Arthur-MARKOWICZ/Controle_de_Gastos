@@ -107,15 +107,18 @@ class FinanceDashboardController(
         entry: NewLedgerEntry,
         envelopeName: String? = null,
     ): RegisterEntryResult {
-        val name = envelopeName ?: envelopeNamed(envelopeId)
-        val created = ledger.createEntry(envelopeId, entry)
+        // O PUT vem antes do POST: se falhar, nada foi lançado e o erro sobe sem sucesso falso.
+        val uncategorized = if (envelopeId == UNCATEGORIZED_OPTION_ID) envelopes.ensureUncategorized() else null
+        val targetId = uncategorized?.id ?: envelopeId
+        val name = uncategorized?.name ?: envelopeName ?: envelopeNamed(envelopeId)
+        val created = ledger.createEntry(targetId, entry)
         refresh()
         if (created.targetJustReached) {
             return RegisterEntryResult("Meta de $name alcançada.", created.id)
         }
         val confirmation = "${entry.kind.label} de ${entry.amount.toBrl()} em $name."
-        val after = dashboard?.envelopes?.firstOrNull { it.id == envelopeId }
-        val message = if (entry.kind == LedgerKind.EXPENSE && after?.isNegative == true) {
+        val after = dashboard?.envelopes?.firstOrNull { it.id == targetId }
+        val message = if (entry.kind == LedgerKind.EXPENSE && after?.overspent == true) {
             "$confirmation A verba ficou negativa: ${after.available.toBrl()}."
         } else {
             confirmation

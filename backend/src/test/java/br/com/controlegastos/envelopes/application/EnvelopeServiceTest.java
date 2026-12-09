@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import br.com.controlegastos.envelopes.domain.AllocationExceedsIncomeException;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
+import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
+import br.com.controlegastos.envelopes.domain.SystemKind;
 import br.com.controlegastos.envelopes.infrastructure.EnvelopeParticipantRepository;
 import br.com.controlegastos.envelopes.infrastructure.EnvelopeRepository;
 import br.com.controlegastos.identity.application.AuthenticationService;
@@ -224,5 +226,62 @@ class EnvelopeServiceTest {
 
         assertThatThrownBy(() -> service.getVisible(ghost)).isInstanceOf(EnvelopeNotFoundException.class);
         assertThatThrownBy(() -> service.requireOwned(ghost)).isInstanceOf(EnvelopeNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("getOrCreateUncategorized cria a verba de sistema na primeira chamada")
+    void criaSemCategoria() {
+        when(envelopes.findByOwnerIdAndSystemKind(owner, SystemKind.UNCATEGORIZED)).thenReturn(Optional.empty());
+        when(envelopes.saveAndFlush(any(Envelope.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Envelope created = service.getOrCreateUncategorized();
+
+        assertThat(created.isSystem()).isTrue();
+        assertThat(created.ownerId()).isEqualTo(owner);
+        verify(envelopes).saveAndFlush(any(Envelope.class));
+    }
+
+    @Test
+    @DisplayName("getOrCreateUncategorized devolve a existente sem criar outra")
+    void devolveSemCategoriaExistente() {
+        Envelope existing = Envelope.createUncategorized(owner, NOW);
+        when(envelopes.findByOwnerIdAndSystemKind(owner, SystemKind.UNCATEGORIZED)).thenReturn(Optional.of(existing));
+
+        assertThat(service.getOrCreateUncategorized()).isSameAs(existing);
+        verify(envelopes, never()).saveAndFlush(any(Envelope.class));
+    }
+
+    @Test
+    @DisplayName("getOrCreateUncategorized relê quando perde a corrida de criação")
+    void relêAposCorrida() {
+        Envelope winner = Envelope.createUncategorized(owner, NOW);
+        when(envelopes.findByOwnerIdAndSystemKind(owner, SystemKind.UNCATEGORIZED))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(envelopes.saveAndFlush(any(Envelope.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk"));
+
+        assertThat(service.getOrCreateUncategorized()).isSameAs(winner);
+    }
+
+    @Test
+    @DisplayName("recusa adicionar participante à verba de sistema")
+    void recusaParticipanteNaVerbaDeSistema() {
+        Envelope system = Envelope.createUncategorized(owner, NOW);
+        when(envelopes.findById(system.id())).thenReturn(Optional.of(system));
+
+        assertThatThrownBy(() -> service.addParticipant(system.id(), stranger, owner, NOW))
+                .isInstanceOf(SystemEnvelopeException.class);
+        verify(participants, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("recusa arquivar e editar a verba de sistema")
+    void recusaArquivarEEditarVerbaDeSistema() {
+        Envelope system = Envelope.createUncategorized(owner, NOW);
+        when(envelopes.findById(system.id())).thenReturn(Optional.of(system));
+
+        assertThatThrownBy(() -> service.archive(system.id())).isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> service.update(system.id(), system.version(), "Outro", null, null, null, null))
+                .isInstanceOf(SystemEnvelopeException.class);
     }
 }

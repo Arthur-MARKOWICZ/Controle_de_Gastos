@@ -7,7 +7,7 @@ Permite à pessoa autenticada registrar um gasto ou aporte no Android em poucos 
 ## Requirements
 
 ### Requirement: Folha única de lançamento
-O aplicativo Android SHALL abrir o registro de gasto ou aporte numa única folha inferior que reúne verba, valor, data e descrição opcional, sem exigir um diálogo só para escolher a verba.
+O aplicativo Android SHALL abrir o registro de gasto ou aporte numa única folha inferior que reúne verba, valor, data e descrição opcional, sem exigir um diálogo só para escolher a verba. A escolha "Sem categoria" MUST estar sempre disponível para gasto.
 
 #### Scenario: Lançamento a partir do atalho global
 - **GIVEN** a pessoa autenticada está na Visão geral, em Verbas, em Gastos anuais ou na aba Gastos
@@ -19,8 +19,14 @@ O aplicativo Android SHALL abrir o registro de gasto ou aporte numa única folha
 #### Scenario: Sem verba de gasto
 - **GIVEN** o mês exibido não tem verba de limite, compromisso fixo nem gasto anual
 - **WHEN** a pessoa aciona "Novo gasto"
-- **THEN** a folha explica que é preciso criar uma verba antes
-- **AND** não envia lançamento
+- **THEN** a folha abre com "Sem categoria" selecionada
+- **AND** confirmar registra o gasto nela, sem exigir criar outra verba
+
+#### Scenario: Gasto sem categoria com outras verbas existentes
+- **GIVEN** a pessoa tem verbas de gasto
+- **WHEN** ela escolhe "Sem categoria" na folha e confirma
+- **THEN** o app obtém a verba "Sem categoria" (criada se ainda não existir) e envia um único lançamento `EXPENSE` nela
+- **AND** a prévia de saldo previsto não é exibida para essa escolha
 
 #### Scenario: Aporte pelo card da meta
 - **GIVEN** a pessoa é proprietária de uma verba de meta de aporte ou de acumulação

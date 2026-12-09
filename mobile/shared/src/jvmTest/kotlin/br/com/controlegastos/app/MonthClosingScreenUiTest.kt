@@ -60,6 +60,7 @@ class MonthClosingScreenUiTest {
     }
 
     private class Envelopes : EnvelopeGateway {
+        override suspend fun ensureUncategorized(): EnvelopeView = error("não usado neste teste")
         override suspend fun listEnvelopes(month: YearMonth?) = listOf(
             EnvelopeView(
                 id = "g1",

@@ -80,7 +80,7 @@ internal fun EnvelopeCard(
     onRecurring: (() -> Unit)? = null,
 ) {
     val progress = progressOf(envelope)
-    val ringColor = if (envelope.isNegative) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose)
+    val ringColor = if (envelope.overspent) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -106,7 +106,7 @@ internal fun EnvelopeCard(
                         drawArc(
                             color = ringColor,
                             startAngle = -90f,
-                            sweepAngle = if (envelope.isNegative) 360f else (progress * 360f),
+                            sweepAngle = if (envelope.overspent) 360f else (progress * 360f),
                             useCenter = false,
                             style = stroke,
                         )
@@ -124,14 +124,14 @@ internal fun EnvelopeCard(
                 Text(
                     headlineAmount(envelope),
                     fontWeight = FontWeight.Bold,
-                    color = if (envelope.isNegative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    color = if (envelope.overspent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
             }
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(4.dp).semantics {
-                    contentDescription = if (envelope.isNegative) {
+                    contentDescription = if (envelope.overspent) {
                         "Progresso de ${envelope.name}: saldo negativo"
                     } else {
                         "Progresso de ${envelope.name}: ${(progress * 100).toInt()}%"
@@ -221,7 +221,7 @@ private fun EnvelopeCardActionBar(
  */
 @Composable
 private fun EnvelopeStatus(envelope: EnvelopeView, pace: LimitSpendingPaceRow? = null) {
-    val negative = envelope.isNegative
+    val negative = envelope.overspent
     val reached = !negative && envelope.targetReachedAt != null
     val color = when {
         negative -> MaterialTheme.colorScheme.error

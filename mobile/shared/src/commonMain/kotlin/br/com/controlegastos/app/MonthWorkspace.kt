@@ -209,7 +209,7 @@ private fun SummaryValue(label: String, value: String) = Column {
 /** Aviso agregado de verbas negativas, exibido antes da lista. */
 @Composable
 internal fun NegativeBalanceAlert(envelopes: List<EnvelopeView>) {
-    val negative = envelopes.filter(EnvelopeView::isNegative)
+    val negative = envelopes.filter(EnvelopeView::overspent)
     if (negative.isEmpty()) return
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {

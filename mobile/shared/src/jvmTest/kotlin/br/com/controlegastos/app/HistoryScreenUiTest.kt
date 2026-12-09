@@ -56,6 +56,7 @@ class HistoryScreenUiTest {
 }
 
 private class RecordingEnvelopeGateway : EnvelopeGateway {
+    override suspend fun ensureUncategorized(): EnvelopeView = error("não usado neste teste")
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = listOf(
         EnvelopeView(
             id = "env-1",

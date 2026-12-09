@@ -81,4 +81,37 @@ class EnvelopeTest {
         envelope.markWealthAllocation(false);
         assertThat(envelope.wealthAllocation()).isFalse();
     }
+
+    @Test
+    void uncategorizedEnvelopeIsASystemLimitWithZeroBase() {
+        UUID owner = UUID.randomUUID();
+        Envelope envelope = Envelope.createUncategorized(owner, NOW);
+
+        assertThat(envelope.isSystem()).isTrue();
+        assertThat(envelope.name()).isEqualTo("Sem categoria");
+        assertThat(envelope.purpose()).isEqualTo(EnvelopePurpose.LIMIT);
+        assertThat(envelope.baseAmount()).isEqualTo(Money.zero());
+        assertThat(envelope.ownerId()).isEqualTo(owner);
+    }
+
+    @Test
+    void systemEnvelopeRefusesRenameFinancialChangeWealthMarkAndArchive() {
+        Envelope envelope = Envelope.createUncategorized(UUID.randomUUID(), NOW);
+
+        assertThatThrownBy(() -> envelope.rename("Outro")).isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> envelope.changeBaseAmount(Money.brl("10.00"))).isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> envelope.changePurpose(EnvelopePurpose.FIXED)).isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> envelope.changeFinancialConfiguration(EnvelopePurpose.LIMIT, Money.zero(), null))
+                .isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> envelope.markWealthAllocation(true)).isInstanceOf(SystemEnvelopeException.class);
+        assertThatThrownBy(() -> envelope.archive(NOW)).isInstanceOf(SystemEnvelopeException.class);
+        assertThat(envelope.isArchived()).isFalse();
+        assertThat(envelope.name()).isEqualTo("Sem categoria");
+    }
+
+    @Test
+    void regularEnvelopeIsNotSystem() {
+        assertThat(Envelope.create(UUID.randomUUID(), "Sem categoria", EnvelopePurpose.LIMIT, Money.zero(), NOW).isSystem())
+                .isFalse();
+    }
 }

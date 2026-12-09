@@ -199,6 +199,82 @@ class FinanceDashboardControllerTest {
         assertEquals(listOf("envelope-1", "shared-1"), controller.expenseEnvelopes.map(EnvelopeView::id))
     }
 
+    @Test
+    fun `registers an uncategorized expense after resolving the system envelope`() = runSuspend {
+        val ledger = FakeLedgerGateway(dashboard())
+        val envelopes = FakeUncategorizedGateway()
+        val controller = FinanceDashboardController(ledger, SEPTEMBER, envelopes)
+        controller.refresh()
+
+        val confirmation = controller.registerEntry(
+            envelopeId = UNCATEGORIZED_OPTION_ID,
+            entry = NewLedgerEntry(LedgerKind.EXPENSE, Money.fromApiAmount("12.50"), "2026-09-09"),
+        )
+
+        assertEquals(1, envelopes.calls)
+        assertEquals(listOf("system-1"), ledger.entryEnvelopeIds)
+        assertEquals("Gasto de R$ 12,50 em Sem categoria.", confirmation.message)
+    }
+
+    @Test
+    fun `does not register the expense when resolving the system envelope fails`() = runSuspend {
+        val ledger = FakeLedgerGateway(dashboard())
+        val envelopes = FakeUncategorizedGateway(failure = ApiException(500, "", ""))
+        val controller = FinanceDashboardController(ledger, SEPTEMBER, envelopes)
+        controller.refresh()
+
+        val failed = runCatching {
+            controller.registerEntry(
+                envelopeId = UNCATEGORIZED_OPTION_ID,
+                entry = NewLedgerEntry(LedgerKind.EXPENSE, Money.fromApiAmount("12.50"), "2026-09-09"),
+            )
+        }.isFailure
+
+        assertTrue(failed)
+        assertTrue(ledger.createdEntries.isEmpty())
+    }
+
+    @Test
+    fun `negative balance of the system envelope is not flagged as overspent`() = runSuspend {
+        val ledger = FakeLedgerGateway(dashboard())
+        ledger.dashboardAfterEntry = dashboard().let {
+            it.copy(envelopes = it.envelopes + EnvelopeView(
+                id = "system-1", name = "Sem categoria", purpose = "LIMIT", baseAmount = Money(0),
+                available = Money.fromApiAmount("-12.50"), isNegative = true, system = true,
+            ))
+        }
+        val controller = FinanceDashboardController(ledger, SEPTEMBER, FakeUncategorizedGateway())
+        controller.refresh()
+
+        val confirmation = controller.registerEntry(
+            UNCATEGORIZED_OPTION_ID,
+            NewLedgerEntry(LedgerKind.EXPENSE, Money.fromApiAmount("12.50"), "2026-09-09"),
+        )
+
+        assertEquals("Gasto de R$ 12,50 em Sem categoria.", confirmation.message)
+    }
+
+    @Test
+    fun `quick expense preselects uncategorized only when there is no expense envelope`() {
+        val real = (dashboard().envelopes).first()
+        assertEquals(UNCATEGORIZED_OPTION_ID, defaultEntryEnvelopeId(null, emptyList(), LedgerKind.EXPENSE))
+        assertEquals(real.id, defaultEntryEnvelopeId(null, listOf(real), LedgerKind.EXPENSE))
+        assertNull(defaultEntryEnvelopeId(null, listOf(real, real.copy(id = "x")), LedgerKind.EXPENSE))
+        assertNull(defaultEntryEnvelopeId(null, emptyList(), LedgerKind.CONTRIBUTION))
+    }
+
+    @Test
+    fun `system envelope is left out of the expense options and card menu`() {
+        val system = EnvelopeView(
+            id = "system-1", name = "Sem categoria", purpose = "LIMIT", baseAmount = Money(0),
+            available = Money.fromApiAmount("-1.00"), isNegative = true, system = true,
+        )
+
+        assertTrue(listOf(system).expenseEnvelopes().isEmpty())
+        assertEquals(listOf(EnvelopeAction.ENTRIES), envelopeCardActions(system).menu)
+        assertEquals("Gastos sem categoria", statusLine(system))
+    }
+
     private fun dashboard(available: String = "240.00", isNegative: Boolean = false) = FinancialDashboard(
         income = IncomeView(Money.fromApiAmount("5000.00"), "2026-09", "2026-09-01T00:00:00Z"),
         allocated = Money.fromApiAmount("4250.00"),
@@ -234,6 +310,19 @@ class FinanceDashboardControllerTest {
     )
 }
 
+private class FakeUncategorizedGateway(private val failure: Throwable? = null) : EnvelopeGateway by UnavailableGateway {
+    var calls = 0
+
+    override suspend fun ensureUncategorized(): EnvelopeView {
+        calls++
+        failure?.let { throw it }
+        return EnvelopeView(
+            id = "system-1", name = "Sem categoria", purpose = "LIMIT", baseAmount = Money(0),
+            available = Money(0), isNegative = false, system = true,
+        )
+    }
+}
+
 private class FakeLedgerGateway(private var dashboard: FinancialDashboard) : LedgerGateway {
     var lastMonth: YearMonth? = null
     var loads = 0
@@ -241,6 +330,7 @@ private class FakeLedgerGateway(private var dashboard: FinancialDashboard) : Led
     var targetJustReached = false
     var dashboardAfterEntry: FinancialDashboard? = null
     val createdEntries = mutableListOf<NewLedgerEntry>()
+    val entryEnvelopeIds = mutableListOf<String>()
     var historyItems: List<HistoryItemView> = emptyList()
     var lastHistorySize: Int? = null
     var lastHistoryPeriod: Pair<String, String>? = null
@@ -255,6 +345,7 @@ private class FakeLedgerGateway(private var dashboard: FinancialDashboard) : Led
 
     override suspend fun createEntry(envelopeId: String, entry: NewLedgerEntry): LedgerEntryView {
         createdEntries += entry
+        entryEnvelopeIds += envelopeId
         dashboardAfterEntry?.let { dashboard = it }
         return LedgerEntryView(
             id = "entry-1",
