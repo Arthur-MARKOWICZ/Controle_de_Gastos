@@ -102,6 +102,9 @@ export type NotificationPreferencesDTO = {
   reminderTime: string;
 };
 
+/** Anotação livre da pessoa; `updatedAt` é nulo enquanto ela nunca gravou. */
+export type UserNoteDTO = { text: string; updatedAt: string | null };
+
 export type WebPushSubscriptionDTO = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 export type ParticipantDTO = { userId: string; email: string; addedAt: string };
@@ -655,6 +658,18 @@ export function createApiClient(authClient: AuthClient) {
           body: JSON.stringify(body),
         })
         .then(handleResponse<NotificationPreferencesDTO>);
+    },
+    getUserNote(): Promise<UserNoteDTO> {
+      return authClient.request("/api/v1/users/me/note").then(handleResponse<UserNoteDTO>);
+    },
+    updateUserNote(text: string): Promise<UserNoteDTO> {
+      return authClient
+        .request("/api/v1/users/me/note", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        })
+        .then(handleResponse<UserNoteDTO>);
     },
     /** `null` quando o servidor está sem chaves VAPID e o push fica desligado. */
     getWebPushPublicKey(): Promise<string | null> {

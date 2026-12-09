@@ -201,6 +201,33 @@ class TitularRightsApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("a nota entra na exportação só quando existe e some com a eliminação da conta")
+    void notaNaExportacaoENaEliminacao() throws Exception {
+        String token = tokenFor("titular-nota@example.com");
+        UUID id = userId("titular-nota@example.com");
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.userNote").doesNotExist());
+
+        mockMvc.perform(put("/api/v1/users/me/note").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("text", "Pagar IPTU dia 10"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.userNote.text").value("Pagar IPTU dia 10"))
+                .andExpect(jsonPath("$.userNote.updatedAt").isNotEmpty());
+
+        mockMvc.perform(delete("/api/v1/privacy/account").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("password", PASSWORD))))
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_note WHERE user_id = ?", Integer.class, id))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("exportação traz valores monetários como string com duas casas")
     void exportacaoComValoresDecimais() throws Exception {
         String token = tokenFor("titular-export-money@example.com");

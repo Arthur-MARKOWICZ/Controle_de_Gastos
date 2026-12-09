@@ -8,6 +8,12 @@ const alertsState = vi.hoisted(() => ({
   items: [] as Array<{ id: string; envelopeId: string; envelopeName: string; referenceMonth: string }>,
 }));
 
+const noteState = vi.hoisted(() => ({
+  text: "Pagar IPTU dia 10",
+  month: null as string | null,
+  update: vi.fn((text: string) => Promise.resolve({ text, updatedAt: null })),
+}));
+
 const pendingState = vi.hoisted(() => ({
   current: [] as Array<Record<string, unknown>>,
   confirm: null as null | ((id: string) => Promise<unknown>),
@@ -105,7 +111,7 @@ beforeAll(() => {
 });
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => ({ get: () => null }),
+  useSearchParams: () => ({ get: () => noteState.month }),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -120,6 +126,8 @@ vi.mock("../../lib/api", async (importOriginal) => {
     // mantém o cliente real (createEntry etc.) e só encena os alertas persistentes
     createApiClient: (client: Parameters<typeof original.createApiClient>[0]) => ({
       ...original.createApiClient(client),
+      getUserNote: () => Promise.resolve({ text: noteState.text, updatedAt: null }),
+      updateUserNote: noteState.update,
       listAlerts: () => Promise.resolve({ items: alertsState.items }),
       listPendingOccurrences: () => Promise.resolve({ current: pendingState.current, overdue: [] }),
       confirmOccurrence: (id: string) => pendingState.confirm!(id),
@@ -410,5 +418,21 @@ describe("Dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Manter o plano" }));
 
     await waitFor(() => expect(screen.queryByTestId("month-closing-wizard")).toBeNull());
+  });
+
+  it("mostra a anotação entre o resumo e as verbas e ela sobrevive à troca de mês", async () => {
+    noteState.month = null;
+    const { rerender } = render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+    const field = (await screen.findByRole("textbox", { name: "Anotações" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(field.value).toBe("Pagar IPTU dia 10"));
+
+    fireEvent.change(field, { target: { value: "Pagar IPTU dia 10 e revisar a fatura" } });
+    noteState.month = "2026-07";
+    rerender(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect((screen.getByRole("textbox", { name: "Anotações" }) as HTMLTextAreaElement).value).toBe(
+      "Pagar IPTU dia 10 e revisar a fatura",
+    );
+    noteState.month = null;
   });
 });

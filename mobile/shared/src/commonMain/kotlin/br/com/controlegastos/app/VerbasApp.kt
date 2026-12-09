@@ -273,6 +273,8 @@ private fun SignedInApp(
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Escopo do app, não da tela: a gravação pendente sobrevive à saída da home.
+    val homeNote = remember(gateways, scope) { HomeNoteController(gateways.userNote, scope) }
     var panelSyncToken by remember { mutableStateOf(0) }
 
     val monthClosingController = remember(gateways) {
@@ -390,6 +392,7 @@ private fun SignedInApp(
                         sharing = gateways.sharing,
                         recurring = gateways.recurring,
                         extraIncome = gateways.extraIncome,
+                        homeNote = homeNote,
                         today = today,
                         onOpenEntries = { go(Route.EnvelopeEntries(it.id, it.name)) },
                         onOpenHistory = { backStack = backStack.selectTopLevel(Route.History) },
