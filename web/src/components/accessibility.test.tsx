@@ -99,6 +99,8 @@ vi.mock("../lib/api", async (importOriginal) => {
   return {
     ...original,
     createApiClient: () => ({
+      getUserNote: vi.fn().mockResolvedValue({ text: "", updatedAt: null }),
+      updateUserNote: vi.fn().mockResolvedValue({ text: "", updatedAt: null }),
       getHistory: vi.fn().mockResolvedValue({
         items: [
           {

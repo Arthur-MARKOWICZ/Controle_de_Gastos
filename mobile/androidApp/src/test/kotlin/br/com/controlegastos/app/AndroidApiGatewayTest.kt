@@ -37,6 +37,26 @@ class AndroidApiGatewayTest {
          "isNegative": false, "role": "PARTICIPANT", "version": 3}
     """
 
+    // ------------------------------------------------------------------ anotação
+
+    @Test
+    fun `le e grava a anotacao pelo endpoint do usuario`() = runBlocking {
+        server.on("GET", "/api/v1/users/me/note", FakeApiServer.Reply(200, """{"text": "A", "updatedAt": null}"""))
+        server.on("PUT", "/api/v1/users/me/note", FakeApiServer.Reply(200, """{"text": "B", "updatedAt": "2026-11-24T12:00:00Z"}"""))
+
+        assertEquals(UserNoteView("A"), gateway.loadUserNote())
+        assertEquals(UserNoteView("B"), gateway.saveUserNote("B"))
+        assertEquals("""{"text":"B"}""", server.requestsTo("PUT", "/api/v1/users/me/note").single().body)
+    }
+
+    @Test
+    fun `falha ao gravar a anotacao vira ApiException`() = runBlocking {
+        server.on("PUT", "/api/v1/users/me/note", FakeApiServer.Reply(400))
+
+        assertFailsWith<ApiException> { gateway.saveUserNote("x") }
+        Unit
+    }
+
     // ------------------------------------------------------------------ alertas
 
     @Test

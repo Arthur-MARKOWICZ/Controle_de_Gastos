@@ -52,13 +52,24 @@ class TitularRightsServiceTest {
     }
 
     @Test
+    @DisplayName("a nota só entra na exportação quando existe")
+    @SuppressWarnings("unchecked")
+    void exportaNotaSoQuandoExiste() {
+        Map<String, Object> note = Map.of("text", "Pagar IPTU dia 10", "updatedAt", "2026-11-24T12:00:00Z");
+        when(jdbc.query(org.mockito.ArgumentMatchers.contains("FROM user_note"), any(RowMapper.class),
+                any(Object[].class))).thenReturn(List.of(note));
+
+        assertThat(service.exportCurrentTitular()).containsEntry("userNote", note);
+    }
+
+    @Test
     @DisplayName("toda consulta de exportação é filtrada pelo titular autenticado")
     @SuppressWarnings("unchecked")
     void exportacaoFiltraPeloTitularAtual() {
         service.exportCurrentTitular();
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, org.mockito.Mockito.times(10)).query(anyString(), any(RowMapper.class), args.capture());
+        verify(jdbc, org.mockito.Mockito.times(11)).query(anyString(), any(RowMapper.class), args.capture());
         assertThat(args.getAllValues()).allSatisfy(params -> assertThat(params).containsOnly(me));
     }
 
@@ -69,10 +80,11 @@ class TitularRightsServiceTest {
         service.exportCurrentTitular();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbc, org.mockito.Mockito.times(10)).query(sql.capture(), any(RowMapper.class), any(Object[].class));
+        verify(jdbc, org.mockito.Mockito.times(11)).query(sql.capture(), any(RowMapper.class), any(Object[].class));
         // Preferências de notificação não têm valor monetário; as demais seções têm.
         assertThat(sql.getAllValues())
-                .filteredOn(query -> !query.contains("notification_preference") && !query.contains("web_push_subscription"))
+                .filteredOn(query -> !query.contains("notification_preference") && !query.contains("web_push_subscription")
+                        && !query.contains("user_note"))
                 .hasSize(8)
                 .allSatisfy(query -> assertThat(query).containsPattern("::text AS"));
     }
@@ -88,6 +100,7 @@ class TitularRightsServiceTest {
         order.verify(jdbc).update("DELETE FROM envelope WHERE owner_id = ?", me);
         order.verify(jdbc).update("DELETE FROM notification_preference WHERE user_id = ?", me);
         order.verify(jdbc).update("DELETE FROM web_push_subscription WHERE user_id = ?", me);
+        order.verify(jdbc).update("DELETE FROM user_note WHERE user_id = ?", me);
         order.verify(jdbc).update("DELETE FROM envelope_participant WHERE user_id = ?", me);
         order.verify(jdbc).update("DELETE FROM income_revision WHERE owner_id = ?", me);
         order.verify(jdbc).update("DELETE FROM monthly_income WHERE owner_id = ?", me);
@@ -118,7 +131,7 @@ class TitularRightsServiceTest {
         service.eraseCurrentTitular("senha");
 
         ArgumentCaptor<Object> param = ArgumentCaptor.forClass(Object.class);
-        verify(jdbc, org.mockito.Mockito.times(8)).update(anyString(), param.capture());
+        verify(jdbc, org.mockito.Mockito.times(9)).update(anyString(), param.capture());
         assertThat(param.getAllValues()).containsOnly(me);
     }
 
