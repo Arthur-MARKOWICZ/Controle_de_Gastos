@@ -24,6 +24,7 @@ import styles from "./HistoryPage.module.css";
 import { AppShell } from "../AppShell/AppShell";
 import { PageHeader } from "../ui/PageHeader";
 import { overdraftNotice } from "../ExpenseForm/ExpenseForm";
+import { TimelineView } from "./TimelineView";
 import { QuickExpenseDialog } from "../QuickExpenseDialog/QuickExpenseDialog";
 
 type Props = { email: string; onLogout(): void };
@@ -75,6 +76,8 @@ export function HistoryPage({ email, onLogout }: Props) {
   const today = todaySaoPaulo();
   const from = searchParams.get("from") ?? defaultFrom();
   const to = searchParams.get("to") ?? today;
+  const view = searchParams.get("view") === "timeline" ? "timeline" : "list";
+  const isList = view === "list";
   const page = Number(searchParams.get("page") ?? "0") || 0;
   const includeDeleted = searchParams.get("includeDeleted") === "true";
   const q = searchParams.get("q")?.trim() ?? "";
@@ -116,6 +119,16 @@ export function HistoryPage({ email, onLogout }: Props) {
   const fromDateRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
+    if (view === "timeline") {
+      // A timeline carrega os próprios dados; aqui só as verbas, para o registro rápido.
+      try {
+        setEnvelopes(await createApiClient(client).getEnvelopes(to.slice(0, 7)));
+      } catch {
+        // sem verbas o registro rápido some; a timeline não depende delas
+      }
+      setLoading(false);
+      return;
+    }
     if (from > to) {
       setError("A data inicial deve ser anterior à final.");
       setLoading(false);
@@ -150,7 +163,7 @@ export function HistoryPage({ email, onLogout }: Props) {
       setLoading(false);
       setBusy(false);
     }
-  }, [client, from, to, page, includeDeleted, q, envelopeFilter, author]);
+  }, [client, from, to, page, includeDeleted, q, envelopeFilter, author, view]);
 
   useEffect(() => {
     hasDataRef.current = false;
@@ -188,7 +201,7 @@ export function HistoryPage({ email, onLogout }: Props) {
 
   function navigate(next: Record<string, string | number | boolean | undefined>) {
     const params = new URLSearchParams();
-    const merged = { from, to, page, includeDeleted, q, envelopeId: envelopeFilter, author, ...next };
+    const merged = { from, to, page, includeDeleted, q, envelopeId: envelopeFilter, author, view: isList ? undefined : view, ...next };
     Object.entries(merged).forEach(([key, value]) => {
       if (value !== false && value !== undefined && value !== "") params.set(key, String(value));
     });
@@ -385,6 +398,25 @@ export function HistoryPage({ email, onLogout }: Props) {
           actions={canRegister ? <Button onClick={startRegister}>Registrar gasto</Button> : undefined}
         />
 
+        <div className={styles.periodChips} role="group" aria-label="Visão do histórico">
+          {(
+            [
+              ["list", "Lista"],
+              ["timeline", "Linha do tempo"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={view === value ? `${styles.periodChip} ${styles.periodChipActive}` : styles.periodChip}
+              aria-pressed={view === value}
+              onClick={() => navigate({ view: value === "list" ? undefined : value, page: 0 })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className={styles.periodChips} role="group" aria-label="Atalhos de período">
           <button
             type="button"
@@ -431,6 +463,7 @@ export function HistoryPage({ email, onLogout }: Props) {
           </Button>
         </div>
 
+        {(isList || showFilters) && (
         <form
           className={styles.filters}
           onSubmit={(event) => {
@@ -438,6 +471,7 @@ export function HistoryPage({ email, onLogout }: Props) {
             applySearch(searchText);
           }}
         >
+          {isList && (
           <label className={styles.search}>
             Buscar na descrição
             <input
@@ -448,8 +482,11 @@ export function HistoryPage({ email, onLogout }: Props) {
               onChange={(event) => changeSearch(event.target.value)}
             />
           </label>
+          )}
           {showFilters && (
             <>
+              {isList && (
+              <>
               <label>
                 Verba
                 <select
@@ -472,6 +509,8 @@ export function HistoryPage({ email, onLogout }: Props) {
                   <option value="OTHERS">Lançados por outras pessoas</option>
                 </select>
               </label>
+              </>
+              )}
               <label>
                 De
                 <input
@@ -485,6 +524,7 @@ export function HistoryPage({ email, onLogout }: Props) {
                 Até
                 <input type="date" value={to} onChange={(event) => navigate({ to: event.target.value, page: 0 })} />
               </label>
+              {isList && (
               <label className={styles.checkbox}>
                 <input
                   type="checkbox"
@@ -493,27 +533,29 @@ export function HistoryPage({ email, onLogout }: Props) {
                 />{" "}
                 Incluir excluídos
               </label>
+              )}
             </>
           )}
-          {filtersActive && (
+          {isList && filtersActive && (
             <Button variant="secondary" type="button" onClick={clearFilters}>
               Limpar filtros
             </Button>
           )}
         </form>
+        )}
 
         {feedback && (
           <Notice tone="success" onClose={() => setFeedback(null)}>
             {feedback}
           </Notice>
         )}
-        {loading && (
+        {isList && loading && (
           <div role="status" aria-busy="true" className={styles.loadingState}>
             <div className={styles.skeleton} />
             <div className={styles.skeleton} />
           </div>
         )}
-        {error && (
+        {isList && error && (
           <Notice tone="danger">
             {error}{" "}
             <Button variant="text" onClick={() => void load()}>
@@ -521,7 +563,8 @@ export function HistoryPage({ email, onLogout }: Props) {
             </Button>
           </Notice>
         )}
-        {!loading && !error && summary && (
+        {!isList && <TimelineView from={from} to={to} />}
+        {isList && !loading && !error && summary && (
           <div aria-busy={busy || undefined}>
             <dl className={styles.metrics}>
               {card("Renda do período", summary.income.amount)}

@@ -18,8 +18,10 @@ beforeAll(() => {
   });
 });
 
+const searchParams = vi.hoisted(() => ({ view: null as string | null }));
+
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => ({ get: () => null }),
+  useSearchParams: () => ({ get: (key: string) => (key === "view" ? searchParams.view : null) }),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -121,6 +123,14 @@ vi.mock("../lib/api", async (importOriginal) => {
         size: 10,
         hasNext: false,
       }),
+      getTimeline: vi.fn().mockResolvedValue({
+        items: [
+          { id: "t1", type: "EXPENSE", occurredAt: "2026-08-10", createdAt: "2026-08-10T10:00:00Z", amount: { amount: "50.00", currency: "BRL" }, description: "Gasolina" },
+          { id: "t2", type: "EXPENSE_EDITED", occurredAt: "2026-08-10", createdAt: "2026-08-10T11:00:00Z", amount: { amount: "55.00", currency: "BRL" }, description: "Gasolina", summary: "R$ 50,00 → R$ 55,00" },
+          { id: "t3", type: "MONTH_CLOSING", occurredAt: "2026-08-09", createdAt: "2026-08-09T11:00:00Z", description: "Julho" },
+        ],
+        nextCursor: "abc",
+      }),
       getHistorySummary: vi.fn().mockResolvedValue({
         income: { amount: "5000.00", currency: "BRL" },
         expenses: { amount: "1200.00", currency: "BRL" },
@@ -150,6 +160,7 @@ vi.mock("../lib/api", async (importOriginal) => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  searchParams.view = null;
   authClient.request.mockReset();
 });
 
@@ -192,6 +203,13 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
   it("não introduz violações estruturais no Histórico", async () => {
     renderInTheme(<HistoryPage email="ana@example.com" onLogout={vi.fn()} />, theme);
     await waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("Histórico"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais na Linha do tempo do Histórico", async () => {
+    searchParams.view = "timeline";
+    renderInTheme(<HistoryPage email="ana@example.com" onLogout={vi.fn()} />, theme);
+    await waitFor(() => expect(document.body.textContent).toContain("Gasto editado"));
     await expectNoAxeViolations();
   });
 

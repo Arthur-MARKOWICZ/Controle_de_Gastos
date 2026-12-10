@@ -1,0 +1,150 @@
+.feed {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.day {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.dayHeader {
+  position: sticky;
+  top: var(--app-sticky-top, 0px); /* altura da barra fixa do AppShell em tela estreita */
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--surface);
+}
+
+.dayHeader h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 750;
+  color: var(--text-primary);
+}
+
+.dayTotal {
+  font-size: var(--text-sm);
+  font-weight: 750;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem; /* alvo de toque de 44px */
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 750;
+}
+
+.item[data-tone="income"] .icon {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.item[data-tone="danger"] .icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.text strong {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.label,
+.summary {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.label {
+  font-weight: 700;
+}
+
+.amount {
+  font-size: var(--text-sm);
+  font-weight: 750;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.item[data-tone="income"] .amount {
+  color: var(--success);
+}
+
+.loading {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.loadingText {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.skeleton {
+  height: 3rem;
+  border-radius: var(--radius-md);
+  background: var(--border);
+  opacity: 0.5;
+}
+
+.empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.root {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text-primary);
+}
