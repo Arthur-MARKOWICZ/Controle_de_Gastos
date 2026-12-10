@@ -4,31 +4,43 @@ import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.income.application.IncomeQuery.ExtraIncomeSnapshot;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
+import br.com.controlegastos.ledger.domain.MonthClosingAck;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository.AuthorFilter;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository.HistoryFilter;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository.RevisionEvent;
+import br.com.controlegastos.ledger.infrastructure.MonthClosingAckRepository;
+import br.com.controlegastos.ledger.infrastructure.RecurringOccurrenceRepository;
+import br.com.controlegastos.ledger.infrastructure.RecurringOccurrenceRepository.ConfirmedEvent;
+import br.com.controlegastos.ledger.infrastructure.TimelineWindow;
 import br.com.controlegastos.shared.money.Money;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Feed somente leitura de gastos e rendas extras, paginado por cursor (keyset em cada fonte, merge em memória). */
+/** Feed somente leitura de gastos, rendas extras e eventos de sistema, paginado por cursor (keyset em cada fonte, merge em memória). */
 @Service
 public class TimelineService {
 
-    public enum TimelineType { EXPENSE, INCOME }
+    public enum TimelineType { EXPENSE, INCOME, MONTH_CLOSING, RECURRING_CONFIRMED, EXPENSE_EDITED, EXPENSE_DELETED }
 
     public record TimelineEvent(UUID id, TimelineType type, LocalDate occurredAt, Instant createdAt, Money amount,
-                                String description, UUID envelopeId, UUID authorId) { }
+                                String description, UUID envelopeId, UUID authorId, UUID entryId, String summary) { }
 
     public record TimelinePage(List<TimelineEvent> items, String nextCursor) { }
 
@@ -39,14 +51,24 @@ public class TimelineService {
             .thenComparing(e -> e.id().toString(), Comparator.reverseOrder());
 
     private static final int MAX_SIZE = 100;
+    private static final ZoneId SAO_PAULO = ZoneId.of("America/Sao_Paulo");
+    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
     private final LedgerEntryRepository entries;
     private final IncomeQuery incomes;
+    private final LedgerEntryRevisionRepository revisions;
+    private final RecurringOccurrenceRepository occurrences;
+    private final MonthClosingAckRepository acks;
     private final AuthenticationService authentication;
 
-    TimelineService(LedgerEntryRepository entries, IncomeQuery incomes, AuthenticationService authentication) {
+    TimelineService(LedgerEntryRepository entries, IncomeQuery incomes, LedgerEntryRevisionRepository revisions,
+                    RecurringOccurrenceRepository occurrences, MonthClosingAckRepository acks,
+                    AuthenticationService authentication) {
         this.entries = entries;
         this.incomes = incomes;
+        this.revisions = revisions;
+        this.occurrences = occurrences;
+        this.acks = acks;
         this.authentication = authentication;
     }
 
@@ -73,6 +95,22 @@ public class TimelineService {
             incomes.extraEntries(userId, from, to, pattern, afterDate, afterCreatedAt, afterId, size + 1)
                     .forEach(i -> merged.add(income(i)));
         }
+        // Eventos de sistema são do titular: somem com author=OTHERS, como a renda extra.
+        if (authorFilter != AuthorFilter.OTHERS) {
+            TimelineWindow window = TimelineWindow.of(from, to, SAO_PAULO, pattern, afterDate, afterCreatedAt, afterId, size + 1);
+            if (wanted.contains(TimelineType.EXPENSE_EDITED) || wanted.contains(TimelineType.EXPENSE_DELETED)) {
+                revisions.findTimeline(userId, window).stream().map(TimelineService::revision)
+                        .filter(e -> wanted.contains(e.type())).forEach(merged::add);
+            }
+            if (wanted.contains(TimelineType.RECURRING_CONFIRMED)) {
+                occurrences.findConfirmedTimeline(userId, window).forEach(o -> merged.add(recurring(o)));
+            }
+            if (wanted.contains(TimelineType.MONTH_CLOSING)) {
+                acks.findTimeline(userId, window.from(), window.to(), window.filterText(), window.pattern()).stream()
+                        .map(a -> closing(userId, a))
+                        .filter(e -> after == null || COMPARATOR.compare(e, after) > 0).forEach(merged::add);
+            }
+        }
         merged.sort(COMPARATOR);
         boolean hasMore = merged.size() > size;
         List<TimelineEvent> items = List.copyOf(merged.subList(0, Math.min(size, merged.size())));
@@ -81,12 +119,53 @@ public class TimelineService {
 
     static TimelineEvent expense(LedgerEntry e) {
         return new TimelineEvent(e.id(), TimelineType.EXPENSE, e.occurredAt(), e.createdAt(), e.amount(),
-                e.description(), e.envelopeId(), e.authorId());
+                e.description(), e.envelopeId(), e.authorId(), null, null);
     }
 
     static TimelineEvent income(ExtraIncomeSnapshot i) {
         return new TimelineEvent(i.id(), TimelineType.INCOME, i.occurredOn(), i.createdAt(), i.amount(),
-                i.description(), null, null);
+                i.description(), null, null, null, null);
+    }
+
+    private static LocalDate dayOf(Instant instant) {
+        return instant.atZone(SAO_PAULO).toLocalDate();
+    }
+
+    private static TimelineEvent revision(RevisionEvent r) {
+        boolean deleted = r.action().equals("DELETE");
+        return new TimelineEvent(r.id(), deleted ? TimelineType.EXPENSE_DELETED : TimelineType.EXPENSE_EDITED,
+                dayOf(r.changedAt()), r.changedAt(), Money.brl(r.amount()), r.description(), null, null, r.entryId(),
+                deleted ? null : editSummary(r));
+    }
+
+    private static String editSummary(RevisionEvent r) {
+        List<String> parts = new ArrayList<>();
+        if (r.previousAmount().compareTo(r.amount()) != 0) parts.add("Valor: " + brl(r.previousAmount()) + " → " + brl(r.amount()));
+        if (!Objects.equals(r.previousDescription(), r.description())) {
+            parts.add("Descrição: " + text(r.previousDescription()) + " → " + text(r.description()));
+        }
+        if (!r.previousEnvelopeId().equals(r.envelopeId())) parts.add("Verba alterada");
+        return parts.isEmpty() ? "Sem alterações" : String.join("; ", parts);
+    }
+
+    private static String brl(BigDecimal amount) {
+        return String.format(PT_BR, "R$ %,.2f", amount);
+    }
+
+    private static String text(String description) {
+        return description == null || description.isBlank() ? "(sem descrição)" : description;
+    }
+
+    private static TimelineEvent recurring(ConfirmedEvent o) {
+        return new TimelineEvent(o.id(), TimelineType.RECURRING_CONFIRMED, dayOf(o.resolvedAt()), o.resolvedAt(),
+                Money.brl(o.amount()), o.description(), null, null, o.entryId(), null);
+    }
+
+    /** Sem UUID próprio na tabela: id estável derivado de (titular, mês). */
+    private static TimelineEvent closing(UUID ownerId, MonthClosingAck a) {
+        UUID id = UUID.nameUUIDFromBytes(("month-closing|" + ownerId + "|" + a.month()).getBytes(StandardCharsets.UTF_8));
+        return new TimelineEvent(id, TimelineType.MONTH_CLOSING, dayOf(a.seenAt()), a.seenAt(), null, a.month(), null, null,
+                null, null);
     }
 
     private static Set<TimelineType> parseTypes(String types) {
@@ -96,7 +175,7 @@ public class TimelineService {
             try {
                 result.add(TimelineType.valueOf(part.strip()));
             } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException("types deve conter EXPENSE e/ou INCOME");
+                throw new IllegalArgumentException("types deve conter " + Arrays.toString(TimelineType.values()));
             }
         }
         return result;
@@ -121,7 +200,7 @@ public class TimelineService {
             String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", -1);
             if (parts.length != 3) throw new IllegalArgumentException();
             return new TimelineEvent(UUID.fromString(parts[2]), null, LocalDate.parse(parts[0]), Instant.parse(parts[1]),
-                    null, null, null, null);
+                    null, null, null, null, null, null);
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("cursor inválido");
         }

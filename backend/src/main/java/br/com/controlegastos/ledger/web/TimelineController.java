@@ -1,6 +1,8 @@
 package br.com.controlegastos.ledger.web;
 
 import br.com.controlegastos.ledger.application.TimelineService;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -42,11 +44,13 @@ public class TimelineController {
         }
     }
 
-    record TimelineItemResponse(UUID id, String type, String occurredAt, Instant createdAt, MoneyJson.Dto amount,
-                                String description, UUID envelopeId, UUID authorId) {
+    record TimelineItemResponse(UUID id, String type, String occurredAt, Instant createdAt, @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "Ausente em MONTH_CLOSING") MoneyJson.Dto amount,
+                                @Schema(nullable = true) String description, UUID envelopeId, UUID authorId,
+                                @Schema(nullable = true) UUID entryId, @Schema(nullable = true) String summary) {
         static TimelineItemResponse from(TimelineService.TimelineEvent e) {
             return new TimelineItemResponse(e.id(), e.type().name(), e.occurredAt().toString(), e.createdAt(),
-                    MoneyJson.Dto.of(e.amount()), e.description(), e.envelopeId(), e.authorId());
+                    e.amount() == null ? null : MoneyJson.Dto.of(e.amount()), e.description(), e.envelopeId(),
+                    e.authorId(), e.entryId(), e.summary());
         }
     }
 

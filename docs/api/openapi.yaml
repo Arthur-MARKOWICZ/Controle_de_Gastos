@@ -2080,14 +2080,26 @@ components:
           format: date-time
         amount:
           $ref: "#/components/schemas/Dto"
+          description: Ausente em MONTH_CLOSING
         description:
-          type: string
+          type:
+          - string
+          - "null"
         envelopeId:
           type: string
           format: uuid
         authorId:
           type: string
           format: uuid
+        entryId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        summary:
+          type:
+          - string
+          - "null"
     TimelinePageResponse:
       type: object
       properties:

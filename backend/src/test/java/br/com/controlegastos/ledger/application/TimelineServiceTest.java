@@ -3,19 +3,31 @@ package br.com.controlegastos.ledger.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.income.application.IncomeQuery.ExtraIncomeSnapshot;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
+import br.com.controlegastos.ledger.domain.MonthClosingAck;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository.RevisionEvent;
+import br.com.controlegastos.ledger.infrastructure.MonthClosingAckRepository;
+import br.com.controlegastos.ledger.infrastructure.RecurringOccurrenceRepository;
+import br.com.controlegastos.ledger.infrastructure.RecurringOccurrenceRepository.ConfirmedEvent;
+import br.com.controlegastos.ledger.infrastructure.TimelineWindow;
 import br.com.controlegastos.shared.money.Money;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,6 +50,9 @@ class TimelineServiceTest {
     @Mock LedgerEntryRepository entries;
     @Mock IncomeQuery incomes;
     @Mock AuthenticationService authentication;
+    @Mock LedgerEntryRevisionRepository revisions;
+    @Mock RecurringOccurrenceRepository occurrences;
+    @Mock MonthClosingAckRepository acks;
 
     private final UUID user = UUID.randomUUID();
     private final UUID envelope = UUID.randomUUID();
@@ -47,7 +62,7 @@ class TimelineServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TimelineService(entries, incomes, authentication);
+        service = new TimelineService(entries, incomes, revisions, occurrences, acks, authentication);
         lenient().when(authentication.currentUserId()).thenReturn(user);
     }
 
@@ -76,7 +91,7 @@ class TimelineServiceTest {
     }
 
     private static TimelineService.TimelineEvent at(LocalDate d, Instant c, UUID id) {
-        return new TimelineService.TimelineEvent(id, TimelineService.TimelineType.EXPENSE, d, c, Money.zero(), null, null, null);
+        return new TimelineService.TimelineEvent(id, TimelineService.TimelineType.EXPENSE, d, c, Money.zero(), null, null, null, null, null);
     }
 
     private static TimelineService.TimelineEvent event(LedgerEntry e) {
@@ -212,5 +227,131 @@ class TimelineServiceTest {
         assertThatThrownBy(() -> service.timeline(FROM, TO, "FOO", null, null, null, 20)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.timeline(FROM, TO, null, null, "ANY", null, 20)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.timeline(FROM, TO, null, "a".repeat(141), null, null, 20)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static final UUID ENTRY = UUID.randomUUID();
+    // 2026-12-10T02:30Z = 2026-12-09 23:30 em America/Sao_Paulo.
+    private static final Instant NIGHT = Instant.parse("2026-12-10T02:30:00Z");
+
+    private RevisionEvent edit(String prevAmount, String prevDesc, String amount, String desc, UUID prevEnvelope, UUID newEnvelope) {
+        return new RevisionEvent(UUID.randomUUID(), ENTRY, "EDIT", NIGHT, new BigDecimal(amount), desc,
+                new BigDecimal(prevAmount), prevDesc, prevEnvelope, newEnvelope);
+    }
+
+    private String summaryOf(RevisionEvent event) {
+        when(revisions.findTimeline(any(), any())).thenReturn(List.of(event));
+        return service.timeline(FROM, TO, "EXPENSE_EDITED", null, null, null, 20).items().get(0).summary();
+    }
+
+    @Test
+    void acceptsAllSixTypesAndStillRejectsUnknown() {
+        String all = "EXPENSE,INCOME,MONTH_CLOSING,RECURRING_CONFIRMED,EXPENSE_EDITED,EXPENSE_DELETED";
+        assertThat(service.timeline(FROM, TO, all, null, null, null, 20).items()).isEmpty();
+        assertThatThrownBy(() -> service.timeline(FROM, TO, "EXPENSE_EDITED,FOO", null, null, null, 20))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void editSummaryListsOnlyChangedFieldsInPtBr() {
+        UUID env = UUID.randomUUID();
+        assertThat(summaryOf(edit("86.40", "Mercado", "90.00", "Supermercado", env, env)))
+                .isEqualTo("Valor: R$ 86,40 → R$ 90,00; Descrição: Mercado → Supermercado");
+        assertThat(summaryOf(edit("34.50", "Uber", "40.00", "Uber", env, env))).isEqualTo("Valor: R$ 34,50 → R$ 40,00");
+        assertThat(summaryOf(edit("1234.50", "Uber", "1234.50", "Uber", env, UUID.randomUUID()))).isEqualTo("Verba alterada");
+        assertThat(summaryOf(edit("10.00", "Uber", "10.00", "Uber", env, env))).isEqualTo("Sem alterações");
+        assertThat(summaryOf(edit("1234.50", null, "1234.50", "Mercado", env, env))).isEqualTo("Descrição: (sem descrição) → Mercado");
+    }
+
+    @Test
+    void mapsSystemSourcesToEventsAtTheirInstantInSaoPaulo() {
+        UUID env = UUID.randomUUID();
+        RevisionEvent edited = edit("86.40", "Mercado", "90.00", "Supermercado", env, env);
+        RevisionEvent deleted = new RevisionEvent(UUID.randomUUID(), ENTRY, "DELETE", NIGHT.plusSeconds(60),
+                new BigDecimal("52.00"), "Cinema", new BigDecimal("52.00"), "Cinema", env, env);
+        when(revisions.findTimeline(any(), any())).thenReturn(List.of(deleted, edited));
+        UUID occurrence = UUID.randomUUID();
+        when(occurrences.findConfirmedTimeline(any(), any())).thenReturn(List.of(
+                new ConfirmedEvent(occurrence, ENTRY, NIGHT, new BigDecimal("125.00"), "Internet")));
+        when(acks.findTimeline(any(), any(), any(), anyBoolean(), anyString())).thenReturn(List.of(new MonthClosingAck(user, "2026-11", NIGHT)));
+
+        List<TimelineService.TimelineEvent> items = service.timeline(FROM, TO, null, null, null, null, 20).items();
+
+        assertThat(items).extracting(TimelineService.TimelineEvent::type).containsExactlyInAnyOrder(
+                TimelineService.TimelineType.EXPENSE_DELETED, TimelineService.TimelineType.EXPENSE_EDITED,
+                TimelineService.TimelineType.RECURRING_CONFIRMED, TimelineService.TimelineType.MONTH_CLOSING);
+        assertThat(items).allSatisfy(e -> {
+            assertThat(e.occurredAt()).isEqualTo(LocalDate.of(2026, 12, 9));
+            assertThat(e.authorId()).isNull();
+        });
+        TimelineService.TimelineEvent del = items.get(0);
+        assertThat(del.type()).isEqualTo(TimelineService.TimelineType.EXPENSE_DELETED);
+        assertThat(del.amount()).isEqualTo(Money.brl("52.00"));
+        assertThat(del.description()).isEqualTo("Cinema");
+        assertThat(del.entryId()).isEqualTo(ENTRY);
+        assertThat(del.summary()).isNull();
+        TimelineService.TimelineEvent rec = items.stream().filter(e -> e.type() == TimelineService.TimelineType.RECURRING_CONFIRMED).findFirst().orElseThrow();
+        assertThat(rec.id()).isEqualTo(occurrence);
+        assertThat(rec.amount()).isEqualTo(Money.brl("125.00"));
+        TimelineService.TimelineEvent closing = items.stream().filter(e -> e.type() == TimelineService.TimelineType.MONTH_CLOSING).findFirst().orElseThrow();
+        assertThat(closing.amount()).isNull();
+        assertThat(closing.description()).isEqualTo("2026-11");
+        assertThat(service.timeline(FROM, TO, "MONTH_CLOSING", null, null, null, 20).items().get(0).id()).isEqualTo(closing.id());
+    }
+
+    @Test
+    void typesAndAuthorTurnOffSystemSourcesWithoutQueryingThem() {
+        service.timeline(FROM, TO, "EXPENSE,INCOME", null, null, null, 20);
+        service.timeline(FROM, TO, null, null, "OTHERS", null, 20);
+
+        verifyNoInteractions(revisions, occurrences, acks);
+        service.timeline(FROM, TO, "MONTH_CLOSING", null, "ME", null, 20);
+        verify(acks).findTimeline(any(), any(), any(), anyBoolean(), anyString());
+        verify(revisions, never()).findTimeline(any(), any());
+        verify(occurrences, never()).findConfirmedTimeline(any(), any());
+    }
+
+    @Test
+    void windowUsesSaoPauloDayBoundsAndCursorDay() {
+        when(revisions.findTimeline(any(), any())).thenReturn(List.of(edit("1.00", "a", "2.00", "a", envelope, envelope)));
+        TimelineService.TimelinePage first = service.timeline(FROM, TO, "EXPENSE_EDITED", "x", null, null, 1);
+
+        org.mockito.ArgumentCaptor<TimelineWindow> captor = org.mockito.ArgumentCaptor.forClass(TimelineWindow.class);
+        verify(revisions).findTimeline(any(), captor.capture());
+        assertThat(captor.getValue().from()).isEqualTo(Instant.parse("2026-12-01T03:00:00Z"));
+        assertThat(captor.getValue().to()).isEqualTo(Instant.parse("2027-01-01T03:00:00Z"));
+        assertThat(captor.getValue().pattern()).isEqualTo("%x%");
+        assertThat(captor.getValue().limit()).isEqualTo(2);
+        assertThat(first.items()).hasSize(1);
+    }
+
+    @Test
+    void monthClosingCursorIsAppliedInMemoryWithoutDuplicates() {
+        when(acks.findTimeline(any(), any(), any(), anyBoolean(), anyString())).thenReturn(List.of(
+                new MonthClosingAck(user, "2026-11", T0.plusSeconds(200)),
+                new MonthClosingAck(user, "2026-10", T0.plusSeconds(100)),
+                new MonthClosingAck(user, "2026-09", T0)));
+
+        List<String> seen = new ArrayList<>();
+        String cursor = null;
+        do {
+            TimelineService.TimelinePage page = service.timeline(FROM, TO, "MONTH_CLOSING", null, null, cursor, 2);
+            seen.addAll(descriptions(page));
+            cursor = page.nextCursor();
+        } while (cursor != null);
+
+        assertThat(seen).containsExactly("2026-11", "2026-10", "2026-09");
+    }
+
+    @Test
+    void mixedFeedKeepsSystemEventsOrderedWithExpensesByDay() {
+        fakeSources();
+        expense("2026-12-09", T0, "gasto de hoje");
+        expense("2026-12-02", T0, "gasto antigo");
+        when(revisions.findTimeline(any(), any())).thenReturn(List.of(
+                new RevisionEvent(UUID.randomUUID(), ENTRY, "DELETE", Instant.parse("2026-12-05T15:00:00Z"), new BigDecimal("5.00"),
+                        "excluído", new BigDecimal("5.00"), "excluído", envelope, envelope)));
+
+        assertThat(descriptions(service.timeline(FROM, TO, null, null, null, null, 20)))
+                .containsExactly("gasto de hoje", "excluído", "gasto antigo");
     }
 }
