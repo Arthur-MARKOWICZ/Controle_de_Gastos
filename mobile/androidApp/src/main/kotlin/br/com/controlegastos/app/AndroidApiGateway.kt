@@ -268,6 +268,41 @@ class AndroidApiGateway(
         return readHistoryPage(body, page)
     }
 
+    override suspend fun loadTimeline(
+        from: String,
+        to: String,
+        types: List<String>,
+        q: String,
+        cursor: String?,
+        size: Int,
+    ): TimelinePageView {
+        val body = client.requestJson(
+            "GET", "/api/v1/timeline",
+            query = mapOf(
+                "from" to from,
+                "to" to to,
+                "types" to types.takeIf { it.isNotEmpty() }?.joinToString(","),
+                "q" to q.trim().takeIf { it.isNotEmpty() },
+                "cursor" to cursor,
+                "size" to size.toString(),
+            ),
+            failure = "Não foi possível carregar a linha do tempo",
+        )
+        return TimelinePageView(
+            items = body.getJSONArray("items").mapObjects { item ->
+                TimelineItemView(
+                    id = item.getString("id"),
+                    type = item.getString("type"),
+                    occurredAt = item.getString("occurredAt"),
+                    amount = item.optJSONObject("amount")?.let(::money),
+                    description = item.optStringOrNull("description"),
+                    summary = item.optStringOrNull("summary"),
+                )
+            },
+            nextCursor = body.optStringOrNull("nextCursor"),
+        )
+    }
+
     override suspend fun loadHistorySummary(from: String, to: String): HistorySummaryView {
         val body = client.requestJson(
             "GET", "/api/v1/history/summary", query = mapOf("from" to from, "to" to to),

@@ -52,6 +52,19 @@ data class HistoryPageView(
     val matchedTotal: Money = Money(0),
 )
 
+/** Item do feed `GET /timeline`; `type` é o nome cru da API (tipos futuros viram "Evento"). */
+data class TimelineItemView(
+    val id: String,
+    val type: String,
+    val occurredAt: String,
+    val amount: Money?,
+    val description: String?,
+    val summary: String?,
+)
+
+/** Página do feed por cursor; `totals` da API é ignorado na v1. */
+data class TimelinePageView(val items: List<TimelineItemView>, val nextCursor: String?)
+
 /** Filtros opcionais do histórico; termo vazio e verba nula não filtram. */
 data class HistoryFilter(
     val query: String = "",
@@ -119,6 +132,14 @@ interface LedgerGateway {
         size: Int = 20,
     ): HistoryPageView
     suspend fun loadHistorySummary(from: String, to: String): HistorySummaryView
+    suspend fun loadTimeline(
+        from: String,
+        to: String,
+        types: List<String> = emptyList(),
+        q: String = "",
+        cursor: String? = null,
+        size: Int = 20,
+    ): TimelinePageView
     suspend fun updateEntry(id: String, edit: LedgerEntryEdit): LedgerEntryView
     suspend fun deleteEntry(id: String)
     suspend fun listEntryRevisions(id: String, page: Int = 0): LedgerEntryRevisionPageView

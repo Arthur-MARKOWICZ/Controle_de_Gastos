@@ -294,6 +294,7 @@ private fun SignedInApp(
         )
     }
     val historyController = remember(gateways, currentMonth) { HistoryController(gateways.ledger, currentMonth) }
+    val timelineController = remember(gateways) { TimelineController(gateways.ledger) }
 
     // O mês vive dentro de cada controlador, que não é observável: a casca
     // guarda o mês de cada tela para decidir se ainda oferece "Novo gasto".
@@ -412,6 +413,7 @@ private fun SignedInApp(
                         controller = historyController,
                         envelopeGateway = gateways.envelopes,
                         today = today,
+                        timeline = timelineController,
                         onSessionExpired = onSessionExpired,
                         onMonthChanged = { historyMonth = it },
                         onNotify = ::notify,
