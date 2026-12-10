@@ -503,6 +503,32 @@ describe("HistoryPage · alternador de visão", () => {
   });
 });
 
+describe("HistoryPage · timeline vazia sem filtro", () => {
+  const timeline = () => screen.getByRole("region", { name: "Linha do tempo" });
+
+  beforeEach(() => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline";
+    getTimeline.fn = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
+  });
+
+  it("com permissão, Registrar gasto no vazio abre o formulário da página", async () => {
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByText("Nenhum evento no período selecionado.");
+    fireEvent.click(within(timeline()).getByRole("button", { name: "Registrar gasto" }));
+
+    expect(screen.getByRole("dialog", { name: "Lançamento rápido" })).toBeDefined();
+  });
+
+  it("sem verbas gastáveis, o vazio não oferece Registrar gasto", async () => {
+    apiState.envelopes = [];
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByText("Nenhum evento no período selecionado.");
+    expect(within(timeline()).queryByRole("button", { name: "Registrar gasto" })).toBeNull();
+  });
+});
+
 describe("HistoryPage · filtros da linha do tempo", () => {
   const base = "from=2026-08-01&to=2026-08-31&view=timeline";
   const lastUrl = () => new URL((navState.push as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as string, "http://x");

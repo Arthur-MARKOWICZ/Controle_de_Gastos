@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
 import { createApiClient, type TimelineItemDTO, type TimelineItemType } from "../../lib/api";
 import { todaySaoPaulo } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
-import { dayHeading, dayTotal, groupByDay, signedBRL, TYPE_META } from "./timeline";
+import { countLabel, dayHeading, dayTotal, groupByDay, signedBRL, TYPE_META } from "./timeline";
 import styles from "./TimelineView.module.css";
 
 type Props = {
@@ -17,24 +17,38 @@ type Props = {
   q: string;
   hasFilters: boolean;
   onClearFilters(): void;
+  onRegister?(): void;
 };
+
+type FeedProps = Props & { onAnnounce(text: string): void; onExhausted(): void };
 
 type State = { items: TimelineItemDTO[]; nextCursor: string | null; status: "loading" | "ready" | "error" };
 
 // A chave (from, to, types, q) remonta o estado interno: trocar o filtro recomeça do primeiro item.
 export function TimelineView(props: Props) {
   const { from, to, types, q } = props;
+  const [announcement, setAnnouncement] = useState("");
+  const titleRef = useRef<HTMLHeadingElement>(null);
   return (
     <section aria-labelledby="timeline-titulo" className={styles.root}>
-      <h2 id="timeline-titulo" className={styles.title}>
+      <h2 id="timeline-titulo" ref={titleRef} tabIndex={-1} className={styles.title}>
         Linha do tempo
       </h2>
-      <TimelineFeed key={`${from}|${to}|${types.join(",")}|${q}`} {...props} />
+      {/* Fora do feed: ele remonta a cada filtro e uma região recém-montada não costuma ser anunciada. */}
+      <div aria-live="polite" aria-atomic="true" className={styles.srOnly}>
+        {announcement}
+      </div>
+      <TimelineFeed
+        key={`${from}|${to}|${types.join(",")}|${q}`}
+        {...props}
+        onAnnounce={setAnnouncement}
+        onExhausted={() => titleRef.current?.focus()}
+      />
     </section>
   );
 }
 
-function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters }: Props) {
+function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegister, onAnnounce, onExhausted }: FeedProps) {
   const { client } = useAuth();
   const [state, setState] = useState<State>({ items: [], nextCursor: null, status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -43,12 +57,17 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters }: Props)
   const today = todaySaoPaulo();
   const typesKey = types.join(","); // estabiliza a dependência mesmo se o array mudar de identidade
 
+  // onAnnounce precisa ser estável (setState): o efeito de limpeza depende disso.
+  useEffect(() => onAnnounce(""), [onAnnounce]); // limpa ao montar: o mesmo texto volta a ser anunciado
+
   useEffect(() => {
     let cancelled = false; // descarta resposta atrasada
     createApiClient(client)
       .getTimeline(from, to, { types, q })
       .then((result) => {
-        if (!cancelled) setState({ items: result.items, nextCursor: result.nextCursor, status: "ready" });
+        if (cancelled) return;
+        setState({ items: result.items, nextCursor: result.nextCursor, status: "ready" });
+        onAnnounce(countLabel(result.items.length));
       })
       .catch(() => {
         if (!cancelled) setState({ items: [], nextCursor: null, status: "error" });
@@ -67,12 +86,15 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters }: Props)
   }
 
   async function loadMore() {
-    if (!state.nextCursor) return;
+    if (!state.nextCursor || loadingMore) return;
+    const hadFocus = !!document.activeElement?.closest("[data-load-more]");
     setLoadingMore(true);
     setMoreError(false);
     try {
       const result = await createApiClient(client).getTimeline(from, to, { cursor: state.nextCursor, types, q });
       setState((s) => ({ ...s, items: [...s.items, ...result.items], nextCursor: result.nextCursor }));
+      onAnnounce(`${result.items.length} ${result.items.length === 1 ? "evento carregado" : "eventos carregados"}`);
+      if (hadFocus && !result.nextCursor) onExhausted();
     } catch {
       setMoreError(true);
     } finally {
@@ -108,7 +130,10 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters }: Props)
         </Button>
       </div>
     ) : (
-      <p className={styles.empty}>Nenhum evento no período selecionado.</p>
+      <div className={styles.empty}>
+        <p>Nenhum evento no período selecionado.</p>
+        {onRegister && <Button onClick={onRegister}>Registrar gasto</Button>}
+      </div>
     );
   }
 
@@ -153,7 +178,15 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters }: Props)
         </Notice>
       )}
       {state.nextCursor && !moreError && (
-        <Button variant="secondary" busy={loadingMore} onClick={() => void loadMore()}>
+        // aria-disabled em vez de busy/disabled: o botão desabilitado perderia o foco durante a carga.
+        <Button
+          variant="secondary"
+          data-load-more
+          className={styles.more}
+          aria-disabled={loadingMore || undefined}
+          aria-busy={loadingMore || undefined}
+          onClick={() => void loadMore()}
+        >
           Carregar mais
         </Button>
       )}
