@@ -86,6 +86,14 @@ object UnavailableGateway :
         size: Int,
     ): HistoryPageView = error(UNAVAILABLE)
     override suspend fun loadHistorySummary(from: String, to: String): HistorySummaryView = error(UNAVAILABLE)
+    override suspend fun loadTimeline(
+        from: String,
+        to: String,
+        types: List<String>,
+        q: String,
+        cursor: String?,
+        size: Int,
+    ): TimelinePageView = error(UNAVAILABLE)
     override suspend fun updateEntry(id: String, edit: LedgerEntryEdit): LedgerEntryView = error(UNAVAILABLE)
     override suspend fun deleteEntry(id: String) = error(UNAVAILABLE)
     override suspend fun listEntryRevisions(id: String, page: Int): LedgerEntryRevisionPageView = error(UNAVAILABLE)

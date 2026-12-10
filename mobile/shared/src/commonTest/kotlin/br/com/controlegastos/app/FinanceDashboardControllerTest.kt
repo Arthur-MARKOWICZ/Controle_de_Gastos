@@ -377,6 +377,14 @@ private class FakeLedgerGateway(private var dashboard: FinancialDashboard) : Led
     override suspend fun loadHistorySummary(from: String, to: String) = HistorySummaryView(
         Money(0), Money(0), Money(0), Money(0), Money(0), emptyList(), emptyList(),
     )
+    override suspend fun loadTimeline(
+        from: String,
+        to: String,
+        types: List<String>,
+        q: String,
+        cursor: String?,
+        size: Int,
+    ): TimelinePageView = error("não usado")
     override suspend fun updateEntry(id: String, edit: LedgerEntryEdit): LedgerEntryView = error("não usado")
     override suspend fun deleteEntry(id: String) {
         deletedEntryIds += id

@@ -66,6 +66,7 @@ internal fun HistoryScreen(
     controller: HistoryController,
     envelopeGateway: EnvelopeGateway,
     today: String,
+    timeline: TimelineController? = null,
     onSessionExpired: () -> Unit = {},
     onMonthChanged: (YearMonth) -> Unit = {},
     onNotify: (String) -> Unit = {},
@@ -83,14 +84,33 @@ internal fun HistoryScreen(
     var entrySheetOpen by remember { mutableStateOf(false) }
     var searchText by remember(controller) { mutableStateOf(controller.query) }
     var showAdvancedFilters by remember { mutableStateOf(controller.filtersActive || controller.includeDeleted) }
+    var view by remember(controller) { mutableStateOf(HistoryView.LIST) }
+    var timelineState by remember(timeline) { mutableStateOf(timeline?.state ?: TimelineState.Loading) }
     val scope = rememberCoroutineScope()
     val periodPreset = controller.periodPreset(today)
+
+    fun timelineAction(showLoading: Boolean = false, action: suspend (TimelineController) -> Unit) {
+        val feed = timeline ?: return
+        val current = timelineState
+        timelineState = if (showLoading || current !is TimelineState.Content) {
+            TimelineState.Loading
+        } else {
+            current.copy(loadingMore = true, loadMoreError = null)
+        }
+        scope.launch {
+            action(feed)
+            timelineState = feed.state
+            if (feed.lastFailure?.isSessionExpired() == true) onSessionExpired()
+        }
+    }
 
     fun reloading(action: suspend () -> Unit) = scope.launch {
         action()
         state = controller.state
         onMonthChanged(controller.month)
         if (controller.lastFailure?.isSessionExpired() == true) onSessionExpired()
+        // O feed segue o período da lista: mudou o período, recomeça da primeira página.
+        if (view == HistoryView.TIMELINE) timelineAction(showLoading = true) { it.load(controller.from, controller.to) }
     }
 
     LaunchedEffect(controller) { reloading { controller.refresh() } }
@@ -114,6 +134,16 @@ internal fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SectionHeader("REGISTRO", "Gastos", "Tudo o que foi lançado no período.") }
+        if (timeline != null) {
+            item {
+                HistoryViewToggle(view) { chosen ->
+                    view = chosen
+                    if (chosen == HistoryView.TIMELINE) {
+                        timelineAction(showLoading = true) { it.load(controller.from, controller.to) }
+                    }
+                }
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
@@ -145,6 +175,15 @@ internal fun HistoryScreen(
                     }
                 },
             )
+        }
+        if (view == HistoryView.TIMELINE) {
+            timelineSection(
+                state = timelineState,
+                today = today,
+                onRetry = { timelineAction(showLoading = true) { it.retry() } },
+                onLoadMore = { timelineAction { it.loadMore() } },
+            )
+            return@LazyColumn
         }
         item {
             HistoryFilters(
