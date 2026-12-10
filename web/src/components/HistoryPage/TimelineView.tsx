@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, type TimelineItemDTO, type TimelineItemType, type TimelineTotalsDTO } from "../../lib/api";
-import { todaySaoPaulo } from "../../lib/dates";
+import Link from "next/link";
+import { createApiClient, type HistoryItemDTO, type TimelineItemDTO, type TimelineItemType, type TimelineTotalsDTO } from "../../lib/api";
+import { formatDateLabel, todaySaoPaulo } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
-import { balanceBRL, countLabel, dayHeading, dayTotal, groupByDay, signedBRL, totalsLabel, TYPE_META } from "./timeline";
+import { balanceBRL, countLabel, dayHeading, dayTotal, groupByDay, hasDisclosure, monthOf, signedBRL, totalsLabel, TYPE_META } from "./timeline";
 import styles from "./TimelineView.module.css";
 
 type Props = {
@@ -18,6 +19,15 @@ type Props = {
   hasFilters: boolean;
   onClearFilters(): void;
   onRegister?(): void;
+  /** Item dos diálogos da página; null quando a verba é desconhecida (sem ações). */
+  resolveEntry?(item: TimelineItemDTO): HistoryItemDTO | null;
+  /** itemId identifica o botão de disclosure para devolver o foco. */
+  onEdit?(entry: HistoryItemDTO, itemId: string): void;
+  onDelete?(entry: HistoryItemDTO, itemId: string): void;
+  onRevisions?(entryId: string, envelopeName: string | undefined, itemId: string): void;
+  /** Incrementar recarrega o feed; refreshNote entra no anúncio da recarga. */
+  refresh?: number;
+  refreshNote?: string;
 };
 
 type FeedProps = Props & { onAnnounce(text: string): void; onExhausted(): void };
@@ -26,7 +36,7 @@ type State = { items: TimelineItemDTO[]; nextCursor: string | null; totals: Time
 
 // A chave (from, to, types, q) remonta o estado interno: trocar o filtro recomeça do primeiro item.
 export function TimelineView(props: Props) {
-  const { from, to, types, q } = props;
+  const { from, to, types, q, refresh = 0 } = props;
   const [announcement, setAnnouncement] = useState("");
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
@@ -39,7 +49,7 @@ export function TimelineView(props: Props) {
         {announcement}
       </div>
       <TimelineFeed
-        key={`${from}|${to}|${types.join(",")}|${q}`}
+        key={`${from}|${to}|${types.join(",")}|${q}|${refresh}`}
         {...props}
         onAnnounce={setAnnouncement}
         onExhausted={() => titleRef.current?.focus()}
@@ -48,12 +58,28 @@ export function TimelineView(props: Props) {
   );
 }
 
-function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegister, onAnnounce, onExhausted }: FeedProps) {
+function TimelineFeed({
+  from,
+  to,
+  types,
+  q,
+  hasFilters,
+  onClearFilters,
+  onRegister,
+  onAnnounce,
+  onExhausted,
+  resolveEntry,
+  onEdit,
+  onDelete,
+  onRevisions,
+  refreshNote,
+}: FeedProps) {
   const { client } = useAuth();
   const [state, setState] = useState<State>({ items: [], nextCursor: null, totals: null, status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const today = todaySaoPaulo();
   const typesKey = types.join(","); // estabiliza a dependência mesmo se o array mudar de identidade
 
@@ -68,7 +94,8 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
         if (cancelled) return;
         const totals = result.totals ?? null;
         setState({ items: result.items, nextCursor: result.nextCursor, totals, status: "ready" });
-        onAnnounce(totals ? `${countLabel(result.items.length)}. ${totalsLabel(totals)}` : countLabel(result.items.length));
+        const summary = totals ? `${countLabel(result.items.length)}. ${totalsLabel(totals)}` : countLabel(result.items.length);
+        onAnnounce(refreshNote ? `${refreshNote} ${summary}` : summary);
       })
       .catch(() => {
         if (!cancelled) setState({ items: [], nextCursor: null, totals: null, status: "error" });
@@ -80,6 +107,14 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
   }, [client, from, to, typesKey, q, attempt]);
 
   const groups = useMemo(() => groupByDay(state.items), [state.items]);
+
+  function toggle(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   function retryFirst() {
     setState({ items: [], nextCursor: null, totals: null, status: "loading" });
@@ -158,8 +193,16 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
           <ul className={styles.items}>
             {items.map((item) => {
               const meta = TYPE_META[item.type];
+              const disclosure = hasDisclosure(item.type);
+              const open = expanded.has(item.id);
+              const panelId = `timeline-detalhes-${item.id}`;
+              const entry = disclosure ? (resolveEntry?.(item) ?? null) : null;
+              const isEdit = item.type === "EXPENSE_EDITED";
+              const owner = entry?.role === "OWNER";
+              // Evento de edição não traz verba: a API decide quem vê as revisões.
+              const canRevisions = isEdit ? !!item.entryId && entry?.role !== "PARTICIPANT" : owner;
               return (
-                <li key={item.id} className={styles.item} data-tone={meta.tone}>
+                <li key={item.id} className={styles.item} data-tone={meta.tone} data-disclosure={disclosure || undefined}>
                   <span className={styles.icon} aria-hidden="true">
                     {meta.icon}
                   </span>
@@ -172,6 +215,72 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
                     <span className={styles.amount}>
                       {meta.sign === 0 ? formatBRL(item.amount.amount) : signedBRL(item.amount.amount, meta.sign)}
                     </span>
+                  )}
+                  {disclosure && (
+                    <button
+                      type="button"
+                      className={styles.toggle}
+                      data-disclosure-id={item.id}
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      aria-label={`Detalhes de ${item.description ?? meta.label}`}
+                      onClick={() => toggle(item.id)}
+                    >
+                      <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+                    </button>
+                  )}
+                  {disclosure && open && (
+                    <div id={panelId} className={styles.panel}>
+                      <dl className={styles.details}>
+                        {entry && (
+                          <div>
+                            <dt>Verba</dt>
+                            <dd>{entry.envelopeName}</dd>
+                          </div>
+                        )}
+                        <div>
+                          <dt>Data</dt>
+                          <dd>{formatDateLabel(item.occurredAt)}</dd>
+                        </div>
+                        {item.amount && (
+                          <div>
+                            <dt>Valor</dt>
+                            <dd>{formatBRL(item.amount.amount)}</dd>
+                          </div>
+                        )}
+                        {item.description && (
+                          <div>
+                            <dt>Descrição</dt>
+                            <dd>{item.description}</dd>
+                          </div>
+                        )}
+                      </dl>
+                      <div className={styles.panelActions}>
+                        {!isEdit && owner && entry && (
+                          <>
+                            <Button variant="secondary" onClick={() => onEdit?.(entry, item.id)}>
+                              Editar
+                            </Button>
+                            <Button variant="secondary" onClick={() => onDelete?.(entry, item.id)}>
+                              Excluir
+                            </Button>
+                          </>
+                        )}
+                        {canRevisions && (isEdit ? item.entryId : entry?.entry.id) && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => onRevisions?.((isEdit ? item.entryId : entry?.entry.id) as string, entry?.envelopeName, item.id)}
+                          >
+                            Alterações
+                          </Button>
+                        )}
+                        {!isEdit && (
+                          <Link className={styles.openLink} href={`/verbas?month=${monthOf(item.occurredAt)}`}>
+                            Abrir verba
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </li>
               );

@@ -63,6 +63,7 @@ function resetApiState() {
   apiState.matchedTotal = "50.00";
   navState.query = "from=2026-08-01&to=2026-08-31";
   navState.push = vi.fn();
+  listEntryRevisions.mockResolvedValue({ items: [] });
   getTimeline.fn = vi.fn().mockResolvedValue({
     items: [
       {
@@ -108,6 +109,7 @@ vi.mock("next/navigation", () => ({
 
 const getHistory = vi.hoisted(() => ({ fn: (() => undefined) as unknown as ReturnType<typeof vi.fn> }));
 const getTimeline = vi.hoisted(() => ({ fn: vi.fn() }));
+const listEntryRevisions = vi.hoisted(() => vi.fn());
 
 const authClient = vi.hoisted(() => ({ request: vi.fn() }));
 
@@ -138,7 +140,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
       updateHistoryEntry,
       deleteHistoryEntry,
       createEntry,
-      listEntryRevisions: vi.fn().mockResolvedValue({ items: [] }),
+      listEntryRevisions,
     }),
   };
 });
@@ -150,6 +152,7 @@ afterEach(() => {
   updateHistoryEntry.mockReset();
   deleteHistoryEntry.mockReset();
   createEntry.mockReset();
+  listEntryRevisions.mockReset();
 });
 
 describe("HistoryPage", () => {
@@ -640,5 +643,105 @@ describe("HistoryPage · filtros da linha do tempo", () => {
     expect(params.get("author")).toBe("ME");
     expect(params.get("envelopeId")).toBe("abc");
     expect((screen.getByLabelText("Buscar na descrição") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("HistoryPage · itens expansíveis da timeline", () => {
+  const expense = {
+    id: "entry-1",
+    type: "EXPENSE",
+    occurredAt: "2026-08-10",
+    createdAt: "2026-08-10T10:00:00Z",
+    amount: { amount: "50.00", currency: "BRL" },
+    description: "Gasolina",
+    envelopeId: "env-1",
+  };
+  const edited = {
+    id: "rev-1",
+    type: "EXPENSE_EDITED",
+    occurredAt: "2026-08-11",
+    createdAt: "2026-08-11T10:00:00Z",
+    amount: { amount: "60.00", currency: "BRL" },
+    description: "Gasolina",
+    entryId: "entry-1",
+    summary: "Valor: R$ 50,00 → R$ 60,00",
+  };
+
+  beforeEach(() => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline";
+    getTimeline.fn = vi.fn().mockResolvedValue({ items: [expense], nextCursor: null });
+  });
+
+  async function expand() {
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhes de Gasolina" }));
+  }
+
+  it("dono edita pelo feed, o feed recarrega e o foco vai ao título", async () => {
+    updateHistoryEntry.mockResolvedValue({});
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Editar gasto" });
+    expect((within(dialog).getByLabelText("Valor (BRL)") as HTMLInputElement).value).toBe("50,00");
+    expect((within(dialog).getByLabelText("Descrição") as HTMLInputElement).value).toBe("Gasolina");
+    fireEvent.change(within(dialog).getByLabelText("Valor (BRL)"), { target: { value: "6000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(updateHistoryEntry).toHaveBeenCalledWith("entry-1", expect.objectContaining({ envelopeId: "env-1" })));
+    await waitFor(() => expect(getTimeline.fn).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.activeElement?.id).toBe("timeline-titulo"));
+  });
+
+  it("excluir com desfazer recarrega o feed", async () => {
+    deleteHistoryEntry.mockResolvedValue(undefined);
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Excluir lançamento?" })).getByRole("button", { name: "Excluir" }));
+
+    await waitFor(() => expect(deleteHistoryEntry).toHaveBeenCalledWith("entry-1"));
+    await waitFor(() => expect(getTimeline.fn).toHaveBeenCalledTimes(2));
+    createEntry.mockResolvedValue({});
+    fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+    await waitFor(() =>
+      expect(createEntry).toHaveBeenCalledWith("env-1", expect.objectContaining({ kind: "EXPENSE", occurredAt: "2026-08-10" })),
+    );
+  });
+
+  it("Alterações do gasto carrega as revisões do lançamento", async () => {
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    fireEvent.click(screen.getByRole("button", { name: "Alterações" }));
+    await screen.findByRole("dialog", { name: "Alterações · Combustível" });
+    expect(listEntryRevisions).toHaveBeenCalledWith("entry-1");
+  });
+
+  it("Alterações a partir do evento de edição usa o entryId", async () => {
+    getTimeline.fn = vi.fn().mockResolvedValue({ items: [edited], nextCursor: null });
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    fireEvent.click(screen.getByRole("button", { name: "Alterações" }));
+    await screen.findByRole("dialog", { name: "Alterações" });
+    expect(listEntryRevisions).toHaveBeenCalledWith("entry-1");
+  });
+
+  it("cancelar não recarrega e devolve o foco ao botão do item", async () => {
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Editar gasto" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Detalhes de Gasolina" })));
+    expect(getTimeline.fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("verba desconhecida não oferece ações", async () => {
+    apiState.envelopes = [];
+    render(<ToastProvider><HistoryPage email="pessoa@example.com" onLogout={vi.fn()} /></ToastProvider>);
+    await expand();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir verba" }).getAttribute("href")).toBe("/verbas?month=2026-08");
   });
 });

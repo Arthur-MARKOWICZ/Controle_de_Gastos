@@ -364,3 +364,144 @@ describe("TimelineView", () => {
     });
   });
 });
+
+describe("TimelineView · itens expansíveis", () => {
+  const env = (role: "OWNER" | "PARTICIPANT") => ({
+    entry: {
+      id: "m1",
+      envelopeId: "env-1",
+      kind: "EXPENSE" as const,
+      amount: money("86.40"),
+      occurredAt: "2026-11-20",
+      description: "Mercado",
+      authorId: "u1",
+      createdAt: "2026-11-20T10:00:00Z",
+    },
+    envelopeName: "Alimentação",
+    purpose: "LIMIT" as const,
+    role,
+  });
+  const mercado = () => item("m1", "EXPENSE", "2026-11-20", { amount: money("86.40"), description: "Mercado", envelopeId: "env-1" });
+
+  it("expande e recolhe com aria-expanded/aria-controls e mostra os detalhes", async () => {
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    renderView("2026-11-01", "2026-11-30", { resolveEntry: () => env("OWNER") });
+    const toggle = await screen.findByRole("button", { name: "Detalhes de Mercado" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const panelId = toggle.getAttribute("aria-controls")!;
+    expect(document.getElementById(panelId)).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.getElementById(panelId)!;
+    for (const text of ["Alimentação", "20/11/2026", "R$ 86,40", "Mercado"]) expect(norm(panel.textContent)).toContain(text);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(panelId)).toBeNull();
+    expect(getTimeline.fn).toHaveBeenCalledTimes(1);
+  });
+
+  // @testing-library/user-event não está instalado e o jsdom não converte Enter/Espaço em click:
+  // o teste prova que o disclosure é um <button> nativo focável (que o navegador ativa por Enter no
+  // keydown e por Espaço no keyup) e reproduz essa ativação para checar aria-expanded.
+  it.each([
+    ["Enter", "keyDown"],
+    [" ", "keyUp"],
+  ] as const)("teclado: foco no botão e tecla %j alterna aria-expanded", async (key, phase) => {
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    renderView("2026-11-01", "2026-11-30", { resolveEntry: () => env("OWNER") });
+    const toggle = await screen.findByRole("button", { name: "Detalhes de Mercado" });
+    expect(toggle.tagName).toBe("BUTTON");
+    expect(toggle.getAttribute("type")).toBe("button");
+    expect(toggle.hasAttribute("disabled")).toBe(false);
+    expect(toggle.getAttribute("tabindex")).not.toBe("-1");
+    act(() => toggle.focus());
+    expect(document.activeElement).toBe(toggle);
+
+    for (const expected of ["true", "false"]) {
+      fireEvent[phase](toggle, { key });
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe(expected);
+      expect(document.activeElement).toBe(toggle);
+    }
+  });
+
+  it("não cria disclosure para renda, fechamento e gasto excluído", async () => {
+    getTimeline.fn.mockResolvedValue(
+      page([item("r", "INCOME", today, { amount: money("1.00") }), item("f", "MONTH_CLOSING", today), item("x", "EXPENSE_DELETED", today)]),
+    );
+    renderView();
+    await screen.findByText("Renda extra");
+    expect(screen.queryByRole("button", { name: /Detalhes/ })).toBeNull();
+  });
+
+  it("dono vê Editar, Excluir e Alterações e os callbacks recebem o item", async () => {
+    const onEdit = vi.fn();
+    const onDelete = vi.fn();
+    const onRevisions = vi.fn();
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    renderView("2026-11-01", "2026-11-30", { resolveEntry: () => env("OWNER"), onEdit, onDelete, onRevisions });
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhes de Mercado" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alterações" }));
+    expect(onEdit).toHaveBeenCalledWith(env("OWNER"), "m1");
+    expect(onDelete).toHaveBeenCalledWith(env("OWNER"), "m1");
+    expect(onRevisions).toHaveBeenCalledWith("m1", "Alimentação", "m1");
+  });
+
+  it("participante vê só detalhes e o link Abrir verba do mês do gasto", async () => {
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    renderView("2026-11-01", "2026-11-30", { resolveEntry: () => env("PARTICIPANT") });
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhes de Mercado" }));
+    for (const name of ["Editar", "Excluir", "Alterações"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir verba" }).getAttribute("href")).toBe("/verbas?month=2026-11");
+  });
+
+  it("verba desconhecida: sem ações de gasto", async () => {
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    renderView("2026-11-01", "2026-11-30", { resolveEntry: () => null });
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhes de Mercado" }));
+    for (const name of ["Editar", "Excluir", "Alterações"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("gasto editado oferece Alterações do entryId, sem link nem Editar", async () => {
+    const onRevisions = vi.fn();
+    getTimeline.fn.mockResolvedValue(
+      page([item("ev1", "EXPENSE_EDITED", today, { amount: money("90.00"), description: "Mercado", entryId: "orig" })]),
+    );
+    renderView("2026-12-01", "2026-12-09", { onRevisions });
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhes de Mercado" }));
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Abrir verba" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alterações" }));
+    expect(onRevisions).toHaveBeenCalledWith("orig", undefined, "ev1");
+  });
+
+  it("vários itens ficam expandidos e o estado sobrevive a Carregar mais", async () => {
+    getTimeline.fn
+      .mockResolvedValueOnce(page([mercado(), item("m2", "EXPENSE", "2026-11-19", { amount: money("1.00"), description: "Pão" })], "c1"))
+      .mockResolvedValueOnce(page([item("m3", "EXPENSE", "2026-11-18", { amount: money("2.00"), description: "Café" })]));
+    renderView("2026-11-01", "2026-11-30");
+    const a = await screen.findByRole("button", { name: "Detalhes de Mercado" });
+    const b = screen.getByRole("button", { name: "Detalhes de Pão" });
+    fireEvent.click(a);
+    fireEvent.click(b);
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    await screen.findByRole("button", { name: "Detalhes de Café" });
+    expect(a.getAttribute("aria-expanded")).toBe("true");
+    expect(b.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("refresh remonta o feed e recarrega com a nota no anúncio", async () => {
+    getTimeline.fn.mockResolvedValue(page([mercado()]));
+    const view = renderView("2026-11-01", "2026-11-30");
+    await screen.findByRole("button", { name: "Detalhes de Mercado" });
+    view.rerender(
+      <TimelineView from="2026-11-01" to="2026-11-30" types={[]} q="" hasFilters={false} onClearFilters={clear} refresh={1} refreshNote="Gasto atualizado." />,
+    );
+    await waitFor(() => expect(getTimeline.fn).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(norm(document.querySelector("[aria-live]")!.textContent)).toContain("Gasto atualizado. 1 evento"));
+  });
+});
