@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItemDTO } from "../../lib/api";
-import { dayTotal, groupByDay, signedBRL, TYPE_META } from "./timeline";
+import { dayTotal, groupByDay, parseTypes, signedBRL, toggleType, TYPE_META } from "./timeline";
 
 function item(over: Partial<TimelineItemDTO> & Pick<TimelineItemDTO, "id" | "type">): TimelineItemDTO {
   return { occurredAt: "2026-12-09", createdAt: "2026-12-09T10:00:00Z", description: "x", ...over };
@@ -59,5 +59,22 @@ describe("TYPE_META", () => {
       EXPENSE_DELETED: "Gasto excluído",
       MONTH_CLOSING: "Mês fechado",
     });
+  });
+});
+
+describe("parseTypes", () => {
+  it("descarta desconhecidos e duplicatas e usa a ordem canônica", () => {
+    expect(parseTypes("FOO,INCOME")).toEqual(["INCOME"]);
+    expect(parseTypes("INCOME,EXPENSE,INCOME")).toEqual(["EXPENSE", "INCOME"]);
+    expect(parseTypes("FOO,BAR")).toEqual([]);
+    expect(parseTypes(null)).toEqual([]);
+  });
+});
+
+describe("toggleType", () => {
+  it("adiciona, remove e devolve undefined quando esvazia", () => {
+    expect(toggleType(["INCOME"], "EXPENSE")).toBe("EXPENSE,INCOME");
+    expect(toggleType(["EXPENSE", "INCOME"], "EXPENSE")).toBe("INCOME");
+    expect(toggleType(["EXPENSE"], "EXPENSE")).toBeUndefined();
   });
 });

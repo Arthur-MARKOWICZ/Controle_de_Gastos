@@ -31,4 +31,19 @@ describe("API da linha do tempo", () => {
     expect(url.searchParams.get("size")).toBe("20");
     for (const key of ["page", "types", "q", "author"]) expect(url.searchParams.has(key)).toBe(false);
   });
+
+  it("envia types e q quando informados e omite quando vazios", async () => {
+    const { api, request } = clientReturning({ items: [], nextCursor: null });
+
+    await api.getTimeline("2026-12-01", "2026-12-09", { types: ["EXPENSE", "INCOME"], q: "uber" });
+    const second = clientReturning({ items: [], nextCursor: null });
+    await second.api.getTimeline("2026-12-01", "2026-12-09", { types: [], q: "" });
+
+    const full = new URL(request.mock.calls[0][0], "http://x");
+    expect(full.searchParams.get("types")).toBe("EXPENSE,INCOME");
+    expect(full.searchParams.get("q")).toBe("uber");
+    const empty = new URL(second.request.mock.calls[0][0], "http://x");
+    expect(empty.searchParams.has("types")).toBe(false);
+    expect(empty.searchParams.has("q")).toBe(false);
+  });
 });

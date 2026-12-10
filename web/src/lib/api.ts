@@ -543,10 +543,12 @@ export function createApiClient(authClient: AuthClient) {
       if (filters.author) params.set("author", filters.author);
       return authClient.request(`/api/v1/history?${params}`).then(handleResponse<HistoryPageDTO>);
     },
-    getTimeline(from: string, to: string, options: { cursor?: string; size?: number } = {}): Promise<TimelinePageDTO> {
+    getTimeline(from: string, to: string, options: { cursor?: string; size?: number; types?: TimelineItemType[]; q?: string } = {}): Promise<TimelinePageDTO> {
       const params = new URLSearchParams({ from, to });
       if (options.cursor) params.set("cursor", options.cursor);
       if (options.size) params.set("size", String(options.size));
+      if (options.types?.length) params.set("types", options.types.join(","));
+      if (options.q) params.set("q", options.q);
       return authClient.request(`/api/v1/timeline?${params}`).then(handleResponse<TimelinePageDTO>);
     },
     getHistorySummary(from: string, to: string): Promise<HistorySummaryDTO> {

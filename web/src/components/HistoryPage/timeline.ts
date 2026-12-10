@@ -48,3 +48,17 @@ export function dayHeading(day: string, today: string): string {
   if (day === addDays(today, -1)) return `Ontem · ${formatDateLabel(day)}`;
   return formatDateLabel(day);
 }
+
+const TYPE_ORDER = Object.keys(TYPE_META) as TimelineItemType[];
+
+// Ordem canônica mantém a URL estável; desconhecidos e duplicatas somem.
+export function parseTypes(raw: string | null): TimelineItemType[] {
+  const wanted = new Set((raw ?? "").split(","));
+  return TYPE_ORDER.filter((t) => wanted.has(t));
+}
+
+// Devolve o valor de `types` para a URL, ou undefined quando nenhum tipo resta.
+export function toggleType(current: TimelineItemType[], type: TimelineItemType): string | undefined {
+  const next = current.includes(type) ? current.filter((t) => t !== type) : [...current, type];
+  return next.length ? TYPE_ORDER.filter((t) => next.includes(t)).join(",") : undefined;
+}
