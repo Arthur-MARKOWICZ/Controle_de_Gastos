@@ -27,8 +27,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderView(from = "2026-12-01", to = "2026-12-09") {
-  return render(<TimelineView from={from} to={to} />);
+const clear = vi.fn();
+function renderView(from = "2026-12-01", to = "2026-12-09", extra: Partial<React.ComponentProps<typeof TimelineView>> = {}) {
+  return render(<TimelineView from={from} to={to} types={[]} q="" hasFilters={false} onClearFilters={clear} {...extra} />);
 }
 
 describe("TimelineView", () => {
@@ -36,7 +37,7 @@ describe("TimelineView", () => {
     getTimeline.fn.mockReturnValue(new Promise(() => undefined));
     renderView();
     expect(screen.getByRole("status")).toBeTruthy();
-    expect(getTimeline.fn).toHaveBeenCalledWith("2026-12-01", "2026-12-09", {});
+    expect(getTimeline.fn).toHaveBeenCalledWith("2026-12-01", "2026-12-09", { types: [], q: "" });
   });
 
   it("agrupa por dia com Hoje/Ontem, total e itens na ordem", async () => {
@@ -110,7 +111,7 @@ describe("TimelineView", () => {
     renderView();
     fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
     await screen.findByText("b");
-    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc" });
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc", types: [], q: "" });
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(1);
     expect(screen.getByText("a")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
@@ -141,7 +142,7 @@ describe("TimelineView", () => {
     expect(screen.getByText("a")).toBeTruthy();
     fireEvent.click(retry);
     expect(await screen.findByText("b")).toBeTruthy();
-    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc" });
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc", types: [], q: "" });
   });
 
   it("descarta resposta atrasada ao trocar o período", async () => {
@@ -150,10 +151,44 @@ describe("TimelineView", () => {
       .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
       .mockResolvedValueOnce(page([item("novo", "EXPENSE", today)]));
     const { rerender } = renderView("2026-11-01", "2026-11-30");
-    rerender(<TimelineView from="2026-12-01" to="2026-12-09" />);
+    rerender(<TimelineView from="2026-12-01" to="2026-12-09" types={[]} q="" hasFilters={false} onClearFilters={clear} />);
     expect(await screen.findByText("novo")).toBeTruthy();
     await act(async () => resolveOld(page([item("velho", "EXPENSE", today)])));
     await waitFor(() => expect(screen.queryByText("velho")).toBeNull());
     expect(screen.getByText("novo")).toBeTruthy();
+  });
+
+  it("trocar types recomeça da primeira página filtrada e descarta resposta atrasada", async () => {
+    getTimeline.fn
+      .mockResolvedValueOnce(page([item("a1", "EXPENSE", today)], "c1"))
+      .mockResolvedValueOnce(page([item("a2", "EXPENSE", today)], null));
+    const { rerender } = renderView();
+    await screen.findByText("a1");
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    await screen.findByText("a2");
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "c1", types: [], q: "" });
+
+    getTimeline.fn.mockResolvedValueOnce(page([item("so-renda", "INCOME", today)]));
+    rerender(<TimelineView from="2026-12-01" to="2026-12-09" types={["INCOME"]} q="" hasFilters onClearFilters={clear} />);
+    await screen.findByText("so-renda");
+    expect(screen.queryByText("a1")).toBeNull();
+    expect(screen.queryByText("a2")).toBeNull();
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { types: ["INCOME"], q: "" });
+  });
+
+  it("vazio com filtro mostra mensagem e Limpar filtros", async () => {
+    getTimeline.fn.mockResolvedValue(page([]));
+    clear.mockClear();
+    renderView("2026-12-01", "2026-12-09", { q: "zzz", hasFilters: true });
+    expect(await screen.findByText("Nenhum evento com esses filtros")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("vazio sem filtro mostra o texto do período", async () => {
+    getTimeline.fn.mockResolvedValue(page([]));
+    renderView();
+    expect(await screen.findByText("Nenhum evento no período selecionado.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { AppShell } from "../AppShell/AppShell";
 import { PageHeader } from "../ui/PageHeader";
 import { overdraftNotice } from "../ExpenseForm/ExpenseForm";
 import { TimelineView } from "./TimelineView";
+import { parseTypes, toggleType, TYPE_META } from "./timeline";
 import { QuickExpenseDialog } from "../QuickExpenseDialog/QuickExpenseDialog";
 
 type Props = { email: string; onLogout(): void };
@@ -83,6 +84,7 @@ export function HistoryPage({ email, onLogout }: Props) {
   const q = searchParams.get("q")?.trim() ?? "";
   const envelopeFilter = searchParams.get("envelopeId") ?? "";
   const author = parseAuthor(searchParams.get("author"));
+  const types = useMemo(() => parseTypes(searchParams.get("types")), [searchParams]);
   const filtersActive = q !== "" || envelopeFilter !== "" || author !== undefined;
   const activeExtraFilterCount =
     (envelopeFilter !== "" ? 1 : 0) + (author !== undefined ? 1 : 0) + (includeDeleted ? 1 : 0);
@@ -201,7 +203,7 @@ export function HistoryPage({ email, onLogout }: Props) {
 
   function navigate(next: Record<string, string | number | boolean | undefined>) {
     const params = new URLSearchParams();
-    const merged = { from, to, page, includeDeleted, q, envelopeId: envelopeFilter, author, view: isList ? undefined : view, ...next };
+    const merged = { from, to, page, includeDeleted, q, envelopeId: envelopeFilter, author, view: isList ? undefined : view, types: types.join(","), ...next };
     Object.entries(merged).forEach(([key, value]) => {
       if (value !== false && value !== undefined && value !== "") params.set(key, String(value));
     });
@@ -304,7 +306,9 @@ export function HistoryPage({ email, onLogout }: Props) {
   const previousMonth = previousMonthRange();
   const lastSevenFrom = shiftDays(today, -6);
   const periodPreset =
-    from === thisMonthFrom && to === today
+    from === today && to === today
+      ? "today"
+      : from === thisMonthFrom && to === today
       ? "this-month"
       : from === previousMonth.from && to === previousMonth.to
         ? "prev-month"
@@ -420,6 +424,14 @@ export function HistoryPage({ email, onLogout }: Props) {
         <div className={styles.periodChips} role="group" aria-label="Atalhos de período">
           <button
             type="button"
+            className={periodPreset === "today" ? `${styles.periodChip} ${styles.periodChipActive}` : styles.periodChip}
+            aria-pressed={periodPreset === "today"}
+            onClick={() => navigate({ from: today, to: today, page: 0 })}
+          >
+            Hoje
+          </button>
+          <button
+            type="button"
             className={periodPreset === "this-month" ? `${styles.periodChip} ${styles.periodChipActive}` : styles.periodChip}
             aria-pressed={periodPreset === "this-month"}
             onClick={() => navigate({ from: thisMonthFrom, to: today, page: 0 })}
@@ -463,7 +475,25 @@ export function HistoryPage({ email, onLogout }: Props) {
           </Button>
         </div>
 
-        {(isList || showFilters) && (
+        {!isList && (
+          <div className={styles.periodChips} role="group" aria-label="Tipos de evento">
+            {Object.entries(TYPE_META).map(([type, meta]) => {
+              const active = types.includes(type as (typeof types)[number]);
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  className={active ? `${styles.periodChip} ${styles.periodChipActive}` : styles.periodChip}
+                  aria-pressed={active}
+                  onClick={() => navigate({ types: toggleType(types, type as (typeof types)[number]), page: 0 })}
+                >
+                  {meta.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <form
           className={styles.filters}
           onSubmit={(event) => {
@@ -471,7 +501,6 @@ export function HistoryPage({ email, onLogout }: Props) {
             applySearch(searchText);
           }}
         >
-          {isList && (
           <label className={styles.search}>
             Buscar na descrição
             <input
@@ -482,7 +511,6 @@ export function HistoryPage({ email, onLogout }: Props) {
               onChange={(event) => changeSearch(event.target.value)}
             />
           </label>
-          )}
           {showFilters && (
             <>
               {isList && (
@@ -542,7 +570,6 @@ export function HistoryPage({ email, onLogout }: Props) {
             </Button>
           )}
         </form>
-        )}
 
         {feedback && (
           <Notice tone="success" onClose={() => setFeedback(null)}>
@@ -563,7 +590,20 @@ export function HistoryPage({ email, onLogout }: Props) {
             </Button>
           </Notice>
         )}
-        {!isList && <TimelineView from={from} to={to} />}
+        {!isList && (
+          <TimelineView
+            from={from}
+            to={to}
+            types={types}
+            q={q}
+            hasFilters={types.length > 0 || q !== ""}
+            onClearFilters={() => {
+              window.clearTimeout(searchTimer.current);
+              setSearchText("");
+              navigate({ types: undefined, q: undefined, page: 0 });
+            }}
+          />
+        )}
         {isList && !loading && !error && summary && (
           <div aria-busy={busy || undefined}>
             <dl className={styles.metrics}>

@@ -489,16 +489,130 @@ describe("HistoryPage · alternador de visão", () => {
     expect(params.get("to")).toBe("2026-08-31");
   });
 
-  it("na timeline esconde busca e filtros e não envia q", async () => {
-    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline&q=farmácia&includeDeleted=true";
+  it("na timeline mostra a busca, esconde verba/autor/excluídos e não envia author", async () => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline&q=farmácia&includeDeleted=true&author=ME&envelopeId=abc";
     render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
 
     await screen.findByText("Gasolina");
-    expect(screen.queryByLabelText("Buscar na descrição")).toBeNull();
+    expect((screen.getByLabelText("Buscar na descrição") as HTMLInputElement).value).toBe("farmácia");
     expect(screen.queryByLabelText("Verba")).toBeNull();
     expect(screen.queryByLabelText("Autor")).toBeNull();
     expect(screen.queryByLabelText("Incluir excluídos")).toBeNull();
     expect(screen.getByRole("button", { name: "Este mês" })).toBeDefined();
-    expect(getTimeline.fn).toHaveBeenCalledWith("2026-08-01", "2026-08-31", {});
+    expect(getTimeline.fn).toHaveBeenCalledWith("2026-08-01", "2026-08-31", { types: [], q: "farmácia" });
+  });
+});
+
+describe("HistoryPage · filtros da linha do tempo", () => {
+  const base = "from=2026-08-01&to=2026-08-31&view=timeline";
+  const lastUrl = () => new URL((navState.push as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as string, "http://x");
+  const typeChips = () => screen.getByRole("group", { name: "Tipos de evento" });
+
+  it("ignora tipo desconhecido da URL", async () => {
+    navState.query = `${base}&types=FOO,INCOME`;
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    await screen.findByText("Gasolina");
+    expect(getTimeline.fn).toHaveBeenCalledWith("2026-08-01", "2026-08-31", { types: ["INCOME"], q: "" });
+    expect(within(typeChips()).getByRole("button", { name: "Renda extra" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(typeChips()).getByRole("button", { name: "Gasto" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("chips não aparecem na lista", async () => {
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    await screen.findByText("Combustível", { selector: "strong" });
+    expect(screen.queryByRole("group", { name: "Tipos de evento" })).toBeNull();
+  });
+
+  async function openWith(query: string) {
+    cleanup();
+    navState.query = query;
+    const view = render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    await screen.findByRole("button", { name: "Hoje" });
+    return view;
+  }
+
+  it("seleciona, soma e desmarca o último chip pela URL", async () => {
+    await openWith(base);
+    expect(within(typeChips()).getAllByRole("button")).toHaveLength(6);
+    fireEvent.click(within(typeChips()).getByRole("button", { name: "Renda extra" }));
+    expect(lastUrl().searchParams.get("types")).toBe("INCOME");
+
+    await openWith(`${base}&types=EXPENSE_EDITED`);
+    fireEvent.click(within(typeChips()).getByRole("button", { name: "Gasto excluído" }));
+    expect(lastUrl().searchParams.get("types")).toBe("EXPENSE_EDITED,EXPENSE_DELETED");
+
+    await openWith(`${base}&types=EXPENSE`);
+    fireEvent.click(within(typeChips()).getByRole("button", { name: "Gasto" }));
+    expect(lastUrl().searchParams.has("types")).toBe(false);
+  });
+
+  it("voltar restaura o filtro anterior", async () => {
+    const { rerender } = await openWith(`${base}&types=EXPENSE,INCOME`);
+    navState.query = `${base}&types=EXPENSE`;
+    rerender(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    await waitFor(() =>
+      expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-08-01", "2026-08-31", { types: ["EXPENSE"], q: "" }),
+    );
+    expect(within(typeChips()).getByRole("button", { name: "Renda extra" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("Hoje define from e to nas duas visões", async () => {
+    const today = todaySaoPaulo();
+    for (const query of [base, "from=2026-08-01&to=2026-08-31"]) {
+      await openWith(query);
+      fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
+      expect(lastUrl().searchParams.get("from")).toBe(today);
+      expect(lastUrl().searchParams.get("to")).toBe(today);
+    }
+  });
+
+  it("Hoje fica ativo e vence Este mês quando from = to = hoje", async () => {
+    const today = todaySaoPaulo();
+    cleanup();
+    navState.query = `from=${today}&to=${today}&view=timeline`;
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    await screen.findByText("Gasolina");
+    expect(screen.getByRole("button", { name: "Hoje" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Este mês" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("busca na timeline com debounce faz uma única navegação", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await openWith(base);
+      const input = screen.getByLabelText("Buscar na descrição");
+      fireEvent.change(input, { target: { value: "f" } });
+      fireEvent.change(input, { target: { value: "far" } });
+      expect(navState.push).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(450);
+      expect(navState.push).toHaveBeenCalledTimes(1);
+      expect(lastUrl().searchParams.get("q")).toBe("far");
+      expect(lastUrl().searchParams.get("view")).toBe("timeline");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("q é compartilhado ao alternar para a Lista", async () => {
+    await openWith(`${base}&q=uber`);
+    fireEvent.click(screen.getByRole("button", { name: "Lista" }));
+    expect(lastUrl().searchParams.get("q")).toBe("uber");
+    expect(lastUrl().searchParams.has("view")).toBe(false);
+  });
+
+  it("Limpar filtros remove só types e q e mantém período, verba e autor", async () => {
+    getTimeline.fn.mockResolvedValue({ items: [], nextCursor: null });
+    cleanup();
+    navState.query = `${base}&types=INCOME&q=zzz&author=ME&envelopeId=abc`;
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Limpar filtros" }));
+    const params = lastUrl().searchParams;
+    expect(params.has("types")).toBe(false);
+    expect(params.has("q")).toBe(false);
+    expect(params.get("from")).toBe("2026-08-01");
+    expect(params.get("to")).toBe("2026-08-31");
+    expect(params.get("author")).toBe("ME");
+    expect(params.get("envelopeId")).toBe("abc");
+    expect((screen.getByLabelText("Buscar na descrição") as HTMLInputElement).value).toBe("");
   });
 });
