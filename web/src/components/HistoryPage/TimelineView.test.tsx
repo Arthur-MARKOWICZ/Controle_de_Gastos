@@ -191,4 +191,102 @@ describe("TimelineView", () => {
     expect(await screen.findByText("Nenhum evento no período selecionado.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
   });
+
+  describe("acessibilidade", () => {
+    const live = () => document.querySelector('[aria-live="polite"]') as HTMLElement;
+
+    it("anuncia o resultado na mesma região ao trocar o filtro", async () => {
+      getTimeline.fn
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today), item("b", "EXPENSE", today), item("c", "EXPENSE", today)]))
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today), item("b", "EXPENSE", today)]));
+      const { rerender } = renderView();
+      const region = live();
+      await waitFor(() => expect(region.textContent).toBe("3 eventos"));
+      rerender(<TimelineView from="2026-12-01" to="2026-12-09" types={["EXPENSE"]} q="" hasFilters onClearFilters={clear} />);
+      await waitFor(() => expect(live().textContent).toBe("2 eventos"));
+      expect(live()).toBe(region);
+    });
+
+    it("anuncia singular e nenhum resultado", async () => {
+      getTimeline.fn.mockResolvedValueOnce(page([item("a", "EXPENSE", today)]));
+      renderView();
+      await waitFor(() => expect(live().textContent).toBe("1 evento"));
+      cleanup();
+      getTimeline.fn.mockResolvedValueOnce(page([]));
+      renderView();
+      await waitFor(() => expect(live().textContent).toBe("Nenhum evento encontrado"));
+    });
+
+    it("Carregar mais anuncia a quantidade e mantém o foco com mais páginas", async () => {
+      getTimeline.fn
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today)], "c1"))
+        .mockResolvedValueOnce(page([item("b", "EXPENSE", today), item("c", "EXPENSE", today)], "c2"));
+      renderView();
+      const btn = await screen.findByRole("button", { name: "Carregar mais" });
+      btn.focus();
+      fireEvent.click(btn);
+      await waitFor(() => expect(live().textContent).toBe("2 eventos carregados"));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Carregar mais" }));
+    });
+
+    it("região live fica vazia durante o skeleton", async () => {
+      getTimeline.fn.mockReturnValue(new Promise(() => {}));
+      renderView();
+      expect(screen.getByRole("status")).toBeTruthy();
+      expect(live().textContent).toBe("");
+    });
+
+    it("clicar em Carregar mais durante o carregamento não dispara segunda consulta", async () => {
+      let resolveMore!: (p: TimelinePageDTO) => void;
+      getTimeline.fn
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today)], "c1"))
+        .mockReturnValueOnce(new Promise<TimelinePageDTO>((r) => (resolveMore = r)));
+      renderView();
+      const btn = await screen.findByRole("button", { name: "Carregar mais" });
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      expect(getTimeline.fn).toHaveBeenCalledTimes(2);
+      await act(async () => resolveMore(page([item("b", "EXPENSE", today)], null)));
+    });
+
+    it("move o foco ao título quando o feed acaba", async () => {
+      getTimeline.fn
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today)], "c1"))
+        .mockResolvedValueOnce(page([item("b", "EXPENSE", today)], null));
+      renderView();
+      const btn = await screen.findByRole("button", { name: "Carregar mais" });
+      btn.focus();
+      fireEvent.click(btn);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull());
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Linha do tempo" }));
+    });
+
+    it("vazio sem filtro oferece Registrar gasto só com onRegister", async () => {
+      getTimeline.fn.mockResolvedValue(page([]));
+      const onRegister = vi.fn();
+      renderView("2026-12-01", "2026-12-09", { onRegister });
+      fireEvent.click(await screen.findByRole("button", { name: "Registrar gasto" }));
+      expect(onRegister).toHaveBeenCalledTimes(1);
+      cleanup();
+      renderView();
+      await screen.findByText("Nenhum evento no período selecionado.");
+      expect(screen.queryByRole("button", { name: "Registrar gasto" })).toBeNull();
+    });
+
+    it("vazio com filtro não oferece Registrar gasto e expõe Limpar filtros", async () => {
+      getTimeline.fn.mockResolvedValue(page([]));
+      renderView("2026-12-01", "2026-12-09", { hasFilters: true, onRegister: vi.fn() });
+      expect(await screen.findByRole("button", { name: "Limpar filtros" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Registrar gasto" })).toBeNull();
+    });
+
+    it("lista semântica por dia", async () => {
+      getTimeline.fn.mockResolvedValue(page([item("a", "EXPENSE", today), item("b", "EXPENSE", yesterday)]));
+      renderView();
+      await screen.findByText("a");
+      expect(screen.getAllByRole("list")).toHaveLength(2);
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    });
+  });
 });

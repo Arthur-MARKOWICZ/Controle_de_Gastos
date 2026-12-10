@@ -62,3 +62,8 @@ export function toggleType(current: TimelineItemType[], type: TimelineItemType):
   const next = current.includes(type) ? current.filter((t) => t !== type) : [...current, type];
   return next.length ? TYPE_ORDER.filter((t) => next.includes(t)).join(",") : undefined;
 }
+
+export function countLabel(n: number): string {
+  if (n === 0) return "Nenhum evento encontrado";
+  return n === 1 ? "1 evento" : `${n} eventos`;
+}

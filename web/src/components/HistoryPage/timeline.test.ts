@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItemDTO } from "../../lib/api";
-import { dayTotal, groupByDay, parseTypes, signedBRL, toggleType, TYPE_META } from "./timeline";
+import { countLabel, dayTotal, groupByDay, parseTypes, signedBRL, toggleType, TYPE_META } from "./timeline";
 
 function item(over: Partial<TimelineItemDTO> & Pick<TimelineItemDTO, "id" | "type">): TimelineItemDTO {
   return { occurredAt: "2026-12-09", createdAt: "2026-12-09T10:00:00Z", description: "x", ...over };
@@ -76,5 +76,13 @@ describe("toggleType", () => {
     expect(toggleType(["INCOME"], "EXPENSE")).toBe("EXPENSE,INCOME");
     expect(toggleType(["EXPENSE", "INCOME"], "EXPENSE")).toBe("INCOME");
     expect(toggleType(["EXPENSE"], "EXPENSE")).toBeUndefined();
+  });
+});
+
+describe("countLabel", () => {
+  it("usa singular e plural", () => {
+    expect(countLabel(1)).toBe("1 evento");
+    expect(countLabel(5)).toBe("5 eventos");
+    expect(countLabel(0)).toBe("Nenhum evento encontrado");
   });
 });

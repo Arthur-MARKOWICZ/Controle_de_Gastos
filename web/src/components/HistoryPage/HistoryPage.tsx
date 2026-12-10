@@ -597,6 +597,7 @@ export function HistoryPage({ email, onLogout }: Props) {
             types={types}
             q={q}
             hasFilters={types.length > 0 || q !== ""}
+            onRegister={canRegister ? startRegister : undefined}
             onClearFilters={() => {
               window.clearTimeout(searchTimer.current);
               setSearchText("");
