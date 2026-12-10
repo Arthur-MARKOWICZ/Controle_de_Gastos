@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItemDTO } from "../../lib/api";
-import { countLabel, dayTotal, groupByDay, parseTypes, signedBRL, toggleType, TYPE_META } from "./timeline";
+import { countLabel, dayTotal, groupByDay, hasDisclosure, monthOf, parseTypes, signedBRL, toggleType, toHistoryItem, TYPE_META } from "./timeline";
 
 function item(over: Partial<TimelineItemDTO> & Pick<TimelineItemDTO, "id" | "type">): TimelineItemDTO {
   return { occurredAt: "2026-12-09", createdAt: "2026-12-09T10:00:00Z", description: "x", ...over };
@@ -84,5 +84,55 @@ describe("countLabel", () => {
     expect(countLabel(1)).toBe("1 evento");
     expect(countLabel(5)).toBe("5 eventos");
     expect(countLabel(0)).toBe("Nenhum evento encontrado");
+  });
+});
+
+describe("hasDisclosure", () => {
+  it.each([
+    ["EXPENSE", true],
+    ["RECURRING_CONFIRMED", true],
+    ["EXPENSE_EDITED", true],
+    ["INCOME", false],
+    ["MONTH_CLOSING", false],
+    ["EXPENSE_DELETED", false],
+  ] as const)("%s -> %s", (type, expected) => {
+    expect(hasDisclosure(type)).toBe(expected);
+  });
+});
+
+describe("monthOf", () => {
+  it("extrai AAAA-MM de occurredAt", () => {
+    expect(monthOf("2026-11-20")).toBe("2026-11");
+  });
+});
+
+describe("toHistoryItem", () => {
+  const envelope = { id: "env-1", name: "Alimentação", purpose: "LIMIT" as const, role: "OWNER" as const };
+  const expense = item({ id: "e1", type: "EXPENSE", occurredAt: "2026-11-20", amount: money("86.40"), description: "Mercado", envelopeId: "env-1", authorId: "u1" });
+
+  it("monta o item com verba, valor e descrição", () => {
+    expect(toHistoryItem(expense, envelope)).toEqual({
+      entry: {
+        id: "e1",
+        envelopeId: "env-1",
+        kind: "EXPENSE",
+        amount: money("86.40"),
+        occurredAt: "2026-11-20",
+        description: "Mercado",
+        authorId: "u1",
+        createdAt: "2026-12-09T10:00:00Z",
+      },
+      envelopeName: "Alimentação",
+      purpose: "LIMIT",
+      role: "OWNER",
+    });
+  });
+
+  it("usa entryId quando presente e devolve null sem verba, valor ou id de gasto", () => {
+    expect(toHistoryItem({ ...expense, entryId: "orig" }, envelope)?.entry.id).toBe("orig");
+    expect(toHistoryItem(expense, undefined)).toBeNull();
+    expect(toHistoryItem({ ...expense, amount: undefined }, envelope)).toBeNull();
+    expect(toHistoryItem({ ...expense, type: "RECURRING_CONFIRMED" }, envelope)).toBeNull();
+    expect(toHistoryItem({ ...expense, type: "EXPENSE_EDITED", entryId: "orig" }, envelope)?.entry.id).toBe("orig");
   });
 });

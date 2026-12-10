@@ -16,6 +16,7 @@ import {
   type HistoryItemDTO,
   type HistoryPageDTO,
   type HistorySummaryDTO,
+  type TimelineItemDTO,
   type LedgerEntryRevisionDTO,
 } from "../../lib/api";
 import { currentMonthSaoPaulo, formatDateLabel, todaySaoPaulo } from "../../lib/dates";
@@ -25,7 +26,7 @@ import { AppShell } from "../AppShell/AppShell";
 import { PageHeader } from "../ui/PageHeader";
 import { overdraftNotice } from "../ExpenseForm/ExpenseForm";
 import { TimelineView } from "./TimelineView";
-import { parseTypes, toggleType, TYPE_META } from "./timeline";
+import { parseTypes, toggleType, toHistoryItem, TYPE_META } from "./timeline";
 import { QuickExpenseDialog } from "../QuickExpenseDialog/QuickExpenseDialog";
 
 type Props = { email: string; onLogout(): void };
@@ -111,12 +112,15 @@ export function HistoryPage({ email, onLogout }: Props) {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<HistoryItemDTO | null>(null);
-  const [revisionsTarget, setRevisionsTarget] = useState<HistoryItemDTO | null>(null);
+  const [revisionsTarget, setRevisionsTarget] = useState<{ entryId: string; envelopeName?: string } | null>(null);
   const [revisions, setRevisions] = useState<LedgerEntryRevisionDTO[]>([]);
   const [revisionsError, setRevisionsError] = useState<string | null>(null);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showQuickExpense, setShowQuickExpense] = useState(false);
+  // Recarrega a timeline após editar/excluir; note entra no anúncio da região live.
+  const [timelineRefresh, setTimelineRefresh] = useState({ n: 0, note: "" });
+  const focusOriginRef = useRef<string | null>(null);
   const hasDataRef = useRef(false);
   const fromDateRef = useRef<HTMLInputElement>(null);
 
@@ -174,6 +178,40 @@ export function HistoryPage({ email, onLogout }: Props) {
   }, [load]);
 
   useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+
+  // Ao fechar um diálogo aberto pelo painel da timeline, o foco volta ao botão de disclosure do item.
+  const dialogOpen = !!editing || !!pendingDelete || !!revisionsTarget;
+  useEffect(() => {
+    if (dialogOpen || !focusOriginRef.current) return;
+    document.querySelector<HTMLElement>(`[data-disclosure-id="${CSS.escape(focusOriginRef.current)}"]`)?.focus();
+    focusOriginRef.current = null;
+  }, [dialogOpen]);
+
+  // Depois de salvar/excluir o feed remonta e o botão some: o foco vai ao título da visão (declarado depois, vence).
+  useEffect(() => {
+    if (timelineRefresh.n > 0) document.getElementById("timeline-titulo")?.focus();
+  }, [timelineRefresh.n]);
+
+  function refreshTimeline(note: string) {
+    if (!isList) setTimelineRefresh((r) => ({ n: r.n + 1, note }));
+  }
+
+  function openRevisions(entryId: string, envelopeName?: string) {
+    setFeedback(null);
+    setRevisionsTarget({ entryId, envelopeName });
+    setRevisions([]);
+    setRevisionsError(null);
+    setRevisionsLoading(true);
+    void createApiClient(client)
+      .listEntryRevisions(entryId)
+      .then((revPage) => setRevisions(revPage.items))
+      .catch(() => setRevisionsError("Não foi possível carregar as alterações."))
+      .finally(() => setRevisionsLoading(false));
+  }
+
+  function resolveEntry(item: TimelineItemDTO) {
+    return toHistoryItem(item, envelopes.find((e) => e.id === item.envelopeId));
+  }
 
   const groupedByPurpose = useMemo(() => {
     const groups: Record<keyof typeof purposes, HistoryItemDTO[]> = {
@@ -257,6 +295,7 @@ export function HistoryPage({ email, onLogout }: Props) {
       setEditing(null);
       setFeedback("Gasto atualizado.");
       showToast("Gasto atualizado.");
+      refreshTimeline("Gasto atualizado.");
       void load();
     } catch {
       setFormError("Não foi possível atualizar o gasto.");
@@ -272,6 +311,7 @@ export function HistoryPage({ email, onLogout }: Props) {
     try {
       await createApiClient(client).deleteHistoryEntry(item.entry.id);
       setFeedback("Gasto excluído.");
+      refreshTimeline("Gasto excluído.");
       showToast({
         message: "Gasto excluído.",
         action: {
@@ -286,6 +326,7 @@ export function HistoryPage({ email, onLogout }: Props) {
               })
               .then(() => {
                 setFeedback("Exclusão desfeita.");
+                refreshTimeline("Exclusão desfeita.");
                 void load();
               })
               .catch(() => {
@@ -346,18 +387,7 @@ export function HistoryPage({ email, onLogout }: Props) {
           <span className={styles.actions}>
             <button
               type="button"
-              onClick={() => {
-                setFeedback(null);
-                setRevisionsTarget(item);
-                setRevisions([]);
-                setRevisionsError(null);
-                setRevisionsLoading(true);
-                void createApiClient(client)
-                  .listEntryRevisions(item.entry.id)
-                  .then((revPage) => setRevisions(revPage.items))
-                  .catch(() => setRevisionsError("Não foi possível carregar as alterações."))
-                  .finally(() => setRevisionsLoading(false));
-              }}
+              onClick={() => openRevisions(item.entry.id, item.envelopeName)}
             >
               Alterações
             </button>
@@ -597,6 +627,22 @@ export function HistoryPage({ email, onLogout }: Props) {
             types={types}
             q={q}
             hasFilters={types.length > 0 || q !== ""}
+            refresh={timelineRefresh.n}
+            refreshNote={timelineRefresh.note}
+            resolveEntry={resolveEntry}
+            onEdit={(entry, itemId) => {
+              focusOriginRef.current = itemId;
+              startEdit(entry);
+            }}
+            onDelete={(entry, itemId) => {
+              focusOriginRef.current = itemId;
+              setFeedback(null);
+              setPendingDelete(entry);
+            }}
+            onRevisions={(entryId, envelopeName, itemId) => {
+              focusOriginRef.current = itemId;
+              openRevisions(entryId, envelopeName);
+            }}
             onRegister={canRegister ? startRegister : undefined}
             onClearFilters={() => {
               window.clearTimeout(searchTimer.current);
@@ -798,7 +844,7 @@ export function HistoryPage({ email, onLogout }: Props) {
       <Dialog
         open={!!revisionsTarget}
         onClose={() => setRevisionsTarget(null)}
-        title={revisionsTarget ? `Alterações · ${revisionsTarget.envelopeName}` : "Alterações"}
+        title={revisionsTarget?.envelopeName ? `Alterações · ${revisionsTarget.envelopeName}` : "Alterações"}
       >
         {revisionsLoading && <p role="status">Carregando alterações…</p>}
         {revisionsError && <Notice tone="danger">{revisionsError}</Notice>}

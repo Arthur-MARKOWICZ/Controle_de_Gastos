@@ -1,4 +1,4 @@
-import type { TimelineItemDTO, TimelineItemType, TimelineTotalsDTO } from "../../lib/api";
+import type { EnvelopePurpose, HistoryItemDTO, TimelineItemDTO, TimelineItemType, TimelineTotalsDTO } from "../../lib/api";
 import { addDays, formatDateLabel } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 
@@ -75,4 +75,38 @@ export function toggleType(current: TimelineItemType[], type: TimelineItemType):
 export function countLabel(n: number): string {
   if (n === 0) return "Nenhum evento encontrado";
   return n === 1 ? "1 evento" : `${n} eventos`;
+}
+
+const DISCLOSURE_TYPES: TimelineItemType[] = ["EXPENSE", "RECURRING_CONFIRMED", "EXPENSE_EDITED"];
+
+export function hasDisclosure(type: TimelineItemType): boolean {
+  return DISCLOSURE_TYPES.includes(type);
+}
+
+export function monthOf(occurredAt: string): string {
+  return occurredAt.slice(0, 7);
+}
+
+type EnvelopeInfo = { id: string; name: string; purpose: EnvelopePurpose; role: "OWNER" | "PARTICIPANT" };
+
+// Monta o item dos diálogos da página sem buscar no backend. No EXPENSE o próprio id do evento é o do lançamento
+// (a API só preenche entryId em eventos derivados); sem verba, valor ou lançamento não há item.
+export function toHistoryItem(item: TimelineItemDTO, envelope: EnvelopeInfo | null | undefined): HistoryItemDTO | null {
+  const entryId = item.entryId ?? (item.type === "EXPENSE" ? item.id : null);
+  if (!envelope || !entryId || !item.amount) return null;
+  return {
+    entry: {
+      id: entryId,
+      envelopeId: envelope.id,
+      kind: "EXPENSE",
+      amount: item.amount,
+      occurredAt: item.occurredAt,
+      description: item.description,
+      authorId: item.authorId ?? "",
+      createdAt: item.createdAt,
+    },
+    envelopeName: envelope.name,
+    purpose: envelope.purpose,
+    role: envelope.role,
+  };
 }
