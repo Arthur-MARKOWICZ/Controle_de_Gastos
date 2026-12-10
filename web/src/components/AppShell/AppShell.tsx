@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useRef, type ComponentType } from "react";
 import Link from "next/link";
 import { ThemeSelector } from "../../theme/ThemeSelector";
 import { BrandMark } from "../ui/BrandMark";
@@ -90,6 +90,25 @@ export function AppShell({
 }) {
   const isWealthArea = current === "carteira";
   const groups = isWealthArea ? wealthGroups : budgetGroups;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  // Publica a altura real da barra fixa do topo (abaixo de 64rem) para cabeçalhos sticky das páginas.
+  useEffect(() => {
+    const shell = shellRef.current;
+    const sidebar = sidebarRef.current;
+    if (!shell || !sidebar || typeof ResizeObserver === "undefined") return;
+    const narrow = window.matchMedia("(max-width: 64rem)");
+    const update = () => shell.style.setProperty("--app-sticky-top", narrow.matches ? `${sidebar.offsetHeight}px` : "0px");
+    const observer = new ResizeObserver(update);
+    observer.observe(sidebar);
+    narrow.addEventListener("change", update);
+    update();
+    return () => {
+      observer.disconnect();
+      narrow.removeEventListener("change", update);
+    };
+  }, []);
 
   useEffect(() => {
     if (!onQuickExpense || isWealthArea) return;
@@ -112,9 +131,9 @@ export function AppShell({
   }
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} ref={shellRef}>
       <a className={styles.skipLink} href="#conteudo">Ir para o conteúdo</a>
-      <aside className={styles.sidebar}>
+      <aside className={styles.sidebar} ref={sidebarRef}>
         <Link className={styles.brand} href="/" aria-label="Verbas, visão geral">
           <span className={styles.brandMark} aria-hidden="true">
             <BrandMark size={22} />

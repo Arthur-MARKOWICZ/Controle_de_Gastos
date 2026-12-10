@@ -1,0 +1,159 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TimelineItemDTO, TimelinePageDTO } from "../../lib/api";
+import { addDays, todaySaoPaulo } from "../../lib/dates";
+import { TimelineView } from "./TimelineView";
+
+const getTimeline = vi.hoisted(() => ({ fn: vi.fn() }));
+const authClient = vi.hoisted(() => ({}));
+vi.mock("../../auth/auth-context", () => ({ useAuth: () => ({ client: authClient }) }));
+vi.mock("../../lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/api")>()),
+  createApiClient: () => ({ getTimeline: getTimeline.fn }),
+}));
+
+const money = (amount: string) => ({ amount, currency: "BRL" as const });
+function item(id: string, type: TimelineItemDTO["type"], occurredAt: string, over: Partial<TimelineItemDTO> = {}): TimelineItemDTO {
+  return { id, type, occurredAt, createdAt: `${occurredAt}T10:00:00Z`, description: id, ...over };
+}
+const page = (items: TimelineItemDTO[], nextCursor: string | null = null): TimelinePageDTO => ({ items, nextCursor });
+const norm = (s: string | null) => (s ?? "").replace(/\s/g, " ");
+
+const today = todaySaoPaulo();
+const yesterday = addDays(today, -1);
+
+beforeEach(() => {
+  getTimeline.fn.mockReset();
+});
+afterEach(cleanup);
+
+function renderView(from = "2026-12-01", to = "2026-12-09") {
+  return render(<TimelineView from={from} to={to} />);
+}
+
+describe("TimelineView", () => {
+  it("mostra carregando com role=status e consulta com from/to", () => {
+    getTimeline.fn.mockReturnValue(new Promise(() => undefined));
+    renderView();
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(getTimeline.fn).toHaveBeenCalledWith("2026-12-01", "2026-12-09", {});
+  });
+
+  it("agrupa por dia com Hoje/Ontem, total e itens na ordem", async () => {
+    getTimeline.fn.mockResolvedValue(
+      page([
+        item("Mercado", "EXPENSE", today, { amount: money("86.40") }),
+        item("Uber", "EXPENSE", today, { amount: money("34.50") }),
+        item("Freela", "INCOME", today, { amount: money("200.00") }),
+        item("Fechou", "MONTH_CLOSING", yesterday),
+        item("Antigo", "EXPENSE", "2026-11-30", { amount: money("1.00") }),
+      ]),
+    );
+    renderView();
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    expect(headings.map((h) => norm(h.textContent))).toEqual([
+      expect.stringMatching(/^Hoje · /),
+      expect.stringMatching(/^Ontem · /),
+      expect.stringContaining("30/11/2026"),
+    ]);
+    const todayGroup = headings[0].closest("section")!;
+    expect(norm(todayGroup.textContent)).toContain("+ R$ 79,10");
+    expect(within(todayGroup).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Mercado"),
+      expect.stringContaining("Uber"),
+      expect.stringContaining("Freela"),
+    ]);
+    expect(norm(headings[1].closest("section")!.textContent)).toContain("—");
+  });
+
+  it("mostra rótulo, descrição, resumo e valores com sinal; fechamento sem R$", async () => {
+    getTimeline.fn.mockResolvedValue(
+      page([
+        item("Mercado", "EXPENSE", today, { amount: money("86.40") }),
+        item("13º salário", "INCOME", today, { amount: money("1200.00") }),
+        item("Uber", "EXPENSE_EDITED", today, { amount: money("34.50"), summary: "R$ 30,00 → R$ 34,50" }),
+        item("Fechou", "MONTH_CLOSING", yesterday),
+      ]),
+    );
+    renderView();
+    const mercado = (await screen.findByText("Mercado")).closest("li")!;
+    expect(mercado.textContent).toContain("Gasto");
+    expect(norm(mercado.textContent)).toContain("− R$ 86,40");
+    const renda = screen.getByText("13º salário").closest("li")!;
+    expect(renda.textContent).toContain("Renda extra");
+    expect(norm(renda.textContent)).toContain("+ R$ 1.200,00");
+    const editado = screen.getByText("Uber").closest("li")!;
+    expect(editado.textContent).toContain("Gasto editado");
+    expect(editado.textContent).toContain("R$ 30,00 → R$ 34,50");
+    const fechamento = screen.getByText("Fechou").closest("li")!;
+    expect(fechamento.textContent).toContain("Mês fechado");
+    expect(fechamento.textContent).not.toContain("R$");
+  });
+
+  it.each([
+    ["EXPENSE", "Gasto"],
+    ["INCOME", "Renda extra"],
+    ["RECURRING_CONFIRMED", "Recorrência confirmada"],
+    ["EXPENSE_EDITED", "Gasto editado"],
+    ["EXPENSE_DELETED", "Gasto excluído"],
+    ["MONTH_CLOSING", "Mês fechado"],
+  ] as const)("rótulo textual de %s", async (type, label) => {
+    getTimeline.fn.mockResolvedValue(page([item("i", type, today)]));
+    renderView();
+    expect(await screen.findByText(label)).toBeTruthy();
+  });
+
+  it("carrega mais por cursor sem duplicar o dia e esconde o botão no fim", async () => {
+    getTimeline.fn
+      .mockResolvedValueOnce(page([item("a", "EXPENSE", today, { amount: money("1.00") })], "abc"))
+      .mockResolvedValueOnce(page([item("b", "EXPENSE", today, { amount: money("2.00") })], null));
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+    await screen.findByText("b");
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc" });
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(1);
+    expect(screen.getByText("a")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
+  });
+
+  it("estado vazio", async () => {
+    getTimeline.fn.mockResolvedValue(page([]));
+    renderView();
+    expect(await screen.findByText("Nenhum evento no período selecionado.")).toBeTruthy();
+  });
+
+  it("erro na primeira carga com Tentar novamente", async () => {
+    getTimeline.fn.mockRejectedValueOnce(new Error("500")).mockResolvedValueOnce(page([item("a", "EXPENSE", today)]));
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("a")).toBeTruthy();
+    expect(getTimeline.fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("erro ao carregar mais mantém os itens e permite nova tentativa", async () => {
+    getTimeline.fn
+      .mockResolvedValueOnce(page([item("a", "EXPENSE", today)], "abc"))
+      .mockRejectedValueOnce(new Error("500"))
+      .mockResolvedValueOnce(page([item("b", "EXPENSE", today)]));
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(screen.getByText("a")).toBeTruthy();
+    fireEvent.click(retry);
+    expect(await screen.findByText("b")).toBeTruthy();
+    expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { cursor: "abc" });
+  });
+
+  it("descarta resposta atrasada ao trocar o período", async () => {
+    let resolveOld: (p: TimelinePageDTO) => void = () => undefined;
+    getTimeline.fn
+      .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
+      .mockResolvedValueOnce(page([item("novo", "EXPENSE", today)]));
+    const { rerender } = renderView("2026-11-01", "2026-11-30");
+    rerender(<TimelineView from="2026-12-01" to="2026-12-09" />);
+    expect(await screen.findByText("novo")).toBeTruthy();
+    await act(async () => resolveOld(page([item("velho", "EXPENSE", today)])));
+    await waitFor(() => expect(screen.queryByText("velho")).toBeNull());
+    expect(screen.getByText("novo")).toBeTruthy();
+  });
+});

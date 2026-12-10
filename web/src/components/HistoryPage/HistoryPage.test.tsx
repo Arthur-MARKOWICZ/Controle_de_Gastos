@@ -63,6 +63,19 @@ function resetApiState() {
   apiState.matchedTotal = "50.00";
   navState.query = "from=2026-08-01&to=2026-08-31";
   navState.push = vi.fn();
+  getTimeline.fn = vi.fn().mockResolvedValue({
+    items: [
+      {
+        id: "t1",
+        type: "EXPENSE",
+        occurredAt: "2026-08-10",
+        createdAt: "2026-08-10T10:00:00Z",
+        amount: { amount: "50.00", currency: "BRL" },
+        description: "Gasolina",
+      },
+    ],
+    nextCursor: null,
+  });
   getHistory.fn = vi.fn().mockImplementation(() =>
     Promise.resolve({
       items: apiState.items,
@@ -94,6 +107,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const getHistory = vi.hoisted(() => ({ fn: (() => undefined) as unknown as ReturnType<typeof vi.fn> }));
+const getTimeline = vi.hoisted(() => ({ fn: vi.fn() }));
 
 const authClient = vi.hoisted(() => ({ request: vi.fn() }));
 
@@ -107,6 +121,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     ...original,
     createApiClient: () => ({
       getHistory: getHistory.fn,
+      getTimeline: getTimeline.fn,
       getHistorySummary: vi.fn().mockImplementation(() =>
         Promise.resolve({
           income: { amount: "5000.00", currency: "BRL" },
@@ -428,5 +443,62 @@ describe("HistoryPage", () => {
       expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Excluir" })).toBeNull();
     });
+  });
+});
+
+describe("HistoryPage · alternador de visão", () => {
+  function switcher() {
+    return screen.getByRole("group", { name: "Visão do histórico" });
+  }
+
+  it("usa a lista por padrão com Lista ativa", async () => {
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByText("Combustível", { selector: "strong" });
+    expect(within(switcher()).getByRole("button", { name: "Lista" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(switcher()).getByRole("button", { name: "Linha do tempo" }).getAttribute("aria-pressed")).toBe("false");
+    expect(getTimeline.fn).not.toHaveBeenCalled();
+  });
+
+  it("abre a linha do tempo pela URL", async () => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline";
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect(await screen.findByText("Gasolina")).toBeDefined();
+    expect(within(switcher()).getByRole("button", { name: "Linha do tempo" }).getAttribute("aria-pressed")).toBe("true");
+    expect(getHistory.fn).not.toHaveBeenCalled();
+  });
+
+  it("valor desconhecido cai na lista", async () => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=foo";
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByText("Combustível", { selector: "strong" });
+    expect(within(switcher()).getByRole("button", { name: "Lista" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("alternar mantém from e to na URL", async () => {
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    fireEvent.click(await within(await screen.findByRole("group", { name: "Visão do histórico" })).findByRole("button", { name: "Linha do tempo" }));
+
+    const url = (navState.push as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(params.get("view")).toBe("timeline");
+    expect(params.get("from")).toBe("2026-08-01");
+    expect(params.get("to")).toBe("2026-08-31");
+  });
+
+  it("na timeline esconde busca e filtros e não envia q", async () => {
+    navState.query = "from=2026-08-01&to=2026-08-31&view=timeline&q=farmácia&includeDeleted=true";
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    await screen.findByText("Gasolina");
+    expect(screen.queryByLabelText("Buscar na descrição")).toBeNull();
+    expect(screen.queryByLabelText("Verba")).toBeNull();
+    expect(screen.queryByLabelText("Autor")).toBeNull();
+    expect(screen.queryByLabelText("Incluir excluídos")).toBeNull();
+    expect(screen.getByRole("button", { name: "Este mês" })).toBeDefined();
+    expect(getTimeline.fn).toHaveBeenCalledWith("2026-08-01", "2026-08-31", {});
   });
 });

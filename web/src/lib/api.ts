@@ -354,6 +354,29 @@ export type CdbPositionDTO = {
   createdAt: string;
 };
 
+export type TimelineItemType =
+  | "EXPENSE"
+  | "INCOME"
+  | "RECURRING_CONFIRMED"
+  | "EXPENSE_EDITED"
+  | "EXPENSE_DELETED"
+  | "MONTH_CLOSING";
+
+export type TimelineItemDTO = {
+  id: string;
+  type: TimelineItemType;
+  occurredAt: string;
+  createdAt: string;
+  amount?: MoneyDTO;
+  description: string | null;
+  envelopeId?: string;
+  authorId?: string;
+  entryId?: string | null;
+  summary?: string | null;
+};
+
+export type TimelinePageDTO = { items: TimelineItemDTO[]; nextCursor: string | null };
+
 export class ApiError extends Error {
   public readonly requiredMinimum?: string;
   public readonly shortfall?: string;
@@ -519,6 +542,12 @@ export function createApiClient(authClient: AuthClient) {
       if (filters.envelopeId) params.set("envelopeId", filters.envelopeId);
       if (filters.author) params.set("author", filters.author);
       return authClient.request(`/api/v1/history?${params}`).then(handleResponse<HistoryPageDTO>);
+    },
+    getTimeline(from: string, to: string, options: { cursor?: string; size?: number } = {}): Promise<TimelinePageDTO> {
+      const params = new URLSearchParams({ from, to });
+      if (options.cursor) params.set("cursor", options.cursor);
+      if (options.size) params.set("size", String(options.size));
+      return authClient.request(`/api/v1/timeline?${params}`).then(handleResponse<TimelinePageDTO>);
     },
     getHistorySummary(from: string, to: string): Promise<HistorySummaryDTO> {
       const params = new URLSearchParams({ from, to });

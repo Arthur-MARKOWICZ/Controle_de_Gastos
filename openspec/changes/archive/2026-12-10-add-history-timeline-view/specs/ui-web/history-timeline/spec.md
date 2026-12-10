@@ -1,0 +1,143 @@
+# Spec Delta
+
+## Purpose
+Define a visão Linha do tempo da página de histórico web: um feed único e cronológico de gastos, rendas extras e eventos da conta, agrupado por dia.
+
+## ADDED Requirements
+
+### Requirement: History view switcher
+A página de histórico SHALL oferecer um alternador com as opções "Lista" e "Linha do tempo", refletido no parâmetro de URL `view` (`list` ou `timeline`). Sem `view` ou com valor desconhecido, a página MUST mostrar a visão Lista, inalterada. A opção ativa MUST ser indicada de forma programática (`aria-pressed` ou equivalente) e não só por cor.
+
+#### Scenario: Padrão é a lista
+- **WHEN** a pessoa abre `/gastos` sem `view`
+- **THEN** a visão Lista aparece como hoje
+- **AND** "Lista" está marcada como ativa no alternador
+
+#### Scenario: Abrir a linha do tempo pela URL
+- **WHEN** a pessoa abre `/gastos?view=timeline`
+- **THEN** a visão Linha do tempo aparece com "Linha do tempo" marcada como ativa
+
+#### Scenario: Trocar de visão mantém o período
+- **GIVEN** a pessoa escolheu o período de 2026-12-01 a 2026-12-09
+- **WHEN** ela alterna para "Linha do tempo"
+- **THEN** `from` e `to` continuam na URL e a timeline é consultada nesse período
+
+#### Scenario: Valor desconhecido
+- **WHEN** a pessoa abre `/gastos?view=foo`
+- **THEN** a visão Lista aparece
+
+### Requirement: Timeline grouped by day
+A visão Linha do tempo SHALL consultar `GET /api/v1/timeline` com `from` e `to` da página e listar os itens na ordem recebida, agrupados por `occurredAt`. O cabeçalho de cada dia MUST usar "Hoje · <data>" e "Ontem · <data>" para esses dias e a data em `pt-BR` para os demais, MUST permanecer fixo (sticky) durante a rolagem e MUST mostrar o total líquido do dia. O grupo MUST ser uma lista semântica.
+
+#### Scenario: Agrupa por dia com Hoje e Ontem
+- **GIVEN** itens com `occurredAt` de hoje, de ontem e de 2026-11-30
+- **WHEN** a visão renderiza
+- **THEN** há três grupos, com cabeçalhos "Hoje · …", "Ontem · …" e a data de 30 de novembro
+- **AND** os itens de cada dia aparecem sob o seu cabeçalho na ordem recebida da API
+
+#### Scenario: Cabeçalho fixo
+- **GIVEN** um dia com muitos itens
+- **WHEN** a pessoa rola a página
+- **THEN** o cabeçalho do dia visível permanece fixo no topo da lista
+
+### Requirement: Day total
+O total líquido de um dia SHALL somar os itens `INCOME` com sinal positivo e os itens `EXPENSE` e `RECURRING_CONFIRMED` com sinal negativo, em BRL formatado para `pt-BR`. Itens `EXPENSE_EDITED`, `EXPENSE_DELETED` e `MONTH_CLOSING` MUST NOT entrar na soma. Quando o dia não tem nenhum item que entre na soma, o cabeçalho MUST mostrar "—".
+
+#### Scenario: Gastos e renda no mesmo dia
+- **GIVEN** num dia o gasto "Mercado" de "86.40", o gasto "Uber" de "34.50" e a renda extra "Freela" de "200.00"
+- **WHEN** a visão renderiza
+- **THEN** o cabeçalho do dia mostra o total "+ R$ 79,10"
+
+#### Scenario: Só eventos de auditoria
+- **GIVEN** um dia só com `EXPENSE_EDITED` e `MONTH_CLOSING`
+- **WHEN** a visão renderiza
+- **THEN** o cabeçalho do dia mostra "—"
+
+#### Scenario: Recorrência confirmada conta como saída
+- **GIVEN** um dia só com `RECURRING_CONFIRMED` "Internet" de "119.90"
+- **WHEN** a visão renderiza
+- **THEN** o cabeçalho do dia mostra "− R$ 119,90"
+
+### Requirement: Event type labels
+Cada item SHALL mostrar ícone, rótulo textual do tipo e descrição. O tipo MUST ser identificável por texto, não só por cor ou ícone. Os rótulos são: `EXPENSE` "Gasto", `INCOME` "Renda extra", `RECURRING_CONFIRMED` "Recorrência confirmada", `EXPENSE_EDITED` "Gasto editado", `EXPENSE_DELETED` "Gasto excluído", `MONTH_CLOSING` "Mês fechado". Quando o item traz `summary`, ele MUST aparecer como texto secundário.
+
+#### Scenario: Edição mostra o resumo
+- **GIVEN** um `EXPENSE_EDITED` de "Uber" com `summary` "R$ 30,00 → R$ 34,50"
+- **WHEN** a visão renderiza
+- **THEN** o item mostra o rótulo "Gasto editado", a descrição "Uber" e o texto "R$ 30,00 → R$ 34,50"
+
+### Requirement: Event amounts
+O valor SHALL aparecer alinhado à direita em BRL `pt-BR` quando o item tem `amount`. Entradas e saídas MUST ser distinguíveis por sinal ("+" e "−"), além de cor. `MONTH_CLOSING` não tem valor e MUST NOT exibir "R$".
+
+#### Scenario: Gasto e renda
+- **GIVEN** o gasto "Mercado" de "86.40" e a renda extra "13º salário" de "1200.00"
+- **WHEN** a visão renderiza
+- **THEN** "Mercado" aparece com o rótulo "Gasto" e valor "− R$ 86,40"
+- **AND** "13º salário" aparece com o rótulo "Renda extra" e valor "+ R$ 1.200,00"
+
+#### Scenario: Fechamento sem valor
+- **GIVEN** um `MONTH_CLOSING` sem `amount`
+- **WHEN** a visão renderiza
+- **THEN** o item mostra o rótulo "Mês fechado" e nenhum valor em reais
+
+### Requirement: Load more by cursor
+A visão SHALL carregar a primeira página da timeline com `size` padrão e MUST oferecer "Carregar mais" enquanto `nextCursor` não for nulo. Acionar o controle MUST buscar a página seguinte com o cursor recebido e acrescentar os itens ao fim da lista sem repetir nem remover os já exibidos. Sem `nextCursor`, o controle MUST NOT aparecer. Mudar o período ou alternar de visão MUST recomeçar do primeiro item.
+
+#### Scenario: Carregar a próxima página
+- **GIVEN** a primeira página trouxe 20 itens e `nextCursor` "abc"
+- **WHEN** a pessoa aciona "Carregar mais"
+- **THEN** a API é chamada com `cursor` "abc"
+- **AND** os itens novos aparecem depois dos anteriores
+- **AND** os cabeçalhos de dia continuam sem duplicar o dia que atravessa as páginas
+
+#### Scenario: Fim do feed
+- **GIVEN** a resposta traz `nextCursor` nulo
+- **WHEN** a visão renderiza
+- **THEN** "Carregar mais" não aparece
+
+#### Scenario: Mudar o período recomeça
+- **GIVEN** a pessoa carregou duas páginas
+- **WHEN** ela escolhe "Mês passado"
+- **THEN** a lista mostra só a primeira página do novo período
+
+### Requirement: Timeline states
+A visão SHALL mostrar um indicador de carregamento (`role="status"`) na primeira carga, um estado vazio quando o período não tem itens e uma mensagem de erro com "Tentar novamente" quando a consulta falha. Falha ao carregar mais MUST manter os itens já exibidos e oferecer nova tentativa. Sessão ausente MUST seguir o comportamento já usado pela página para 401.
+
+#### Scenario: Carregando
+- **WHEN** a primeira consulta está em andamento
+- **THEN** a visão mostra um indicador de carregamento com `role="status"`
+
+#### Scenario: Período vazio
+- **GIVEN** a API responde `items` vazio e `nextCursor` nulo
+- **WHEN** a visão renderiza
+- **THEN** o estado vazio diz que não há eventos no período
+
+#### Scenario: Erro na primeira carga
+- **GIVEN** a API responde 500
+- **WHEN** a visão renderiza
+- **THEN** uma mensagem de erro aparece com "Tentar novamente"
+- **AND** acionar o controle repete a consulta
+
+#### Scenario: Erro ao carregar mais
+- **GIVEN** a pessoa já vê uma página de itens
+- **WHEN** a busca da página seguinte falha
+- **THEN** os itens exibidos continuam na tela
+- **AND** uma mensagem de erro com "Tentar novamente" aparece
+
+### Requirement: Timeline view scope on the page
+A visão Linha do tempo SHALL reaproveitar os atalhos de período e as datas "De/Até" da página, e MUST NOT mostrar busca, verba, autor nem "Incluir excluídos", nem aplicar esses parâmetros à consulta. A visão Lista MUST manter todos os controles atuais. A visão respeita a autorização da API: participante vê gastos das verbas compartilhadas e não vê rendas do titular.
+
+#### Scenario: Controles da lista ficam fora da timeline
+- **GIVEN** a URL tem `view=timeline` e `q=farmácia`
+- **WHEN** a página renderiza
+- **THEN** o campo de busca e os seletores de verba e autor não aparecem
+- **AND** a consulta à timeline não envia `q`, `author` nem `types`
+
+#### Scenario: Participante não vê renda do titular
+- **GIVEN** a API devolve só os gastos da verba compartilhada "Casa" para a participante
+- **WHEN** ela abre a linha do tempo
+- **THEN** nenhum item de renda aparece
+
+#### Scenario: Lista inalterada
+- **WHEN** a pessoa volta para "Lista"
+- **THEN** busca, filtros, agrupamento, edição, exclusão e revisões funcionam como antes

@@ -122,4 +122,56 @@ describe("AppShell", () => {
     const hrefs = Array.from(navLinks).map((link) => link.getAttribute("href"));
     expect(hrefs.indexOf("/carteira")).toBeLessThan(hrefs.indexOf("/configuracoes"));
   });
+
+  it("publica a altura da barra superior em --app-sticky-top só em tela estreita", () => {
+    let narrowMatches = true;
+    const observe = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { observe = observe; disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ get matches() { return narrowMatches; }, addEventListener() {}, removeEventListener() {} }));
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(121);
+    const { container, unmount } = render(
+      <ThemeProvider>
+        <AppShell current="expenses" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Histórico</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    expect((container.firstElementChild as HTMLElement).style.getPropertyValue("--app-sticky-top")).toBe("121px");
+    unmount();
+    narrowMatches = false;
+    const desktop = render(
+      <ThemeProvider>
+        <AppShell current="expenses" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Histórico</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+    expect((desktop.container.firstElementChild as HTMLElement).style.getPropertyValue("--app-sticky-top")).toBe("0px");
+    height.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("atualiza --app-sticky-top quando a altura da barra muda", () => {
+    let notify: () => void = () => undefined;
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { notify = cb; } observe() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(152);
+    const { container } = render(
+      <ThemeProvider>
+        <AppShell current="expenses" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Histórico</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+    const shell = container.firstElementChild as HTMLElement;
+    expect(shell.style.getPropertyValue("--app-sticky-top")).toBe("152px");
+
+    height.mockReturnValue(121);
+    notify();
+
+    expect(shell.style.getPropertyValue("--app-sticky-top")).toBe("121px");
+    height.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
