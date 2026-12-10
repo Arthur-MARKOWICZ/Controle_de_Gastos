@@ -40,6 +40,12 @@ public class IncomeQuery {
                 .reduce(Money.zero(), Money::add);
     }
 
+    /** Soma das rendas extras ativas do titular no período; {@code textPattern} (LIKE em minúsculas) é opcional. */
+    @Transactional(readOnly = true)
+    public Money extraTotal(UUID ownerId, LocalDate from, LocalDate to, String textPattern) {
+        return Money.brl(extras.sumTimeline(ownerId, from, to, textPattern != null, textPattern != null ? textPattern : ""));
+    }
+
     /**
      * Rendas extras ativas do titular no período, já na ordem do feed e estritamente após a posição
      * (data, criação, id), que é nula no início. {@code textPattern} é um padrão LIKE em minúsculas.

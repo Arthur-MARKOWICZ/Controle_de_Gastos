@@ -42,6 +42,20 @@ public interface IncomeEntryRepository extends JpaRepository<IncomeEntry, UUID> 
             @Param("afterId") UUID afterId,
             org.springframework.data.domain.Pageable limit);
 
+    /** Soma das rendas extras ativas do titular no período, com o mesmo filtro de texto do feed. */
+    @Query("""
+        SELECT COALESCE(SUM(e.amount), 0) FROM IncomeEntry e
+        WHERE e.ownerId = :ownerId AND e.deletedAt IS NULL
+          AND e.occurredOn BETWEEN :from AND :to
+          AND (:filterText = false OR LOWER(e.description) LIKE :pattern ESCAPE '\\')
+        """)
+    java.math.BigDecimal sumTimeline(
+            @Param("ownerId") UUID ownerId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("filterText") boolean filterText,
+            @Param("pattern") String pattern);
+
     /** Feed por keyset: itens estritamente após a posição (nula = início), na ordem do feed. */
     default List<IncomeEntry> findTimeline(UUID ownerId, LocalDate from, LocalDate to, String pattern,
             LocalDate afterDate, Instant afterCreatedAt, UUID afterId, int limit) {

@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, type TimelineItemDTO, type TimelineItemType } from "../../lib/api";
+import { createApiClient, type TimelineItemDTO, type TimelineItemType, type TimelineTotalsDTO } from "../../lib/api";
 import { todaySaoPaulo } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
-import { countLabel, dayHeading, dayTotal, groupByDay, signedBRL, TYPE_META } from "./timeline";
+import { balanceBRL, countLabel, dayHeading, dayTotal, groupByDay, signedBRL, totalsLabel, TYPE_META } from "./timeline";
 import styles from "./TimelineView.module.css";
 
 type Props = {
@@ -22,7 +22,7 @@ type Props = {
 
 type FeedProps = Props & { onAnnounce(text: string): void; onExhausted(): void };
 
-type State = { items: TimelineItemDTO[]; nextCursor: string | null; status: "loading" | "ready" | "error" };
+type State = { items: TimelineItemDTO[]; nextCursor: string | null; totals: TimelineTotalsDTO | null; status: "loading" | "ready" | "error" };
 
 // A chave (from, to, types, q) remonta o estado interno: trocar o filtro recomeça do primeiro item.
 export function TimelineView(props: Props) {
@@ -50,7 +50,7 @@ export function TimelineView(props: Props) {
 
 function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegister, onAnnounce, onExhausted }: FeedProps) {
   const { client } = useAuth();
-  const [state, setState] = useState<State>({ items: [], nextCursor: null, status: "loading" });
+  const [state, setState] = useState<State>({ items: [], nextCursor: null, totals: null, status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
@@ -66,11 +66,12 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
       .getTimeline(from, to, { types, q })
       .then((result) => {
         if (cancelled) return;
-        setState({ items: result.items, nextCursor: result.nextCursor, status: "ready" });
-        onAnnounce(countLabel(result.items.length));
+        const totals = result.totals ?? null;
+        setState({ items: result.items, nextCursor: result.nextCursor, totals, status: "ready" });
+        onAnnounce(totals ? `${countLabel(result.items.length)}. ${totalsLabel(totals)}` : countLabel(result.items.length));
       })
       .catch(() => {
-        if (!cancelled) setState({ items: [], nextCursor: null, status: "error" });
+        if (!cancelled) setState({ items: [], nextCursor: null, totals: null, status: "error" });
       });
     return () => {
       cancelled = true;
@@ -81,7 +82,7 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
   const groups = useMemo(() => groupByDay(state.items), [state.items]);
 
   function retryFirst() {
-    setState({ items: [], nextCursor: null, status: "loading" });
+    setState({ items: [], nextCursor: null, totals: null, status: "loading" });
     setAttempt((n) => n + 1);
   }
 
@@ -105,6 +106,7 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
   if (state.status === "loading") {
     return (
       <div role="status" aria-busy="true" className={styles.loading}>
+        <div className={`${styles.skeleton} ${styles.stripSkeleton}`} data-summary-skeleton aria-hidden="true" />
         <span className={styles.loadingText}>Carregando linha do tempo…</span>
         <div className={styles.skeleton} />
         <div className={styles.skeleton} />
@@ -121,24 +123,32 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
       </Notice>
     );
   }
+  // Totais vêm só da primeira página; "Carregar mais" não os troca.
+  const strip = state.totals && <SummaryStrip totals={state.totals} />;
   if (state.items.length === 0) {
-    return hasFilters ? (
-      <div className={styles.empty}>
-        <p>Nenhum evento com esses filtros</p>
-        <Button variant="secondary" onClick={onClearFilters}>
-          Limpar filtros
-        </Button>
-      </div>
-    ) : (
-      <div className={styles.empty}>
-        <p>Nenhum evento no período selecionado.</p>
-        {onRegister && <Button onClick={onRegister}>Registrar gasto</Button>}
+    return (
+      <div className={styles.feed}>
+        {strip}
+        {hasFilters ? (
+          <div className={styles.empty}>
+            <p>Nenhum evento com esses filtros</p>
+            <Button variant="secondary" onClick={onClearFilters}>
+              Limpar filtros
+            </Button>
+          </div>
+        ) : (
+          <div className={styles.empty}>
+            <p>Nenhum evento no período selecionado.</p>
+            {onRegister && <Button onClick={onRegister}>Registrar gasto</Button>}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className={styles.feed}>
+      {strip}
       {groups.map(([day, items]) => (
         <section key={day} className={styles.day}>
           <header className={styles.dayHeader}>
@@ -190,6 +200,24 @@ function TimelineFeed({ from, to, types, q, hasFilters, onClearFilters, onRegist
           Carregar mais
         </Button>
       )}
+    </div>
+  );
+}
+
+function SummaryStrip({ totals }: { totals: TimelineTotalsDTO }) {
+  const cells = [
+    ["Entradas", formatBRL(totals.income.amount)],
+    ["Saídas", formatBRL(totals.expenses.amount)],
+    ["Saldo", balanceBRL(totals.balance.amount)],
+  ];
+  return (
+    <div role="group" aria-label="Resumo do período" className={styles.strip}>
+      {cells.map(([label, value]) => (
+        <div key={label} className={styles.stripCell}>
+          <span className={styles.stripLabel}>{label}</span>{" "}
+          <strong className={styles.stripValue}>{value}</strong>
+        </div>
+      ))}
     </div>
   );
 }

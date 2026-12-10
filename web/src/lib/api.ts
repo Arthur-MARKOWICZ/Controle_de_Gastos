@@ -375,7 +375,10 @@ export type TimelineItemDTO = {
   summary?: string | null;
 };
 
-export type TimelinePageDTO = { items: TimelineItemDTO[]; nextCursor: string | null };
+export type TimelineTotalsDTO = { income: MoneyDTO; expenses: MoneyDTO; balance: MoneyDTO };
+
+// totals só vem na primeira página; com cursor é null.
+export type TimelinePageDTO = { items: TimelineItemDTO[]; nextCursor: string | null; totals?: TimelineTotalsDTO | null };
 
 export class ApiError extends Error {
   public readonly requiredMinimum?: string;

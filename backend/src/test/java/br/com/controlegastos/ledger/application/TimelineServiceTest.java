@@ -19,6 +19,8 @@ import br.com.controlegastos.income.application.IncomeQuery.ExtraIncomeSnapshot;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.MonthClosingAck;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository.AuthorFilter;
+import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository.HistoryFilter;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRevisionRepository.RevisionEvent;
 import br.com.controlegastos.ledger.infrastructure.MonthClosingAckRepository;
@@ -64,6 +66,8 @@ class TimelineServiceTest {
     void setUp() {
         service = new TimelineService(entries, incomes, revisions, occurrences, acks, authentication);
         lenient().when(authentication.currentUserId()).thenReturn(user);
+        lenient().when(entries.sumHistory(any(), any(), any(), any(HistoryFilter.class))).thenReturn(BigDecimal.ZERO);
+        lenient().when(incomes.extraTotal(any(), any(), any(), any())).thenReturn(Money.zero());
     }
 
     /** Simula o keyset do banco sobre as listas em memória, na ordem do feed. */
@@ -353,5 +357,59 @@ class TimelineServiceTest {
 
         assertThat(descriptions(service.timeline(FROM, TO, null, null, null, null, 20)))
                 .containsExactly("gasto de hoje", "excluído", "gasto antigo");
+    }
+
+    @Test
+    void firstPageTotalsCoverTheWholePeriodWithBalanceIncomeMinusExpenses() {
+        fakeSources();
+        expense("2026-12-09", T0, "Mercado");
+        when(entries.sumHistory(user, FROM, TO, new HistoryFilter(null, null, AuthorFilter.ANY))).thenReturn(new BigDecimal("120.90"));
+        when(incomes.extraTotal(user, FROM, TO, null)).thenReturn(Money.brl("1200.00"));
+
+        TimelineService.TimelineTotals totals = service.timeline(FROM, TO, null, null, null, null, 1).totals();
+
+        assertThat(totals).isEqualTo(new TimelineService.TimelineTotals(Money.brl("1200.00"), Money.brl("120.90"), Money.brl("1079.10")));
+    }
+
+    @Test
+    void negativeBalanceKeepsTwoDecimals() {
+        when(entries.sumHistory(user, FROM, TO, new HistoryFilter(null, null, AuthorFilter.ANY))).thenReturn(new BigDecimal("12.30"));
+
+        assertThat(service.timeline(FROM, TO, null, null, null, null, 20).totals().balance().toPlainString()).isEqualTo("-12.30");
+    }
+
+    @Test
+    void totalsRespectTypesQueryAndSystemEventsDoNotSum() {
+        when(entries.sumHistory(user, FROM, TO, new HistoryFilter("%farmácia%", null, AuthorFilter.ANY))).thenReturn(new BigDecimal("35.90"));
+
+        TimelineService.TimelineTotals totals = service.timeline(FROM, TO, "EXPENSE", "farmácia", null, null, 20).totals();
+        TimelineService.TimelineTotals system = service.timeline(FROM, TO, "EXPENSE_EDITED,EXPENSE_DELETED", null, null, null, 20).totals();
+
+        assertThat(totals).isEqualTo(new TimelineService.TimelineTotals(Money.zero(), Money.brl("35.90"), Money.brl("-35.90")));
+        assertThat(system).isEqualTo(new TimelineService.TimelineTotals(Money.zero(), Money.zero(), Money.zero()));
+        verify(incomes, never()).extraTotal(any(), any(), any(), any());
+    }
+
+    @Test
+    void authorOthersZeroesIncomeAndFiltersExpensesByAuthor() {
+        when(entries.sumHistory(user, FROM, TO, new HistoryFilter(null, null, AuthorFilter.OTHERS))).thenReturn(new BigDecimal("20.00"));
+
+        TimelineService.TimelineTotals totals = service.timeline(FROM, TO, null, null, "OTHERS", null, 20).totals();
+
+        assertThat(totals.income()).isEqualTo(Money.zero());
+        assertThat(totals.expenses()).isEqualTo(Money.brl("20.00"));
+        verify(incomes, never()).extraTotal(any(), any(), any(), any());
+    }
+
+    @Test
+    void emptyPeriodHasZeroTotalsAndLaterPagesHaveNone() {
+        fakeSources();
+        expense("2026-12-09", T0, "a");
+        expense("2026-12-08", T0, "b");
+        TimelineService.TimelinePage first = service.timeline(FROM, TO, null, null, null, null, 1);
+
+        assertThat(service.timeline(FROM, TO, "INCOME", null, null, null, 20).totals().balance()).isEqualTo(Money.zero());
+        assertThat(service.timeline(FROM, TO, null, null, null, first.nextCursor(), 1).totals()).isNull();
+        verify(entries, times(1)).sumHistory(any(), any(), any(), any(HistoryFilter.class));
     }
 }

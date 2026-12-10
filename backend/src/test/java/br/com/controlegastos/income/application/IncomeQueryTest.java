@@ -45,4 +45,15 @@ class IncomeQueryTest {
         assertThat(result).containsExactly(new IncomeQuery.ExtraIncomeSnapshot(
                 entry.id(), Money.brl("1200.00"), "Extra", LocalDate.of(2026, 12, 5), Instant.EPOCH));
     }
+
+    @Test
+    void extraTotalOfThePeriodSumsRepositoryResultWithTextFilterOnlyWhenPatternIsGiven() {
+        LocalDate from = LocalDate.of(2026, 12, 1);
+        LocalDate to = LocalDate.of(2026, 12, 31);
+        when(extras.sumTimeline(owner, from, to, true, "%13%")).thenReturn(new java.math.BigDecimal("1200"));
+        when(extras.sumTimeline(owner, from, to, false, "")).thenReturn(new java.math.BigDecimal("1300.5"));
+
+        assertThat(query.extraTotal(owner, from, to, "%13%")).isEqualTo(Money.brl("1200.00"));
+        assertThat(query.extraTotal(owner, from, to, null)).isEqualTo(Money.brl("1300.50"));
+    }
 }

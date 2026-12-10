@@ -2109,6 +2109,18 @@ components:
             $ref: "#/components/schemas/TimelineItemResponse"
         nextCursor:
           type: string
+        totals:
+          $ref: "#/components/schemas/TimelineTotalsResponse"
+          description: Nulo quando há cursor; só vem na primeira página (sem cursor)
+    TimelineTotalsResponse:
+      type: object
+      properties:
+        income:
+          $ref: "#/components/schemas/Dto"
+        expenses:
+          $ref: "#/components/schemas/Dto"
+        balance:
+          $ref: "#/components/schemas/Dto"
     LimitSpendingPaceRow:
       type: object
       properties:

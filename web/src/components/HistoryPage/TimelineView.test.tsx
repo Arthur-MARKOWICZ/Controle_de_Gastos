@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TimelineItemDTO, TimelinePageDTO } from "../../lib/api";
+import type { TimelineItemDTO, TimelinePageDTO, TimelineTotalsDTO } from "../../lib/api";
 import { addDays, todaySaoPaulo } from "../../lib/dates";
 import { TimelineView } from "./TimelineView";
 
@@ -16,7 +16,16 @@ const money = (amount: string) => ({ amount, currency: "BRL" as const });
 function item(id: string, type: TimelineItemDTO["type"], occurredAt: string, over: Partial<TimelineItemDTO> = {}): TimelineItemDTO {
   return { id, type, occurredAt, createdAt: `${occurredAt}T10:00:00Z`, description: id, ...over };
 }
-const page = (items: TimelineItemDTO[], nextCursor: string | null = null): TimelinePageDTO => ({ items, nextCursor });
+const page = (items: TimelineItemDTO[], nextCursor: string | null = null, totals?: TimelineTotalsDTO | null): TimelinePageDTO => ({
+  items,
+  nextCursor,
+  totals,
+});
+const totalsOf = (income: string, expenses: string, balance: string): TimelineTotalsDTO => ({
+  income: money(income),
+  expenses: money(expenses),
+  balance: money(balance),
+});
 const norm = (s: string | null) => (s ?? "").replace(/\s/g, " ");
 
 const today = todaySaoPaulo();
@@ -287,6 +296,71 @@ describe("TimelineView", () => {
       expect(screen.getAllByRole("list")).toHaveLength(2);
       expect(screen.getAllByRole("listitem")).toHaveLength(2);
       expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    });
+  });
+
+  describe("faixa de resumo", () => {
+    const strip = () => screen.getByRole("group", { name: "Resumo do período" });
+
+    it("mostra Entradas, Saídas e Saldo da primeira página", async () => {
+      getTimeline.fn.mockResolvedValue(
+        page([item("Mercado", "EXPENSE", today, { amount: money("1.00") })], null, totalsOf("5200.00", "1842.30", "3357.70")),
+      );
+      renderView();
+      await screen.findByText("Mercado");
+      expect(norm(strip().textContent)).toContain("Entradas R$ 5.200,00");
+      expect(norm(strip().textContent)).toContain("Saídas R$ 1.842,30");
+      expect(norm(strip().textContent)).toContain("Saldo R$ 3.357,70");
+    });
+
+    it("saldo negativo usa o sinal −", async () => {
+      getTimeline.fn.mockResolvedValue(page([], null, totalsOf("0.00", "120.00", "-120.00")));
+      renderView();
+      await waitFor(() => expect(norm(strip().textContent)).toContain("Saldo −R$ 120,00"));
+    });
+
+    it("feed vazio mostra R$ 0,00 nos três", async () => {
+      getTimeline.fn.mockResolvedValue(page([], null, totalsOf("0.00", "0.00", "0.00")));
+      renderView();
+      await screen.findByText("Nenhum evento no período selecionado.");
+      expect(norm(strip().textContent).match(/R\$ 0,00/g)).toHaveLength(3);
+    });
+
+    it("mostra esqueleto em carregamento e nenhum valor em erro", async () => {
+      getTimeline.fn.mockReturnValueOnce(new Promise(() => undefined));
+      const { unmount } = renderView();
+      expect(screen.queryByRole("group", { name: "Resumo do período" })).toBeNull();
+      expect(document.querySelector("[data-summary-skeleton]")).toBeTruthy();
+      unmount();
+      getTimeline.fn.mockRejectedValue(new Error("x"));
+      renderView();
+      await screen.findByText(/Não foi possível carregar a linha do tempo/);
+      expect(screen.queryByRole("group", { name: "Resumo do período" })).toBeNull();
+      expect(document.body.textContent).not.toContain("Entradas");
+    });
+
+    it("carregar mais não muda a faixa", async () => {
+      getTimeline.fn
+        .mockResolvedValueOnce(page([item("a", "EXPENSE", today, { amount: money("1.00") })], "c1", totalsOf("0.00", "1842.30", "-1842.30")))
+        .mockResolvedValueOnce(page([item("b", "EXPENSE", today, { amount: money("1.00") })], null, null));
+      renderView();
+      fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+      await screen.findByText("b");
+      expect(norm(strip().textContent)).toContain("Saídas R$ 1.842,30");
+    });
+
+    it("trocar o filtro consulta de novo, atualiza a faixa e anuncia os totais", async () => {
+      getTimeline.fn
+        .mockResolvedValueOnce(page([], null, totalsOf("0.00", "10.00", "-10.00")))
+        .mockResolvedValueOnce(page([], null, totalsOf("500.00", "0.00", "500.00")));
+      const view = renderView();
+      await waitFor(() => expect(norm(strip().textContent)).toContain("Saídas R$ 10,00"));
+      view.rerender(<TimelineView from="2026-12-01" to="2026-12-09" types={["INCOME"]} q="" hasFilters onClearFilters={clear} />);
+      await waitFor(() => expect(norm(strip().textContent)).toContain("Entradas R$ 500,00"));
+      expect(getTimeline.fn).toHaveBeenLastCalledWith("2026-12-01", "2026-12-09", { types: ["INCOME"], q: "" });
+      const live = document.querySelector('[aria-live="polite"]')!;
+      expect(norm(live.textContent)).toContain("Entradas R$ 500,00");
+      expect(norm(live.textContent)).toContain("Saldo R$ 500,00");
     });
   });
 });
