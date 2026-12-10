@@ -1348,12 +1348,16 @@ export interface components {
             occurredAt?: string;
             /** Format: date-time */
             createdAt?: string;
+            /** @description Ausente em MONTH_CLOSING */
             amount?: components["schemas"]["Dto"];
-            description?: string;
+            description?: string | null;
             /** Format: uuid */
             envelopeId?: string;
             /** Format: uuid */
             authorId?: string;
+            /** Format: uuid */
+            entryId?: string | null;
+            summary?: string | null;
         };
         TimelinePageResponse: {
             items?: components["schemas"]["TimelineItemResponse"][];

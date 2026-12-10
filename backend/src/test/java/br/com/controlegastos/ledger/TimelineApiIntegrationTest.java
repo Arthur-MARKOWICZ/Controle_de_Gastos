@@ -178,6 +178,157 @@ class TimelineApiIntegrationTest {
         mockMvc.perform(request(token, Map.of("page", "3"))).andExpect(status().isOk());
     }
 
+    @Test
+    void envelopeChangeFollowedByAnotherEditOnlyFlagsTheEditThatMovedTheExpense() throws Exception {
+        String email = "tl-move@example.com";
+        String token = tokenFor(email);
+        UUID owner = userId(email);
+        String casa = createEnvelope(token, "Casa");
+        String lazer = createEnvelope(token, "Lazer");
+        // Nasceu em Casa, foi para Lazer (10,00) e depois só mudou de valor em Lazer (12,00 atual).
+        UUID gasto = insertExpenseRow(lazer, owner, "12.00", "2026-11-20", "Pizza", false);
+        insertRevision(gasto, owner, "EDIT", casa, "10.00", "Pizza", "2026-12-09T10:00:00Z");
+        insertRevision(gasto, owner, "EDIT", lazer, "10.00", "Pizza", "2026-12-09T11:00:00Z");
+
+        List<String> summaries = new ArrayList<>();
+        timeline(token, Map.of("from", "2026-12-09", "to", "2026-12-09")).get("items")
+                .forEach(i -> summaries.add(i.get("summary").asString()));
+        assertThat(summaries).containsExactly("Valor: R$ 10,00 → R$ 12,00", "Verba alterada");
+    }
+
+    @Test
+    void editedAndDeletedEventsDeriveAfterStateFromNextRevisionOrCurrentEntry() throws Exception {
+        String email = "tl-rev@example.com";
+        String token = tokenFor(email);
+        UUID owner = userId(email);
+        String casa = createEnvelope(token, "Casa");
+        String lazer = createEnvelope(token, "Lazer");
+        // Mercado: 86,40 -> 90,00 (renomeado) -> 95,00 (estado atual).
+        UUID mercado = insertExpenseRow(casa, owner, "95.00", "2026-11-20", "Supermercado", false);
+        insertRevision(mercado, owner, "EDIT", casa, "86.40", "Mercado", "2026-12-09T21:15:00Z");
+        insertRevision(mercado, owner, "EDIT", casa, "90.00", "Supermercado", "2026-12-09T22:00:00Z");
+        // Cinema: editado e depois excluído (23:30 local do dia 09).
+        UUID cinema = insertExpenseRow(casa, owner, "52.00", "2026-11-21", "Cinema", true);
+        insertRevision(cinema, owner, "EDIT", casa, "50.00", "Cinema", "2026-12-09T23:00:00Z");
+        insertRevision(cinema, owner, "DELETE", casa, "52.00", "Cinema", "2026-12-10T02:30:00Z");
+        // Uber: só mudou de verba.
+        UUID uber = insertExpenseRow(lazer, owner, "34.50", "2026-11-22", "Uber", false);
+        insertRevision(uber, owner, "EDIT", casa, "34.50", "Uber", "2026-12-09T20:00:00Z");
+
+        JsonNode day9 = timeline(token, Map.of("from", "2026-12-09", "to", "2026-12-09"));
+        List<String> lines = new ArrayList<>();
+        day9.get("items").forEach(i -> lines.add(i.get("type").asString() + "|" + i.get("description").asString() + "|"
+                + i.get("amount").get("amount").asString() + "|" + (i.get("summary").isNull() ? "-" : i.get("summary").asString())));
+        assertThat(lines).containsExactly(
+                "EXPENSE_DELETED|Cinema|52.00|-",
+                "EXPENSE_EDITED|Cinema|52.00|Valor: R$ 50,00 → R$ 52,00",
+                "EXPENSE_EDITED|Supermercado|95.00|Valor: R$ 90,00 → R$ 95,00",
+                "EXPENSE_EDITED|Supermercado|90.00|Valor: R$ 86,40 → R$ 90,00; Descrição: Mercado → Supermercado",
+                "EXPENSE_EDITED|Uber|34.50|Verba alterada");
+        assertThat(day9.get("items").get(0).get("entryId").asString()).isEqualTo(cinema.toString());
+        assertThat(day9.get("items").get(0).get("occurredAt").asString()).isEqualTo("2026-12-09");
+        assertThat(descriptions(timeline(token, Map.of("from", "2026-12-10", "to", "2026-12-10")))).isEmpty();
+        // Gasto excluído não volta como EXPENSE; os ativos continuam.
+        assertThat(descriptions(timeline(token, Map.of("types", "EXPENSE", "from", "2026-11-01")))).containsExactly("Uber", "Supermercado");
+        assertThat(descriptions(timeline(token, Map.of("types", "EXPENSE_DELETED", "q", "CINE")))).containsExactly("Cinema");
+        assertThat(descriptions(timeline(token, Map.of("types", "EXPENSE_EDITED", "q", "uber")))).containsExactly("Uber");
+    }
+
+    @Test
+    void revisionCursorBreaksInstantTiesAndMixesWithExpensesByDay() throws Exception {
+        String email = "tl-rev-cursor@example.com";
+        String token = tokenFor(email);
+        UUID owner = userId(email);
+        String casa = createEnvelope(token, "Casa");
+        UUID entry = insertExpenseRow(casa, owner, "10.00", "2026-12-09", "Gasto", true);
+        String same = "2026-12-09T15:00:00.123456Z";
+        insertRevisionWithId("ff000000-0000-0000-0000-000000000001", entry, owner, "EDIT", casa, "1.00", "a", same);
+        insertRevisionWithId("7f000000-0000-0000-0000-000000000001", entry, owner, "EDIT", casa, "2.00", "b", same);
+        insertRevisionWithId("00000000-0000-0000-0000-000000000001", entry, owner, "EDIT", casa, "3.00", "c", same);
+        insertExpense(casa, owner, owner, "1.00", "2026-12-09", "2026-12-01T09:00:00Z", "criado antes", false);
+        insertExpense(casa, owner, owner, "1.00", "2026-12-08", "2026-12-08T09:00:00Z", "ontem", false);
+
+        List<String> seen = new ArrayList<>();
+        String cursor = null;
+        do {
+            Map<String, String> params = new HashMap<>(Map.of("size", "2"));
+            if (cursor != null) params.put("cursor", cursor);
+            JsonNode page = timeline(token, params);
+            page.get("items").forEach(i -> seen.add(i.get("type").asString() + ":" + i.get("description").asString()));
+            cursor = page.get("nextCursor").isNull() ? null : page.get("nextCursor").asString();
+        } while (cursor != null);
+
+        // Mesmo instante: desempate por id sem sinal (ff, 7f, 00); o "depois" de cada um vem da revisão seguinte.
+        // Os três vêm antes do gasto do dia 09 criado em 12-01.
+        assertThat(seen).containsExactly("EXPENSE_EDITED:Gasto", "EXPENSE_EDITED:a", "EXPENSE_EDITED:b",
+                "EXPENSE:criado antes", "EXPENSE:ontem");
+    }
+
+    @Test
+    void recurringConfirmationAndMonthClosingEvents() throws Exception {
+        String email = "tl-sys@example.com";
+        String token = tokenFor(email);
+        UUID owner = userId(email);
+        String casa = createEnvelope(token, "Casa");
+        UUID generated = insertExpenseRow(casa, owner, "125.00", "2026-12-05", "Internet", false);
+        UUID internet = insertRecurring(casa, "Internet");
+        UUID occurrence = insertOccurrence(internet, casa, "2026-12-01", "119.90", "CONFIRMED", generated, "2026-12-09T14:00:00Z");
+        UUID semDescricao = insertRecurring(casa, null);
+        UUID generated2 = insertExpenseRow(casa, owner, "10.00", "2026-12-05", null, false);
+        insertOccurrence(semDescricao, casa, "2026-12-01", "10.00", "CONFIRMED", generated2, "2026-12-09T13:00:00Z");
+        insertOccurrence(insertRecurring(casa, "Pendente"), casa, "2026-12-01", "9.00", "PENDING", null, null);
+        insertOccurrence(insertRecurring(casa, "Descartada"), casa, "2026-12-01", "9.00", "DISCARDED", null, "2026-12-09T12:00:00Z");
+        jdbc.update("INSERT INTO month_closing_ack(owner_id, month, seen_at) VALUES (?, '2026-11', ?)", owner,
+                Timestamp.from(Instant.parse("2026-12-09T11:00:00Z")));
+        jdbc.update("INSERT INTO month_closing_ack(owner_id, month, seen_at) VALUES (?, '2026-10', ?)", owner,
+                Timestamp.from(Instant.parse("2026-11-03T11:00:00Z")));
+
+        JsonNode recurring = timeline(token, Map.of("types", "RECURRING_CONFIRMED"));
+        assertThat(descriptions(recurring)).containsExactly("Internet", "Casa");
+        JsonNode first = recurring.get("items").get(0);
+        assertThat(first.get("id").asString()).isEqualTo(occurrence.toString());
+        assertThat(first.get("entryId").asString()).isEqualTo(generated.toString());
+        assertThat(first.get("amount").get("amount").asString()).isEqualTo("125.00");
+        assertThat(descriptions(timeline(token, Map.of("types", "RECURRING_CONFIRMED", "q", "inter")))).containsExactly("Internet");
+
+        JsonNode closing = timeline(token, Map.of("types", "MONTH_CLOSING"));
+        assertThat(descriptions(closing)).containsExactly("2026-11");
+        assertThat(closing.get("items").get(0).has("amount")).isFalse();
+        assertThat(closing.get("items").get(0).get("summary").isNull()).isTrue();
+        String id = closing.get("items").get(0).get("id").asString();
+        assertThat(timeline(token, Map.of("types", "MONTH_CLOSING")).get("items").get(0).get("id").asString()).isEqualTo(id);
+        assertThat(descriptions(timeline(token, Map.of("types", "MONTH_CLOSING", "from", "2026-11-01", "to", "2026-11-30")))).containsExactly("2026-10");
+        assertThat(descriptions(timeline(token, Map.of("types", "MONTH_CLOSING", "q", "2026-10")))).isEmpty();
+        assertThat(descriptions(timeline(token, Map.of("types", "MONTH_CLOSING", "author", "OTHERS")))).isEmpty();
+        // Sem filtro: gasto do dia 05, e eventos de 09 (recorrências + fechamento) à frente dele.
+        assertThat(timeline(token, Map.of()).get("items")).hasSize(5);
+    }
+
+    @Test
+    void systemEventsAreOwnerOnly() throws Exception {
+        String ownerEmail = "tl-sysauth-owner@example.com";
+        String ownerToken = tokenFor(ownerEmail);
+        UUID owner = userId(ownerEmail);
+        String guestEmail = "tl-sysauth-guest@example.com";
+        String guestToken = tokenFor(guestEmail);
+        UUID guest = userId(guestEmail);
+        String strangerToken = tokenFor("tl-sysauth-stranger@example.com");
+        String casa = createEnvelope(ownerToken, "Casa");
+        share(casa, owner, guest);
+        UUID entry = insertExpenseRow(casa, owner, "20.00", "2026-12-09", "Luz", false);
+        insertRevision(entry, owner, "EDIT", casa, "10.00", "Luz", "2026-12-09T15:00:00Z");
+        insertOccurrence(insertRecurring(casa, "Internet"), casa, "2026-12-01", "20.00", "CONFIRMED", entry, "2026-12-09T14:00:00Z");
+        jdbc.update("INSERT INTO month_closing_ack(owner_id, month, seen_at) VALUES (?, '2026-11', ?)", owner,
+                Timestamp.from(Instant.parse("2026-12-09T11:00:00Z")));
+
+        assertThat(timeline(ownerToken, Map.of()).get("items")).hasSize(4);
+        JsonNode guestPage = timeline(guestToken, Map.of());
+        assertThat(guestPage.get("items")).hasSize(1);
+        assertThat(guestPage.get("items").get(0).get("type").asString()).isEqualTo("EXPENSE");
+        assertThat(timeline(strangerToken, Map.of()).get("items")).isEmpty();
+        mockMvc.perform(request(ownerToken, Map.of("types", "EXPENSE_EDITED,FOO"))).andExpect(status().isBadRequest());
+    }
+
     private JsonNode timeline(String token, Map<String, String> params) throws Exception {
         MvcResult result = mockMvc.perform(request(token, params)).andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsByteArray());
@@ -212,6 +363,41 @@ class TimelineApiIntegrationTest {
                         + " VALUES (?, ?, ?, ?, ?::numeric, 'EXPENSE', ?::date, ?, ?, ?)",
                 id, UUID.fromString(envelope), owner, author, amount, date, description,
                 Timestamp.from(Instant.parse(createdAt)), deleted ? Timestamp.from(Instant.parse(createdAt)) : null);
+    }
+
+    private UUID insertExpenseRow(String envelope, UUID owner, String amount, String date, String description, boolean deleted) {
+        UUID id = UUID.randomUUID();
+        insertExpenseRow(id, envelope, owner, owner, amount, date, "2026-11-01T10:00:00Z", description, deleted);
+        return id;
+    }
+
+    private void insertRevision(UUID entry, UUID owner, String action, String envelope, String amount, String description, String changedAt) {
+        insertRevisionWithId(UUID.randomUUID().toString(), entry, owner, action, envelope, amount, description, changedAt);
+    }
+
+    private void insertRevisionWithId(String id, UUID entry, UUID owner, String action, String envelope, String amount,
+                                      String description, String changedAt) {
+        jdbc.update("INSERT INTO ledger_entry_revision(id, ledger_entry_id, owner_id, actor_user_id, action, previous_envelope_id,"
+                        + " previous_amount, previous_description, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?::numeric, ?, ?)",
+                UUID.fromString(id), entry, owner, owner, action, UUID.fromString(envelope), amount, description,
+                Timestamp.from(Instant.parse(changedAt)));
+    }
+
+    private UUID insertRecurring(String envelope, String description) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO recurring_entry(id, envelope_id, kind, amount, day_of_month, description, active, first_competence, created_at)"
+                        + " VALUES (?, ?, 'EXPENSE', 10, 5, ?, true, '2026-01-01', now())", id, UUID.fromString(envelope), description);
+        return id;
+    }
+
+    private UUID insertOccurrence(UUID recurring, String envelope, String competence, String suggested, String status,
+                                  UUID entry, String resolvedAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO recurring_occurrence(id, recurring_entry_id, envelope_id, competence, due_date, suggested_amount,"
+                        + " status, ledger_entry_id, resolved_at, created_at) VALUES (?, ?, ?, ?::date, ?::date, ?::numeric, ?, ?, ?, now())",
+                id, recurring, UUID.fromString(envelope), competence, competence, suggested, status, entry,
+                resolvedAt == null ? null : Timestamp.from(Instant.parse(resolvedAt)));
+        return id;
     }
 
     private void insertIncome(UUID owner, String amount, String date, String createdAt, String description, boolean deleted) {

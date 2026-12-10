@@ -59,6 +59,41 @@ public interface RecurringOccurrenceRepository extends JpaRepository<RecurringOc
         """, nativeQuery = true)
     int discardPendingByRecurrence(@Param("recurringEntryId") UUID recurringEntryId, @Param("now") Instant now);
 
+    /** Ocorrências confirmadas das verbas do titular, mais recentes primeiro, com o valor efetivo do gasto gerado. */
+    @Query(value = """
+        SELECT o.id AS id, o.ledger_entry_id AS entryId, o.resolved_at AS resolvedAt, l.amount AS amount,
+               COALESCE(NULLIF(r.description, ''), e.name) AS description
+        FROM recurring_occurrence o
+        JOIN recurring_entry r ON r.id = o.recurring_entry_id
+        JOIN envelope e ON e.id = o.envelope_id
+        JOIN ledger_entry l ON l.id = o.ledger_entry_id
+        WHERE e.owner_id = :ownerId AND o.status = 'CONFIRMED'
+          AND o.resolved_at >= :#{#w.from()} AND o.resolved_at < :#{#w.to()}
+          AND (:#{#w.filterText()} = false OR LOWER(COALESCE(NULLIF(r.description, ''), e.name)) LIKE :#{#w.pattern()} ESCAPE '\\')
+          AND (:#{#w.hasAfter()} = false OR o.resolved_at < :#{#w.dayStart()}
+            OR (o.resolved_at < :#{#w.dayEnd()} AND (o.resolved_at < :#{#w.afterCreatedAt()}
+              OR (o.resolved_at = :#{#w.afterCreatedAt()} AND o.id < :#{#w.afterId()}))))
+        ORDER BY o.resolved_at DESC, o.id DESC
+        LIMIT :#{#w.limit()}
+        """, nativeQuery = true)
+    List<ConfirmedRow> findConfirmedTimelineRows(@Param("ownerId") UUID ownerId, @Param("w") TimelineWindow window);
+
+    default List<ConfirmedEvent> findConfirmedTimeline(UUID ownerId, TimelineWindow window) {
+        return findConfirmedTimelineRows(ownerId, window).stream()
+                .map(r -> new ConfirmedEvent(r.getId(), r.getEntryId(), r.getResolvedAt(), r.getAmount(), r.getDescription()))
+                .toList();
+    }
+
+    interface ConfirmedRow {
+        UUID getId();
+        UUID getEntryId();
+        Instant getResolvedAt();
+        BigDecimal getAmount();
+        String getDescription();
+    }
+
+    record ConfirmedEvent(UUID id, UUID entryId, Instant resolvedAt, BigDecimal amount, String description) { }
+
     interface PendingOccurrenceView {
         UUID getId();
         UUID getRecurringEntryId();
