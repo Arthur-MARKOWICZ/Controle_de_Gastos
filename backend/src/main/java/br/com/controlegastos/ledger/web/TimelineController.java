@@ -33,7 +33,8 @@ public class TimelineController {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int size) {
         TimelineService.TimelinePage page = timeline.timeline(parseDate(from), parseDate(to), types, q, author, cursor, size);
-        return new TimelinePageResponse(page.items().stream().map(TimelineItemResponse::from).toList(), page.nextCursor());
+        return new TimelinePageResponse(page.items().stream().map(TimelineItemResponse::from).toList(), page.nextCursor(),
+                TimelineTotalsResponse.from(page.totals()));
     }
 
     private static LocalDate parseDate(String value) {
@@ -54,5 +55,13 @@ public class TimelineController {
         }
     }
 
-    record TimelinePageResponse(List<TimelineItemResponse> items, String nextCursor) { }
+    record TimelineTotalsResponse(MoneyJson.Dto income, MoneyJson.Dto expenses, MoneyJson.Dto balance) {
+        static TimelineTotalsResponse from(TimelineService.TimelineTotals t) {
+            return t == null ? null : new TimelineTotalsResponse(MoneyJson.Dto.of(t.income()), MoneyJson.Dto.of(t.expenses()),
+                    MoneyJson.Dto.of(t.balance()));
+        }
+    }
+
+    record TimelinePageResponse(List<TimelineItemResponse> items, String nextCursor,
+                                @Schema(description = "Nulo quando há cursor; só vem na primeira página (sem cursor)") TimelineTotalsResponse totals) { }
 }

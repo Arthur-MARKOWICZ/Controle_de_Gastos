@@ -46,4 +46,18 @@ describe("API da linha do tempo", () => {
     expect(empty.searchParams.has("types")).toBe(false);
     expect(empty.searchParams.has("q")).toBe(false);
   });
+
+  it("devolve totals da primeira página e null nas seguintes", async () => {
+    const totals = {
+      income: { amount: "5200.00", currency: "BRL" },
+      expenses: { amount: "1842.30", currency: "BRL" },
+      balance: { amount: "3357.70", currency: "BRL" },
+    };
+    const first = clientReturning({ items: [], nextCursor: "c", totals });
+    const next = clientReturning({ items: [], nextCursor: null, totals: null });
+
+    const page = await first.api.getTimeline("2026-12-01", "2026-12-09");
+    expect(page.totals?.balance.amount).toBe("3357.70");
+    await expect(next.api.getTimeline("2026-12-01", "2026-12-09", { cursor: "c" })).resolves.toMatchObject({ totals: null });
+  });
 });

@@ -42,7 +42,11 @@ public class TimelineService {
     public record TimelineEvent(UUID id, TimelineType type, LocalDate occurredAt, Instant createdAt, Money amount,
                                 String description, UUID envelopeId, UUID authorId, UUID entryId, String summary) { }
 
-    public record TimelinePage(List<TimelineEvent> items, String nextCursor) { }
+    /** Totais do período inteiro; só eventos EXPENSE e INCOME somam. */
+    public record TimelineTotals(Money income, Money expenses, Money balance) { }
+
+    /** {@code totals} é nulo quando a chamada traz cursor. */
+    public record TimelinePage(List<TimelineEvent> items, String nextCursor, TimelineTotals totals) { }
 
     /** Ordem do feed. O id vai como texto: UUID.compareTo tem sinal, o uuid do PostgreSQL não. */
     static final Comparator<TimelineEvent> COMPARATOR = Comparator
@@ -114,7 +118,16 @@ public class TimelineService {
         merged.sort(COMPARATOR);
         boolean hasMore = merged.size() > size;
         List<TimelineEvent> items = List.copyOf(merged.subList(0, Math.min(size, merged.size())));
-        return new TimelinePage(items, hasMore ? encode(items.get(items.size() - 1)) : null);
+        TimelineTotals totals = after == null ? totals(userId, from, to, wanted, authorFilter, pattern) : null;
+        return new TimelinePage(items, hasMore ? encode(items.get(items.size() - 1)) : null, totals);
+    }
+
+    private TimelineTotals totals(UUID userId, LocalDate from, LocalDate to, Set<TimelineType> wanted, AuthorFilter author, String pattern) {
+        Money expenses = wanted.contains(TimelineType.EXPENSE)
+                ? Money.brl(entries.sumHistory(userId, from, to, new HistoryFilter(pattern, null, author))) : Money.zero();
+        Money income = wanted.contains(TimelineType.INCOME) && author != AuthorFilter.OTHERS
+                ? incomes.extraTotal(userId, from, to, pattern) : Money.zero();
+        return new TimelineTotals(income, expenses, income.subtract(expenses));
     }
 
     static TimelineEvent expense(LedgerEntry e) {

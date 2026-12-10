@@ -1,4 +1,4 @@
-import type { TimelineItemDTO, TimelineItemType } from "../../lib/api";
+import type { TimelineItemDTO, TimelineItemType, TimelineTotalsDTO } from "../../lib/api";
 import { addDays, formatDateLabel } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 
@@ -22,6 +22,15 @@ export function groupByDay(items: TimelineItemDTO[]): [string, TimelineItemDTO[]
 
 export function signedBRL(plain: string, sign: 1 | -1): string {
   return `${sign === 1 ? "+" : "−"} ${formatBRL(plain)}`;
+}
+
+// Saldo pode ser negativo: o sinal "−" vem no texto, não só na cor.
+export function balanceBRL(plain: string): string {
+  return plain.startsWith("-") ? `−${formatBRL(plain.slice(1))}` : formatBRL(plain);
+}
+
+export function totalsLabel(t: TimelineTotalsDTO): string {
+  return `Entradas ${formatBRL(t.income.amount)}, Saídas ${formatBRL(t.expenses.amount)}, Saldo ${balanceBRL(t.balance.amount)}`;
 }
 
 function toCents(plain: string): bigint {

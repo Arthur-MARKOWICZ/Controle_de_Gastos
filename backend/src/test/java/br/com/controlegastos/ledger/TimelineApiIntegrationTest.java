@@ -329,6 +329,41 @@ class TimelineApiIntegrationTest {
         mockMvc.perform(request(ownerToken, Map.of("types", "EXPENSE_EDITED,FOO"))).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void totalsCoverTheWholePeriodFollowFiltersAndOnlyComeWithoutCursor() throws Exception {
+        String ownerEmail = "tl-totals-owner@example.com";
+        String token = tokenFor(ownerEmail);
+        UUID owner = userId(ownerEmail);
+        String guestEmail = "tl-totals-guest@example.com";
+        String guestToken = tokenFor(guestEmail);
+        UUID guest = userId(guestEmail);
+        String casa = createEnvelope(token, "Casa");
+        share(casa, owner, guest);
+        insertExpense(casa, owner, owner, "86.40", "2026-12-09", "2026-12-09T10:00:00Z", "Mercado", false);
+        insertExpense(casa, owner, owner, "34.50", "2026-12-08", "2026-12-08T12:00:00Z", "Uber", false);
+        insertExpense(casa, owner, guest, "20.00", "2026-12-07", "2026-12-07T12:00:00Z", "Pão", false);
+        insertExpense(casa, owner, owner, "50.00", "2026-12-08", "2026-12-08T13:00:00Z", "Apagado", true);
+        insertExpense(casa, owner, owner, "9.00", "2027-01-02", "2027-01-02T10:00:00Z", "Fora", false);
+        insertIncome(owner, "1200.00", "2026-12-08", "2026-12-08T09:00:00Z", "13º salário", false);
+        insertIncome(owner, "100.00", "2026-12-08", "2026-12-08T09:30:00Z", "Renda apagada", true);
+
+        JsonNode first = timeline(token, Map.of("size", "1"));
+        assertThat(totals(first)).containsExactly("1200.00", "140.90", "1059.10");
+        assertThat(first.get("totals").get("income").get("currency").asString()).isEqualTo("BRL");
+        assertThat(totals(timeline(token, Map.of("types", "EXPENSE", "q", "uber")))).containsExactly("0.00", "34.50", "-34.50");
+        assertThat(totals(timeline(token, Map.of("author", "OTHERS")))).containsExactly("0.00", "20.00", "-20.00");
+        assertThat(totals(timeline(guestToken, Map.of()))).containsExactly("0.00", "140.90", "-140.90");
+        assertThat(totals(timeline(token, Map.of("from", "2025-01-01", "to", "2025-01-31")))).containsExactly("0.00", "0.00", "0.00");
+        JsonNode next = timeline(token, Map.of("size", "1", "cursor", first.get("nextCursor").asString()));
+        assertThat(next.get("totals").isNull()).isTrue();
+    }
+
+    private List<String> totals(JsonNode page) {
+        JsonNode t = page.get("totals");
+        return List.of(t.get("income").get("amount").asString(), t.get("expenses").get("amount").asString(),
+                t.get("balance").get("amount").asString());
+    }
+
     private JsonNode timeline(String token, Map<String, String> params) throws Exception {
         MvcResult result = mockMvc.perform(request(token, params)).andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsByteArray());

@@ -1362,6 +1362,13 @@ export interface components {
         TimelinePageResponse: {
             items?: components["schemas"]["TimelineItemResponse"][];
             nextCursor?: string;
+            /** @description Nulo quando há cursor; só vem na primeira página (sem cursor) */
+            totals?: components["schemas"]["TimelineTotalsResponse"];
+        };
+        TimelineTotalsResponse: {
+            income?: components["schemas"]["Dto"];
+            expenses?: components["schemas"]["Dto"];
+            balance?: components["schemas"]["Dto"];
         };
         LimitSpendingPaceRow: {
             /** Format: uuid */
