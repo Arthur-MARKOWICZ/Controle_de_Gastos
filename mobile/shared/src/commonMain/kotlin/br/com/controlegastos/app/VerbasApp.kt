@@ -1,5 +1,6 @@
 package br.com.controlegastos.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
@@ -228,7 +229,12 @@ fun VerbasApp(
  */
 @Composable
 private fun AnonymousSurface(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { content() }
+    // O fundo vem antes dos insets para cobrir também as áreas sob as barras do sistema.
+    Box(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) { content() }
 }
 
 /**
