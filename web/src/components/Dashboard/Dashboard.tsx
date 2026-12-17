@@ -165,6 +165,12 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
     }
   }
 
+  async function resetGoal(envelope: EnvelopeDTO) {
+    await createApiClient(client).resetGoal(envelope.id);
+    void refreshEnvelopes();
+    void refreshSummary();
+  }
+
   function handleEnvelopeSuccess() {
     setShowNewEnvelope(false);
     notifySuccess("Verba criada com sucesso");
@@ -362,6 +368,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                     onManageParticipants={(target) => { clearFeedback(); setParticipantsTarget(target); }}
                     onManageRecurring={(target) => { clearFeedback(); setRecurringTarget(target); }}
                     onArchive={(target) => { clearFeedback(); setPendingArchive(target); }}
+                    onResetGoal={resetGoal}
                   />
                 ))}
               </ul>

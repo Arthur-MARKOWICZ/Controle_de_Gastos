@@ -465,6 +465,21 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/envelopes/{id}/reset-goal:
+    post:
+      tags:
+      - goal-reset-controller
+      operationId: reset
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
   /api/v1/envelopes/{id}/recurring-entries:
     get:
       tags:

@@ -199,6 +199,13 @@ public class EnvelopeService {
         events.publishEvent(new EnvelopeArchivedEvent(envelope.id()));
     }
 
+    /** Persiste o reinício da meta; o pendente e o saldo são calculados pelo ledger e a regra fica no domínio. */
+    @Transactional
+    public void resetGoal(Envelope envelope, YearMonth month, Money pending, Money available) {
+        envelope.resetGoal(month, pending, available);
+        envelopes.save(envelope);
+    }
+
     /** Garante que o usuário corrente é o proprietário da verba ativa. */
     @Transactional(readOnly = true)
     public Envelope requireOwned(UUID envelopeId) {

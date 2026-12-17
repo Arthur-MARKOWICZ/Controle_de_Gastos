@@ -186,6 +186,10 @@ class AndroidApiGateway(
         client.request("POST", "/api/v1/envelopes/$id/archive").orThrow("Não foi possível encerrar a verba")
     }
 
+    override suspend fun resetGoal(id: String) {
+        client.request("POST", "/api/v1/envelopes/$id/reset-goal").orThrow("Não foi possível reiniciar a meta")
+    }
+
     override suspend fun ensureUncategorized(): EnvelopeView = readEnvelope(
         client.requestJson(
             "PUT", "/api/v1/envelopes/uncategorized",

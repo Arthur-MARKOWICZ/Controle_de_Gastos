@@ -142,6 +142,12 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
     }
   }
 
+  async function resetGoal(envelope: EnvelopeDTO) {
+    await createApiClient(client).resetGoal(envelope.id);
+    void refreshEnvelopes();
+    void refreshSummary();
+  }
+
   async function toggleWealthAllocation(envelope: EnvelopeDTO) {
     try {
       await createApiClient(client).updateEnvelope(envelope.id, {
@@ -303,6 +309,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   onManageRecurring={(target) => { setFeedback(null); setRecurringTarget(target); }}
                   onArchive={(target) => { setFeedback(null); setPendingArchive(target); }}
                   onToggleWealthAllocation={(target) => { setFeedback(null); void toggleWealthAllocation(target); }}
+                  onResetGoal={resetGoal}
                   onCreate={(purpose) => { setFeedback(null); setShowNewEnvelope(purpose); }}
                 />
               ))}

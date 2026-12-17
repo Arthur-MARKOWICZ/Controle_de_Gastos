@@ -130,9 +130,10 @@ public class LedgerService implements LedgerReportingQuery {
             return new GoalProgress(Money.zero(), Money.zero(), Money.zero(), 0);
         }
 
-        long monthsCount = java.time.temporal.ChronoUnit.MONTHS.between(creationMonth, month) + 1;
+        YearMonth start = goalStart(envelope, creationMonth, month);
+        long monthsCount = java.time.temporal.ChronoUnit.MONTHS.between(start, month) + 1;
         Money planned = repeated(envelope.baseAmount(), monthsCount);
-        BigDecimal contributionsRaw = entries.sumAmountUpTo(envelope.id(), LedgerKind.CONTRIBUTION, month.atEndOfMonth());
+        BigDecimal contributionsRaw = sumFrom(envelope, LedgerKind.CONTRIBUTION, start, creationMonth, month.atEndOfMonth());
         Money contributed = contributionsRaw == null ? Money.zero() : Money.brl(contributionsRaw);
         Money remaining = contributed.compareTo(planned) >= 0 ? Money.zero() : planned.subtract(contributed);
         int percent = planned.equals(Money.zero()) ? 0 : contributed.amount()
@@ -164,15 +165,42 @@ public class LedgerService implements LedgerReportingQuery {
             return monthlyAvailable(envelope, YearMonth.from(allocationUntil), allocationUntil);
         }
         YearMonth allocationMonth = YearMonth.from(allocationUntil);
-        long monthsCount = java.time.temporal.ChronoUnit.MONTHS.between(creationMonth, allocationMonth) + 1;
+        YearMonth start = goalStart(envelope, creationMonth, allocationMonth);
+        long monthsCount = java.time.temporal.ChronoUnit.MONTHS.between(start, allocationMonth) + 1;
         Money baseTotal = envelope.isAnnualExpense()
                 ? annualProvisionUntil(envelope, allocationUntil)
                 : repeated(envelope.baseAmount(), monthsCount);
-        BigDecimal expensesRaw = entries.sumAmountUpTo(envelope.id(), LedgerKind.EXPENSE, until);
-        BigDecimal contributionsRaw = entries.sumAmountUpTo(envelope.id(), LedgerKind.CONTRIBUTION, until);
+        BigDecimal expensesRaw = sumFrom(envelope, LedgerKind.EXPENSE, start, creationMonth, until);
+        BigDecimal contributionsRaw = sumFrom(envelope, LedgerKind.CONTRIBUTION, start, creationMonth, until);
         Money expenses = expensesRaw == null ? Money.zero() : Money.brl(expensesRaw);
         Money contributions = contributionsRaw == null ? Money.zero() : Money.brl(contributionsRaw);
         return baseTotal.add(contributions).subtract(expenses);
+    }
+
+    /** Início da contagem da meta: o marco de reinício vale só para meses a partir dele; antes dele vale a criação. */
+    private static YearMonth goalStart(Envelope envelope, YearMonth creationMonth, YearMonth queried) {
+        YearMonth reset = envelope.purpose() == br.com.controlegastos.envelopes.domain.EnvelopePurpose.GOAL
+                ? envelope.goalResetMonth() : null;
+        return reset != null && !queried.isBefore(reset) && reset.isAfter(creationMonth) ? reset : creationMonth;
+    }
+
+    private BigDecimal sumFrom(Envelope envelope, LedgerKind kind, YearMonth start, YearMonth creationMonth, LocalDate until) {
+        return start.equals(creationMonth)
+                ? entries.sumAmountUpTo(envelope.id(), kind, until)
+                : entries.sumAmountBetween(envelope.id(), kind, start.atDay(1), until);
+    }
+
+    /** Reinicia a meta no mês corrente (America/Sao_Paulo): só o titular, só GOAL, só com pendente positivo. */
+    @Transactional
+    public void resetGoal(UUID envelopeId) {
+        Envelope envelope = envelopes.getVisible(envelopeId);
+        if (!envelope.ownerId().equals(authentication.currentUserId())) {
+            throw new EnvelopeForbiddenException("Somente o proprietário pode reiniciar a meta");
+        }
+        YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
+        GoalProgress progress = goalProgressFor(envelope, month);
+        Money pending = progress.plannedAmount().subtract(progress.contributedAmount());
+        envelopes.resetGoal(envelope, month, pending, availableFor(envelope, month));
     }
 
     private Money monthlyAvailable(Envelope envelope, YearMonth month, LocalDate until) {

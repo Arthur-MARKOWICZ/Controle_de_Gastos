@@ -74,6 +74,41 @@ class EnvelopeCardActionsTest {
         assertFalse(actions.primary in actions.menu)
     }
 
+    private fun goal(remaining: String, role: EnvelopeRole = EnvelopeRole.OWNER) = envelope(EnvelopePurpose.GOAL, role)
+        .copy(
+            goalProgress = GoalProgressView(
+                Money.fromApiAmount("200.00"),
+                Money.fromApiAmount("20.00"),
+                Money.fromApiAmount(remaining),
+                10,
+            ),
+        )
+
+    @Test
+    fun `owner of a goal with a pending amount can reset it before archiving`() {
+        val actions = envelopeCardActions(goal("180.00"))
+
+        assertEquals(
+            listOf(
+                EnvelopeAction.ENTRIES,
+                EnvelopeAction.PARTICIPANTS,
+                EnvelopeAction.RECURRING,
+                EnvelopeAction.EDIT,
+                EnvelopeAction.RESET_GOAL,
+                EnvelopeAction.ARCHIVE,
+            ),
+            actions.menu,
+        )
+        assertEquals("Reiniciar meta", EnvelopeAction.RESET_GOAL.label)
+    }
+
+    @Test
+    fun `does not offer the reset to a participant or when nothing is pending`() {
+        assertFalse(EnvelopeAction.RESET_GOAL in envelopeCardActions(goal("180.00", EnvelopeRole.PARTICIPANT)).menu)
+        assertFalse(EnvelopeAction.RESET_GOAL in envelopeCardActions(goal("0.00")).menu)
+        assertFalse(EnvelopeAction.RESET_GOAL in envelopeCardActions(envelope(EnvelopePurpose.LIMIT)).menu)
+    }
+
     @Test
     fun `participant only reaches the entries of the envelope`() {
         val actions = envelopeCardActions(envelope(EnvelopePurpose.LIMIT, EnvelopeRole.PARTICIPANT))

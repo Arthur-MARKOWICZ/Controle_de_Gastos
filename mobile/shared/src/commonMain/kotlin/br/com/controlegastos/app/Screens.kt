@@ -42,6 +42,7 @@ private sealed interface MonthDialog {
     ) : MonthDialog
     data class Edit(val envelope: EnvelopeView) : MonthDialog
     data class Archive(val envelope: EnvelopeView) : MonthDialog
+    data class ResetGoal(val envelope: EnvelopeView) : MonthDialog
     data class Participants(val envelope: EnvelopeView) : MonthDialog
     data class Recurring(val envelope: EnvelopeView) : MonthDialog
     data class AdjustOccurrence(val item: PendingOccurrenceView) : MonthDialog
@@ -261,6 +262,7 @@ internal fun MonthWorkspaceScreen(
                     onRegister = { dialog = entrySheetFor(it) },
                     onEdit = { dialog = MonthDialog.Edit(it) },
                     onArchive = { dialog = MonthDialog.Archive(it) },
+                    onResetGoal = { dialog = MonthDialog.ResetGoal(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
@@ -352,6 +354,7 @@ internal fun MonthWorkspaceScreen(
                     onRegister = { dialog = entrySheetFor(it) },
                     onEdit = { dialog = MonthDialog.Edit(it) },
                     onArchive = { dialog = MonthDialog.Archive(it) },
+                    onResetGoal = { dialog = MonthDialog.ResetGoal(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
@@ -417,6 +420,21 @@ internal fun MonthWorkspaceScreen(
             onConfirm = {
                 dialog = null
                 submit({ it?.let(onNotify) }) { controller.archiveEnvelope(open.envelope.id); null }
+            },
+            onDismiss = { dialog = null },
+        )
+        is MonthDialog.ResetGoal -> ConfirmDialog(
+            title = "Reiniciar ${open.envelope.name}?",
+            message = "O pendente de ${open.envelope.goalProgress?.remainingAmount?.toBrl() ?: "este mês"} será " +
+                "descartado e a meta volta a contar a partir deste mês. Os lançamentos anteriores são mantidos.",
+            confirmLabel = "Reiniciar",
+            destructive = true,
+            onConfirm = {
+                dialog = null
+                submit({ it?.let(onNotify) }) {
+                    controller.resetGoal(open.envelope.id)
+                    "Meta ${open.envelope.name} reiniciada."
+                }
             },
             onDismiss = { dialog = null },
         )
