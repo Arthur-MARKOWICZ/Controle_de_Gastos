@@ -87,6 +87,8 @@ describe("CarteiraPage — hub", () => {
         {
           id: "cdb-1",
           principal: { amount: "10000.00", currency: "BRL" },
+          indexer: "PREFIXED",
+          cdiPercent: null,
           estimatedValue: { amount: "11250.00", currency: "BRL" },
           pnl: { amount: "1250.00", currency: "BRL" },
         },
@@ -200,6 +202,8 @@ describe("CarteiraPage — cadastro e exclusão", () => {
       {
         id: "cdb-1",
         principal: { amount: "10000.00", currency: "BRL" },
+        indexer: "PREFIXED",
+        cdiPercent: null,
         estimatedValue: { amount: "11250.00", currency: "BRL" },
         pnl: { amount: "1250.00", currency: "BRL" },
       },
@@ -280,7 +284,9 @@ describe("CarteiraPage — cadastro e exclusão", () => {
         json(201, {
           id: "cdb-1",
           principal: { amount: "10000.00", currency: "BRL" },
+          indexer: "PREFIXED",
           annualRate: "0.1250",
+          cdiPercent: null,
           startDate: "2026-01-01",
           maturityDate: "2027-01-01",
           estimatedValue: { amount: "11250.00", currency: "BRL" },
@@ -312,6 +318,119 @@ describe("CarteiraPage — cadastro e exclusão", () => {
         maturityDate: "2027-01-01",
       }),
     });
+  });
+
+  const cdiSummary: PortfolioSummaryDTO = {
+    ...summaryWithCdb,
+    totalCurrent: { amount: "10265.98", currency: "BRL" },
+    totalPnl: { amount: "265.98", currency: "BRL" },
+    cdbs: [
+      {
+        id: "cdb-2",
+        principal: { amount: "10000.00", currency: "BRL" },
+        indexer: "CDI",
+        cdiPercent: "110.00",
+        estimatedValue: { amount: "10265.98", currency: "BRL" },
+        pnl: { amount: "265.98", currency: "BRL" },
+      },
+    ],
+  };
+
+  function openCdiForm() {
+    fireEvent.click(screen.getAllByRole("button", { name: "Cadastrar CDB" })[0]);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Indexador"), { target: { value: "CDI" } });
+    fireEvent.change(within(dialog).getByLabelText("Valor aplicado (BRL)"), { target: { value: "1000000" } });
+    fireEvent.change(within(dialog).getByLabelText("Data de início"), { target: { value: "2026-09-17" } });
+    fireEvent.change(within(dialog).getByLabelText("Data de vencimento"), { target: { value: "2027-09-17" } });
+    return dialog;
+  }
+
+  it("formulário abre com prefixado e troca o campo de taxa por % do CDI", async () => {
+    mockRequest.mockResolvedValueOnce(json(200, emptySummary));
+    renderHub();
+    await screen.findByText(/ainda não há posições/i);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Cadastrar CDB" })[0]);
+    const dialog = screen.getByRole("dialog");
+    expect((within(dialog).getByLabelText("Indexador") as HTMLSelectElement).value).toBe("PREFIXED");
+    expect(within(dialog).getByLabelText(/Taxa anual/i)).toBeDefined();
+    expect(within(dialog).queryByLabelText("% do CDI")).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText("Indexador"), { target: { value: "CDI" } });
+    expect(within(dialog).getByLabelText("% do CDI")).toBeDefined();
+    expect(within(dialog).queryByLabelText(/Taxa anual/i)).toBeNull();
+  });
+
+  it("cadastra CDB CDI enviando indexer e cdiPercent com duas casas, sem annualRate", async () => {
+    mockRequest
+      .mockResolvedValueOnce(json(200, emptySummary))
+      .mockResolvedValueOnce(json(201, { id: "cdb-2" }))
+      .mockResolvedValueOnce(json(200, cdiSummary));
+    renderHub();
+    await screen.findByText(/ainda não há posições/i);
+
+    const dialog = openCdiForm();
+    fireEvent.change(within(dialog).getByLabelText("% do CDI"), { target: { value: "110" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar CDB" }));
+
+    const cdbsSection = await screen.findByRole("region", { name: "CDBs" });
+    expect(within(cdbsSection).getByText("110% do CDI")).toBeDefined();
+    expect(within(cdbsSection).getAllByText(/estimado/i).length).toBeGreaterThanOrEqual(1);
+    expect(mockRequest).toHaveBeenCalledWith("/api/v1/investments/cdbs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        principal: { amount: "10000.00", currency: "BRL" },
+        indexer: "CDI",
+        cdiPercent: "110.00",
+        startDate: "2026-09-17",
+        maturityDate: "2027-09-17",
+      }),
+    });
+  });
+
+  it.each(["", "0", "-5", "300,01", "abc"])("percentual do CDI %j bloqueia o envio", async (value) => {
+    mockRequest.mockResolvedValueOnce(json(200, emptySummary));
+    renderHub();
+    await screen.findByText(/ainda não há posições/i);
+
+    const dialog = openCdiForm();
+    fireEvent.change(within(dialog).getByLabelText("% do CDI"), { target: { value } });
+    fireEvent.submit(within(dialog).getByRole("button", { name: "Salvar CDB" }).closest("form")!);
+
+    expect(await within(dialog).findByText(/percentual do CDI/i)).toBeDefined();
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("início anterior à série (400) mostra o erro da API e mantém o formulário aberto", async () => {
+    mockRequest
+      .mockResolvedValueOnce(json(200, emptySummary))
+      .mockResolvedValueOnce(
+        json(400, {
+          title: "Início anterior à série do CDI",
+          detail: "A data de início de um CDB CDI não pode ser anterior a 2023-01-01",
+          code: "CDB_CDI_START_BEFORE_SERIES",
+        }),
+      );
+    renderHub();
+    await screen.findByText(/ainda não há posições/i);
+
+    const dialog = openCdiForm();
+    fireEvent.change(within(dialog).getByLabelText("Data de início"), { target: { value: "2022-12-30" } });
+    fireEvent.change(within(dialog).getByLabelText("% do CDI"), { target: { value: "100" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar CDB" }));
+
+    expect(await within(dialog).findByText(/anterior a 2023-01-01/)).toBeDefined();
+    expect(screen.getByRole("dialog")).toBeDefined();
+  });
+
+  it("item prefixado mostra o rótulo Prefixado", async () => {
+    mockRequest.mockResolvedValueOnce(json(200, summaryWithCdb));
+    renderHub();
+
+    const cdbsSection = await screen.findByRole("region", { name: "CDBs" });
+    expect(within(cdbsSection).getByText("Prefixado")).toBeDefined();
   });
 
   it("exclui lote de ação após confirmação de risco e atualiza o resumo", async () => {

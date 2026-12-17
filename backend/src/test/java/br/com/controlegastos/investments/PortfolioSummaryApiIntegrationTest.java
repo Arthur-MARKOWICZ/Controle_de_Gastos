@@ -164,11 +164,52 @@ class PortfolioSummaryApiIntegrationTest {
                 .andExpect(jsonPath("$.complete").value(true))
                 .andExpect(jsonPath("$.cdbs.length()").value(1))
                 .andExpect(jsonPath("$.cdbs[0].principal.amount").value("10000.00"))
+                .andExpect(jsonPath("$.cdbs[0].indexer").value("PREFIXED"))
+                .andExpect(jsonPath("$.cdbs[0].cdiPercent").value(nullValue()))
                 .andExpect(jsonPath("$.cdbs[0].estimatedValue.amount").value("11250.00"))
                 .andExpect(jsonPath("$.cdbs[0].pnl.amount").value("1250.00"))
                 .andExpect(jsonPath("$.totalCost.amount").value("10000.00"))
                 .andExpect(jsonPath("$.totalCurrent.amount").value("11250.00"))
                 .andExpect(jsonPath("$.totalPnl.amount").value("1250.00"));
+    }
+
+    @Test
+    @DisplayName("CDB CDI entra no resumo com indexer, cdiPercent, estimado 10265.98 e pnl 265.98")
+    void cdiCdbContributesToSummary() throws Exception {
+        String titular = token("resumo-cdb-cdi@example.com");
+        createCdb(titular, Map.of(
+                "principal", Map.of("amount", "10000.00", "currency", "BRL"),
+                "indexer", "CDI", "cdiPercent", "110.00",
+                "startDate", "2026-09-17", "maturityDate", "2027-09-17"));
+
+        summary(titular)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cdbs[0].indexer").value("CDI"))
+                .andExpect(jsonPath("$.cdbs[0].cdiPercent").value("110.00"))
+                .andExpect(jsonPath("$.cdbs[0].estimatedValue.amount").value("10265.98"))
+                .andExpect(jsonPath("$.cdbs[0].pnl.amount").value("265.98"))
+                .andExpect(jsonPath("$.totalCurrent.amount").value("10265.98"))
+                .andExpect(jsonPath("$.totalPnl.amount").value("265.98"));
+    }
+
+    @Test
+    @DisplayName("resumo com CDB CDI e a série do CDI vazia responde 503 CDI_SERIES_UNAVAILABLE, não 500")
+    void cdiCdbWithEmptySeriesIs503() throws Exception {
+        String titular = token("resumo-serie-vazia@example.com");
+        createCdb(titular, Map.of(
+                "principal", Map.of("amount", "10000.00", "currency", "BRL"),
+                "indexer", "CDI", "cdiPercent", "110.00",
+                "startDate", "2026-09-17", "maturityDate", "2027-09-17"));
+        var saved = jdbc.queryForList("SELECT start_date, daily_percent FROM cdi_rate_period");
+        jdbc.update("DELETE FROM cdi_rate_period");
+        try {
+            summary(titular)
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("CDI_SERIES_UNAVAILABLE"));
+        } finally {
+            saved.forEach(row -> jdbc.update("INSERT INTO cdi_rate_period (start_date, daily_percent) VALUES (?, ?)",
+                    row.get("start_date"), row.get("daily_percent")));
+        }
     }
 
     @Test

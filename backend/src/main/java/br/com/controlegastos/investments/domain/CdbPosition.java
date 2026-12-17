@@ -6,6 +6,8 @@ import ch.obermuhlner.math.big.BigDecimalMath;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -17,7 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Posição de CDB prefixado do titular; o estimado é recalculado na leitura (ADR-0034). */
+/** Posição de CDB (prefixado ou % do CDI) do titular; o estimado é recalculado na leitura (ADR-0034, ADR-0039). */
 @Entity
 @Table(name = "cdb_position")
 public class CdbPosition {
@@ -34,8 +36,15 @@ public class CdbPosition {
     @Column(nullable = false, precision = Money.PRECISION, scale = Money.SCALE)
     private Money principal;
 
-    @Column(name = "annual_rate", nullable = false, precision = 7, scale = 4)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8)
+    private Indexer indexer;
+
+    @Column(name = "annual_rate", precision = 7, scale = 4)
     private BigDecimal annualRate;
+
+    @Column(name = "cdi_percent", precision = 5, scale = 2)
+    private BigDecimal cdiPercent;
 
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
@@ -55,8 +64,30 @@ public class CdbPosition {
     public static CdbPosition register(UUID ownerId, Money principal, AnnualRate annualRate,
                                        LocalDate startDate, LocalDate maturityDate,
                                        LocalDate today, Instant now) {
-        Objects.requireNonNull(ownerId, "O titular é obrigatório");
         Objects.requireNonNull(annualRate, "A taxa anual é obrigatória");
+        CdbPosition position = create(ownerId, principal, startDate, maturityDate, today, now);
+        position.indexer = Indexer.PREFIXED;
+        position.annualRate = annualRate.value();
+        return position;
+    }
+
+    /** CDB pós-fixado: o início não pode ser anterior ao primeiro período do CDI conhecido. */
+    public static CdbPosition registerCdi(UUID ownerId, Money principal, CdiPercent cdiPercent,
+                                          LocalDate startDate, LocalDate maturityDate, CdiRates rates,
+                                          LocalDate today, Instant now) {
+        Objects.requireNonNull(cdiPercent, "O percentual do CDI é obrigatório");
+        if (startDate != null && startDate.isBefore(rates.firstStart())) {
+            throw new CdiStartBeforeSeriesException(rates.firstStart());
+        }
+        CdbPosition position = create(ownerId, principal, startDate, maturityDate, today, now);
+        position.indexer = Indexer.CDI;
+        position.cdiPercent = cdiPercent.value();
+        return position;
+    }
+
+    private static CdbPosition create(UUID ownerId, Money principal, LocalDate startDate,
+                                      LocalDate maturityDate, LocalDate today, Instant now) {
+        Objects.requireNonNull(ownerId, "O titular é obrigatório");
         if (principal == null || principal.compareTo(Money.zero()) <= 0) {
             throw new IllegalArgumentException("O principal deve ser maior que zero");
         }
@@ -70,11 +101,27 @@ public class CdbPosition {
         position.id = UUID.randomUUID();
         position.ownerId = ownerId;
         position.principal = principal;
-        position.annualRate = annualRate.value();
         position.startDate = startDate;
         position.maturityDate = maturityDate;
         position.createdAt = Objects.requireNonNull(now);
         return position;
+    }
+
+    /** Estimado na data de referência, pela regra do indexador da posição. */
+    public Money estimatedValue(LocalDate today, CdiRates rates) {
+        return indexer == Indexer.CDI ? estimatedCdi(today, rates) : estimatedValue(today);
+    }
+
+    /**
+     * CDI: principal × Π (1 + %CDI/100 × CDI do dia/100) por dia útil de início até
+     * {@code min(today, maturityDate)} exclusive. Arredonda só o resultado (HALF_EVEN).
+     */
+    private Money estimatedCdi(LocalDate today, CdiRates rates) {
+        LocalDate accrualEnd = today.isBefore(maturityDate) ? today : maturityDate;
+        BigDecimal factor = rates.growthFactor(startDate, accrualEnd, cdiPercent);
+        BigDecimal estimated = principal.amount().multiply(factor, MathContext.DECIMAL128)
+                .setScale(Money.SCALE, RoundingMode.HALF_EVEN);
+        return Money.brl(estimated);
     }
 
     /**
@@ -83,6 +130,9 @@ public class CdbPosition {
      */
     public Money estimatedValue(LocalDate today) {
         Objects.requireNonNull(today, "A data de referência é obrigatória");
+        if (indexer != Indexer.PREFIXED) {
+            throw new IllegalStateException("O estimado de um CDB CDI exige a série do CDI");
+        }
         LocalDate accrualEnd = today.isBefore(maturityDate) ? today : maturityDate;
         long days = ChronoUnit.DAYS.between(startDate, accrualEnd);
         if (days <= 0) {
@@ -108,8 +158,18 @@ public class CdbPosition {
         return principal;
     }
 
+    public Indexer indexer() {
+        return indexer;
+    }
+
+    /** Decimal com quatro casas; nulo no CDI. */
     public BigDecimal annualRate() {
         return annualRate;
+    }
+
+    /** Percentual com duas casas; nulo no prefixado. */
+    public BigDecimal cdiPercent() {
+        return cdiPercent;
     }
 
     public LocalDate startDate() {

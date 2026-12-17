@@ -13,7 +13,10 @@ import br.com.controlegastos.investments.domain.B3Ticker;
 import br.com.controlegastos.investments.domain.CdbPosition;
 import br.com.controlegastos.investments.domain.StockLot;
 import br.com.controlegastos.investments.domain.StockQuote;
+import br.com.controlegastos.investments.domain.CdiPercent;
+import br.com.controlegastos.investments.domain.RealCdiRates;
 import br.com.controlegastos.investments.infrastructure.CdbPositionRepository;
+import br.com.controlegastos.investments.infrastructure.CdiRatePeriodRepository;
 import br.com.controlegastos.investments.infrastructure.StockLotRepository;
 import br.com.controlegastos.investments.infrastructure.StockQuoteRepository;
 import br.com.controlegastos.shared.money.Money;
@@ -41,6 +44,7 @@ class PortfolioSummaryServiceTest {
     @Mock StockLotRepository lots;
     @Mock StockQuoteRepository quotes;
     @Mock CdbPositionRepository cdbs;
+    @Mock CdiRatePeriodRepository cdiPeriods;
     @Mock AuthenticationService authentication;
     @Mock QuoteProvider provider;
 
@@ -49,7 +53,7 @@ class PortfolioSummaryServiceTest {
     @BeforeEach
     void setUp() {
         service = new PortfolioSummaryService(
-                lots, quotes, cdbs, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
+                lots, quotes, cdbs, cdiPeriods, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -101,6 +105,27 @@ class PortfolioSummaryServiceTest {
         assertThat(summary.complete()).isFalse();
         verify(quotes, times(1)).findAllById(any());
         verifyNoInteractions(provider);
+    }
+
+    @Test
+    void summarizeEstimatesCdiCdbFromTheSeriesLoadedOnce() {
+        CdbPosition a = CdbPosition.registerCdi(OWNER, Money.brl("10000.00"), CdiPercent.of("110.00"),
+                LocalDate.parse("2026-09-17"), LocalDate.parse("2027-09-17"), RealCdiRates.all(), TODAY, NOW);
+        CdbPosition b = CdbPosition.registerCdi(OWNER, Money.brl("10000.00"), CdiPercent.of("100.00"),
+                LocalDate.parse("2026-09-17"), LocalDate.parse("2027-09-17"), RealCdiRates.all(), TODAY, NOW);
+        when(authentication.currentUserId()).thenReturn(OWNER);
+        when(lots.findListing(OWNER)).thenReturn(List.of());
+        when(cdbs.findListing(OWNER)).thenReturn(List.of(a, b));
+        when(cdiPeriods.findAll()).thenReturn(List.of(
+                new br.com.controlegastos.investments.domain.CdiRatePeriod(
+                        LocalDate.parse("2026-09-17"), new java.math.BigDecimal("0.050788"))));
+
+        PortfolioSummary summary = service.summarize();
+
+        assertThat(summary.cdbs()).extracting(PortfolioCdbPosition::estimatedValue)
+                .containsExactly(Money.brl("10265.98"), Money.brl("10241.51"));
+        assertThat(summary.totalPnl()).isEqualTo(Money.brl("507.49"));
+        verify(cdiPeriods, times(1)).findAll();
     }
 
     private static StockQuote quote(String ticker, String price) {

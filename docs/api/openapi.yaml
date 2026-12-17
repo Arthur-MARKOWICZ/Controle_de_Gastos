@@ -1253,7 +1253,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/SummaryResponse"
+                $ref: "#/components/schemas/PortfolioSummaryResponse"
   /api/v1/income/history:
     get:
       tags:
@@ -1796,7 +1796,11 @@ components:
           format: uuid
         principal:
           $ref: "#/components/schemas/Dto"
+        indexer:
+          type: string
         annualRate:
+          type: string
+        cdiPercent:
           type: string
         startDate:
           type: string
@@ -2314,6 +2318,80 @@ components:
         changedAt:
           type: string
           format: date-time
+    CdbResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        principal:
+          $ref: "#/components/schemas/Dto"
+        indexer:
+          type: string
+        cdiPercent:
+          type: string
+        estimatedValue:
+          $ref: "#/components/schemas/Dto"
+        pnl:
+          $ref: "#/components/schemas/Dto"
+    LotResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          format: int64
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        acquisitionCost:
+          $ref: "#/components/schemas/Dto"
+        purchaseDate:
+          type: string
+        currentValue:
+          $ref: "#/components/schemas/Dto"
+        pnl:
+          $ref: "#/components/schemas/Dto"
+    PortfolioSummaryResponse:
+      type: object
+      properties:
+        complete:
+          type: boolean
+        totalCost:
+          $ref: "#/components/schemas/Dto"
+        totalCurrent:
+          $ref: "#/components/schemas/Dto"
+        totalPnl:
+          $ref: "#/components/schemas/Dto"
+        stocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockResponse"
+        cdbs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CdbResponse"
+    StockResponse:
+      type: object
+      properties:
+        ticker:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+        averagePrice:
+          $ref: "#/components/schemas/Dto"
+        acquisitionCost:
+          $ref: "#/components/schemas/Dto"
+        currentValue:
+          $ref: "#/components/schemas/Dto"
+        pnl:
+          $ref: "#/components/schemas/Dto"
+        lots:
+          type: array
+          items:
+            $ref: "#/components/schemas/LotResponse"
     HistoryItem:
       type: object
       properties:

@@ -14,3 +14,9 @@ spring:
 springdoc:
   api-docs:
     enabled: true
+
+# ADR-0039: nenhum teste chama o BCB; "-" desliga o job do CDI.
+app:
+  investments:
+    cdi:
+      cron: "-"

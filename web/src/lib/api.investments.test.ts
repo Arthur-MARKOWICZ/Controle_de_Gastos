@@ -42,6 +42,8 @@ describe("API de investimentos (carteira)", () => {
         {
           id: "cdb-1",
           principal: { amount: "10000.00", currency: "BRL" },
+          indexer: "PREFIXED" as const,
+          cdiPercent: null,
           estimatedValue: { amount: "11250.00", currency: "BRL" },
           pnl: { amount: "1250.00", currency: "BRL" },
         },
@@ -99,7 +101,9 @@ describe("API de investimentos (carteira)", () => {
     const created = {
       id: "cdb-1",
       principal: { amount: "10000.00", currency: "BRL" as const },
+      indexer: "PREFIXED" as const,
       annualRate: "0.1250",
+      cdiPercent: null,
       startDate: "2026-01-01",
       maturityDate: "2027-01-01",
       estimatedValue: { amount: "10100.00", currency: "BRL" as const },
@@ -113,6 +117,31 @@ describe("API de investimentos (carteira)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+  });
+
+  it("cadastra CDB CDI com indexer e cdiPercent em percentual, sem annualRate", async () => {
+    const payload = {
+      principal: { amount: "10000.00", currency: "BRL" as const },
+      indexer: "CDI" as const,
+      cdiPercent: "110.00",
+      startDate: "2026-09-17",
+      maturityDate: "2027-09-17",
+    };
+    const created = {
+      id: "cdb-2",
+      principal: payload.principal,
+      indexer: "CDI" as const,
+      annualRate: null,
+      cdiPercent: "110.00",
+      startDate: "2026-09-17",
+      maturityDate: "2027-09-17",
+      estimatedValue: { amount: "10265.98", currency: "BRL" as const },
+      createdAt: "2026-11-26T12:00:00Z",
+    };
+    const { api, request } = clientReturning(json(201, created));
+
+    await expect(api.registerCdb(payload)).resolves.toEqual(created);
+    expect(JSON.parse(request.mock.calls[0][1].body as string)).not.toHaveProperty("annualRate");
   });
 
   it("exclui CDB via DELETE /api/v1/investments/cdbs/{id}", async () => {

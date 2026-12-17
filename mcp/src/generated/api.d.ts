@@ -1228,7 +1228,9 @@ export interface components {
             /** Format: uuid */
             id?: string;
             principal?: components["schemas"]["Dto"];
+            indexer?: string;
             annualRate?: string;
+            cdiPercent?: string;
             startDate?: string;
             maturityDate?: string;
             estimatedValue?: components["schemas"]["Dto"];
@@ -1482,6 +1484,44 @@ export interface components {
             previousDescription?: string;
             /** Format: date-time */
             changedAt?: string;
+        };
+        CdbResponse: {
+            /** Format: uuid */
+            id?: string;
+            principal?: components["schemas"]["Dto"];
+            indexer?: string;
+            cdiPercent?: string;
+            estimatedValue?: components["schemas"]["Dto"];
+            pnl?: components["schemas"]["Dto"];
+        };
+        LotResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: int64 */
+            quantity?: number;
+            unitPrice?: components["schemas"]["Dto"];
+            acquisitionCost?: components["schemas"]["Dto"];
+            purchaseDate?: string;
+            currentValue?: components["schemas"]["Dto"];
+            pnl?: components["schemas"]["Dto"];
+        };
+        PortfolioSummaryResponse: {
+            complete?: boolean;
+            totalCost?: components["schemas"]["Dto"];
+            totalCurrent?: components["schemas"]["Dto"];
+            totalPnl?: components["schemas"]["Dto"];
+            stocks?: components["schemas"]["StockResponse"][];
+            cdbs?: components["schemas"]["CdbResponse"][];
+        };
+        StockResponse: {
+            ticker?: string;
+            /** Format: int64 */
+            quantity?: number;
+            averagePrice?: components["schemas"]["Dto"];
+            acquisitionCost?: components["schemas"]["Dto"];
+            currentValue?: components["schemas"]["Dto"];
+            pnl?: components["schemas"]["Dto"];
+            lots?: components["schemas"]["LotResponse"][];
         };
         HistoryItem: {
             /** Format: uuid */
@@ -3094,7 +3134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SummaryResponse"];
+                    "*/*": components["schemas"]["PortfolioSummaryResponse"];
                 };
             };
         };
