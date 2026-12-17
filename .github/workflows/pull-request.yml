@@ -292,3 +292,30 @@ jobs:
         run: |
           set -Eeuo pipefail
           pnpm exec lefthook validate
+
+  # Portão único para a proteção de branch. Marque apenas "pr-validado" como
+  # check obrigatório: assim dá para adicionar, renomear ou remover jobs acima
+  # sem reconfigurar as settings do repositório. `if: always()` faz este job
+  # rodar mesmo quando algum anterior falha, senão ele ficaria eternamente
+  # pendente e travaria o merge em vez de reprová-lo.
+  pr-validado:
+    name: pr-validado
+    needs: [backend, web, mobile, configuracao]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Exigir sucesso de todos os jobs
+        env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -Eeuo pipefail
+          echo "Resultados dos jobs: $RESULTADOS"
+          for resultado in $RESULTADOS; do
+            if [ "$resultado" != "success" ]; then
+              echo "Pelo menos um job não passou (resultado: $resultado)." >&2
+              exit 1
+            fi
+          done
+          echo "Todos os jobs passaram."
