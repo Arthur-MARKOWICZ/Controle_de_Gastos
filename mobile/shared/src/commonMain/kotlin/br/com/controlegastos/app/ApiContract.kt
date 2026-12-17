@@ -21,6 +21,7 @@ object ApiErrorCode {
     const val ENVELOPE_NOT_FOUND = "ENVELOPE_NOT_FOUND"
     const val LEDGER_ENTRY_NOT_FOUND = "LEDGER_ENTRY_NOT_FOUND"
     const val FORBIDDEN = "FORBIDDEN"
+    const val GOAL_RESET_NOT_ALLOWED = "GOAL_RESET_NOT_ALLOWED"
     const val LAST_LOGIN_METHOD = "LAST_LOGIN_METHOD"
     const val PASSWORD_ALREADY_SET = "PASSWORD_ALREADY_SET"
     const val TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS"
@@ -48,6 +49,7 @@ fun describeFailure(cause: Throwable, fallback: String): String = when {
         "Você ainda não configurou a renda deste mês."
     cause.code == ApiErrorCode.ENVELOPE_NOT_FOUND -> "Esta verba não existe mais."
     cause.code == ApiErrorCode.LEDGER_ENTRY_NOT_FOUND -> "Este lançamento não existe mais."
+    cause.code == ApiErrorCode.GOAL_RESET_NOT_ALLOWED -> "Nada pendente a reiniciar."
     cause.code == ApiErrorCode.FORBIDDEN -> "Só quem criou a verba pode fazer isso."
     cause.code == ApiErrorCode.TOO_MANY_ATTEMPTS -> "Tentativas demais. Espere um pouco e tente de novo."
     // 401 por senha de confirmação errada não é sessão expirada: a sessão continua válida.

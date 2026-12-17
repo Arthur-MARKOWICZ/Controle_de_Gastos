@@ -127,6 +127,9 @@ interface EnvelopeGateway {
     suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView
     suspend fun archiveEnvelope(id: String)
 
+    /** `POST /envelopes/{id}/reset-goal`: descarta o pendente da meta de aporte; 409 se nada pendente. */
+    suspend fun resetGoal(id: String)
+
     /** `PUT /envelopes/uncategorized`: devolve a verba "Sem categoria", criada se preciso. */
     suspend fun ensureUncategorized(): EnvelopeView
 }

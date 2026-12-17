@@ -10,7 +10,7 @@ describe("Glossary", () => {
     render(<Glossary />);
 
     const core = within(screen.getByLabelText("Conceitos centrais"));
-    expect(core.getAllByRole("term").map((t) => t.textContent)).toEqual(["Verba", "Não alocado", "Saldo acumulado"]);
+    expect(core.getAllByRole("term").map((t) => t.textContent)).toEqual(["Verba", "Não alocado", "Saldo acumulado", "Reiniciar meta"]);
   });
 
   it("explica os cinco tipos de verba aceitos pela API", () => {
@@ -18,6 +18,17 @@ describe("Glossary", () => {
 
     const types = within(screen.getByLabelText("Tipos de verba"));
     expect(types.getAllByRole("term")).toHaveLength(5);
+  });
+
+  it("explica que a meta de aporte acumula por mês e como reiniciá-la", () => {
+    render(<Glossary />);
+
+    const goal = screen.getByText("Meta de aporte").closest("div");
+    expect(goal?.textContent).toMatch(/acumula mês a mês/);
+    const reset = screen.getByText("Reiniciar meta").closest("div");
+    expect(reset?.textContent).toMatch(/descarta o pendente/);
+    expect(reset?.textContent).toMatch(/mês atual/);
+    expect(reset?.textContent).toMatch(/lançamentos/);
   });
 
   it("todo termo tem uma descrição não vazia", () => {

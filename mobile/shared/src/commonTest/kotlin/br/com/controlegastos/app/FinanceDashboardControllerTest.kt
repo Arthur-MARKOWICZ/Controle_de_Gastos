@@ -29,6 +29,33 @@ class FinanceDashboardControllerTest {
     }
 
     @Test
+    fun `resets a goal through the gateway and reloads the month`() = runSuspend {
+        val ledger = FakeLedgerGateway(dashboard())
+        val envelopes = FakeResetGateway()
+        val controller = FinanceDashboardController(ledger, SEPTEMBER, envelopes)
+        controller.refresh()
+
+        controller.resetGoal("goal-1")
+
+        assertEquals(listOf("goal-1"), envelopes.reset)
+        assertEquals(2, ledger.loads)
+    }
+
+    @Test
+    fun `keeps the card and explains a 409 when there is nothing pending to reset`() = runSuspend {
+        val ledger = FakeLedgerGateway(dashboard())
+        val envelopes = FakeResetGateway(ApiException(409, "GOAL_RESET_NOT_ALLOWED", "Nada pendente a reiniciar"))
+        val controller = FinanceDashboardController(ledger, SEPTEMBER, envelopes)
+        controller.refresh()
+
+        val failure = runCatching { controller.resetGoal("goal-1") }.exceptionOrNull()
+
+        assertTrue(failure is ApiException)
+        assertEquals("Nada pendente a reiniciar.", describeFailure(failure, "falhou"))
+        assertEquals(1, ledger.loads)
+    }
+
+    @Test
     fun `loads the financial dashboard from the gateway`() = runSuspend {
         val gateway = FakeLedgerGateway(dashboard())
         val controller = FinanceDashboardController(gateway, SEPTEMBER)
@@ -308,6 +335,15 @@ class FinanceDashboardControllerTest {
             ),
         ),
     )
+}
+
+private class FakeResetGateway(private val failure: Throwable? = null) : EnvelopeGateway by UnavailableGateway {
+    val reset = mutableListOf<String>()
+
+    override suspend fun resetGoal(id: String) {
+        failure?.let { throw it }
+        reset += id
+    }
 }
 
 private class FakeUncategorizedGateway(private val failure: Throwable? = null) : EnvelopeGateway by UnavailableGateway {

@@ -8,6 +8,7 @@ internal enum class EnvelopeAction(val label: String) {
     PARTICIPANTS("Participantes"),
     RECURRING("Recorrências"),
     EDIT("Editar"),
+    RESET_GOAL("Reiniciar meta"),
     ARCHIVE("Encerrar"),
 }
 
@@ -44,12 +45,18 @@ internal fun envelopeCardActions(envelope: EnvelopeView): EnvelopeCardActions {
             EnvelopeAction.PARTICIPANTS,
             EnvelopeAction.RECURRING,
             EnvelopeAction.EDIT,
-            EnvelopeAction.ARCHIVE,
-        )
+        ) + listOfNotNull(EnvelopeAction.RESET_GOAL.takeIf { canResetGoal(envelope) }) + EnvelopeAction.ARCHIVE
     } else {
         listOf(EnvelopeAction.ENTRIES)
     }
     return EnvelopeCardActions(primary, menu)
+}
+
+/** Só o dono de uma meta de aporte com pendente positivo; o servidor continua sendo a autoridade (409). */
+internal fun canResetGoal(envelope: EnvelopeView): Boolean {
+    val goal = envelope.goalProgress
+    return envelope.isOwner && envelope.purpose == EnvelopePurpose.GOAL.api && goal != null &&
+        goal.remainingAmount.cents > 0
 }
 
 /** Opção fixa "Sem categoria" da folha; vira a verba de sistema real só ao confirmar. */

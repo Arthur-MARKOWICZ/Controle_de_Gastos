@@ -18,6 +18,11 @@ const CORE_TERMS = [
     description:
       "O que sobrou ao longo dos meses (renda menos gastos). Mostra o resultado contínuo, não só o mês atual.",
   },
+  {
+    term: "Reiniciar meta",
+    description:
+      "Na meta de aporte, descarta o pendente acumulado e volta a contar a partir do mês atual. Os lançamentos anteriores são mantidos.",
+  },
 ] as const;
 
 const ENTRIES = [
@@ -34,7 +39,7 @@ const ENTRIES = [
   {
     purpose: "GOAL",
     label: "Meta de aporte",
-    description: "Faça aportes de pelo menos o valor planejado a cada mês, como investimentos.",
+    description: "O valor planejado acumula mês a mês até os aportes cobrirem o total, como em investimentos.",
   },
   {
     purpose: "SAVINGS_TARGET",

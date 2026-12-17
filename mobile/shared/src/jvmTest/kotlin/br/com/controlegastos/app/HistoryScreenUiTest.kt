@@ -71,6 +71,7 @@ private class RecordingEnvelopeGateway : EnvelopeGateway {
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error("não usado")
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error("não usado")
     override suspend fun archiveEnvelope(id: String) = error("não usado")
+    override suspend fun resetGoal(id: String) = error("não usado")
 }
 
 private class RecordingHistoryGateway : LedgerGateway {

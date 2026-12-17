@@ -466,6 +466,11 @@ export function createApiClient(authClient: AuthClient) {
         .request(`/api/v1/envelopes/${encodeURIComponent(id)}/archive`, { method: "POST" })
         .then(handleResponse<void>);
     },
+    resetGoal(id: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(id)}/reset-goal`, { method: "POST" })
+        .then(handleResponse<void>);
+    },
     getEntries(envelopeId: string, month?: string): Promise<{ items: LedgerEntryDTO[]; page: number; size: number; hasNext: boolean }> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
       return authClient

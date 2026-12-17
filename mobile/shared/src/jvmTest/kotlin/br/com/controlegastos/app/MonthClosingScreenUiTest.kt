@@ -76,6 +76,7 @@ class MonthClosingScreenUiTest {
         override suspend fun createEnvelope(envelope: NewEnvelope) = error("não usado")
         override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit) = error("não usado")
         override suspend fun archiveEnvelope(id: String) = error("não usado")
+        override suspend fun resetGoal(id: String) = error("não usado")
     }
 
     @Test

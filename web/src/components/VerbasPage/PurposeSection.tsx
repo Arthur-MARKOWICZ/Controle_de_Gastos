@@ -22,6 +22,7 @@ type Props = {
   onManageRecurring?: (e: EnvelopeDTO) => void;
   onArchive: (e: EnvelopeDTO) => void;
   onToggleWealthAllocation: (e: EnvelopeDTO) => void;
+  onResetGoal?: (e: EnvelopeDTO) => Promise<void>;
   onCreate: (purpose: Purpose) => void;
 };
 
@@ -34,6 +35,7 @@ export function PurposeSection({
   onManageRecurring,
   onArchive,
   onToggleWealthAllocation,
+  onResetGoal,
   onCreate,
 }: Props) {
   const meta = PURPOSE_META[purpose];
@@ -80,6 +82,7 @@ export function PurposeSection({
               onManageRecurring={onManageRecurring}
               onArchive={onArchive}
               onToggleWealthAllocation={onToggleWealthAllocation}
+              onResetGoal={onResetGoal}
             />
           ))}
         </ul>

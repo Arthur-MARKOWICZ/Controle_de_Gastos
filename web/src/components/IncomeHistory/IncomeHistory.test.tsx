@@ -65,7 +65,7 @@ describe("IncomeHistory", () => {
 });
 
 function item(id: string, amount: string) {
-  return { id, amount, currency: "BRL", effectiveFrom: "2026-08", changedAt: "2026-08-01T12:00:00Z", changedBy: "u1" };
+  return { id, amount, currency: "BRL" as const, effectiveFrom: "2026-08", changedAt: "2026-08-01T12:00:00Z", changedBy: "u1" };
 }
 
 function page(items: ReturnType<typeof item>[], hasNext: boolean) {
