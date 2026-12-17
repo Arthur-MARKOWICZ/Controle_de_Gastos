@@ -698,7 +698,13 @@ class AndroidApiGateway(
             "/api/v1/investments/cdbs",
             jsonBody = JSONObject()
                 .put("principal", moneyJson(input.principal))
-                .put("annualRate", input.annualRate)
+                .apply {
+                    if (input.indexer == CdbIndexer.CDI) {
+                        put("indexer", input.indexer.name).put("cdiPercent", input.cdiPercent)
+                    } else {
+                        put("annualRate", input.annualRate)
+                    }
+                }
                 .put("startDate", input.startDate)
                 .put("maturityDate", input.maturityDate)
                 .toString(),
@@ -707,7 +713,9 @@ class AndroidApiGateway(
         return CdbPositionView(
             id = body.getString("id"),
             principal = money(body.getJSONObject("principal")),
-            annualRate = body.getString("annualRate"),
+            indexer = cdbIndexer(body),
+            annualRate = body.optStringOrNull("annualRate"),
+            cdiPercent = body.optStringOrNull("cdiPercent"),
             startDate = body.getString("startDate"),
             maturityDate = body.getString("maturityDate"),
             estimatedValue = money(body.getJSONObject("estimatedValue")),
@@ -740,9 +748,15 @@ class AndroidApiGateway(
         },
     )
 
+    /** Tolerante a API mais antiga ou mais nova: indexador ausente ou desconhecido vira PREFIXED. */
+    private fun cdbIndexer(json: JSONObject): CdbIndexer =
+        CdbIndexer.entries.firstOrNull { it.name == json.optString("indexer") } ?: CdbIndexer.PREFIXED
+
     private fun readPortfolioCdb(json: JSONObject) = PortfolioCdbPositionView(
         id = json.getString("id"),
         principal = money(json.getJSONObject("principal")),
+        indexer = cdbIndexer(json),
+        cdiPercent = json.optStringOrNull("cdiPercent"),
         estimatedValue = money(json.getJSONObject("estimatedValue")),
         pnl = money(json.getJSONObject("pnl")),
     )

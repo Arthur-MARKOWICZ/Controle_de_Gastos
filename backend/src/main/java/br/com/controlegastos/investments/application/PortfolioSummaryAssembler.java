@@ -42,6 +42,7 @@ public final class PortfolioSummaryAssembler {
         Money estimated = view.estimatedValue();
         Money principal = view.position().principal();
         return new PortfolioCdbPosition(
-                view.position().id(), principal, estimated, estimated.subtract(principal));
+                view.position().id(), principal, view.position().indexer(), view.position().cdiPercent(),
+                estimated, estimated.subtract(principal));
     }
 }

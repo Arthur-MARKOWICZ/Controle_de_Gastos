@@ -4,6 +4,8 @@ import br.com.controlegastos.investments.application.CdbPositionService;
 import br.com.controlegastos.investments.application.CdbPositionView;
 import br.com.controlegastos.investments.domain.AnnualRate;
 import br.com.controlegastos.investments.domain.CdbPosition;
+import br.com.controlegastos.investments.domain.CdiPercent;
+import br.com.controlegastos.investments.domain.Indexer;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -47,22 +49,48 @@ class CdbPositionController {
     }
 
     private static CdbPositionService.Command command(JsonNode body) {
-        if (!body.has("annualRate") || !body.get("annualRate").isString()) {
-            throw new IllegalArgumentException("O campo annualRate é obrigatório");
+        Indexer indexer = indexer(body);
+        boolean hasRate = hasValue(body, "annualRate");
+        boolean hasPercent = hasValue(body, "cdiPercent");
+        if (indexer == Indexer.CDI && hasRate) {
+            throw new IllegalArgumentException("O campo annualRate não vale para CDB CDI");
         }
-        if (!body.has("startDate") || !body.get("startDate").isString()) {
-            throw new IllegalArgumentException("O campo startDate é obrigatório");
+        if (indexer == Indexer.PREFIXED && hasPercent) {
+            throw new IllegalArgumentException("O campo cdiPercent não vale para CDB prefixado");
         }
-        if (!body.has("maturityDate") || !body.get("maturityDate").isString()) {
-            throw new IllegalArgumentException("O campo maturityDate é obrigatório");
+        AnnualRate annualRate = null;
+        CdiPercent cdiPercent = null;
+        if (indexer == Indexer.CDI) {
+            cdiPercent = CdiPercent.of(requiredString(body, "cdiPercent"));
+        } else {
+            annualRate = AnnualRate.of(requiredString(body, "annualRate"));
         }
-        LocalDate startDate = parseDate(body.get("startDate").asString(), "startDate");
-        LocalDate maturityDate = parseDate(body.get("maturityDate").asString(), "maturityDate");
+        LocalDate startDate = parseDate(requiredString(body, "startDate"), "startDate");
+        LocalDate maturityDate = parseDate(requiredString(body, "maturityDate"), "maturityDate");
         return new CdbPositionService.Command(
-                MoneyJson.required(body, "principal"),
-                AnnualRate.of(body.get("annualRate").asString()),
-                startDate,
-                maturityDate);
+                MoneyJson.required(body, "principal"), indexer, annualRate, cdiPercent, startDate, maturityDate);
+    }
+
+    private static Indexer indexer(JsonNode body) {
+        if (!hasValue(body, "indexer")) return Indexer.PREFIXED;
+        JsonNode node = body.get("indexer");
+        if (node.isString()) {
+            for (Indexer candidate : Indexer.values()) {
+                if (candidate.name().equals(node.asString())) return candidate;
+            }
+        }
+        throw new IllegalArgumentException("O campo indexer deve ser PREFIXED ou CDI");
+    }
+
+    private static boolean hasValue(JsonNode body, String field) {
+        return body.has(field) && !body.get(field).isNull();
+    }
+
+    private static String requiredString(JsonNode body, String field) {
+        if (!hasValue(body, field) || !body.get(field).isString()) {
+            throw new IllegalArgumentException("O campo " + field + " é obrigatório");
+        }
+        return body.get(field).asString();
     }
 
     private static LocalDate parseDate(String raw, String field) {
@@ -76,7 +104,9 @@ class CdbPositionController {
     record CdbPositionResponse(
             UUID id,
             MoneyJson.Dto principal,
+            String indexer,
             String annualRate,
+            String cdiPercent,
             String startDate,
             String maturityDate,
             MoneyJson.Dto estimatedValue,
@@ -87,7 +117,9 @@ class CdbPositionController {
             return new CdbPositionResponse(
                     position.id(),
                     MoneyJson.Dto.of(position.principal()),
-                    position.annualRate().toPlainString(),
+                    position.indexer().name(),
+                    position.annualRate() == null ? null : position.annualRate().toPlainString(),
+                    position.cdiPercent() == null ? null : position.cdiPercent().toPlainString(),
                     position.startDate().toString(),
                     position.maturityDate().toString(),
                     MoneyJson.Dto.of(view.estimatedValue()),

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,7 +108,7 @@ internal fun CarteiraScreen(
                         ) {
                             Text("Ainda não há posições cadastradas", fontWeight = FontWeight.Bold)
                             Text(
-                                "Comece cadastrando um lote de ação B3 ou um CDB prefixado. " +
+                                "Comece cadastrando um lote de ação B3 ou um CDB (prefixado ou % do CDI). " +
                                     "Esses registros não criam lançamentos nas suas verbas.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
@@ -300,7 +301,7 @@ private fun CdbPositionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("CDB prefixado", fontWeight = FontWeight.Bold)
+                    Text("CDB ${cdbIndexerLabel(cdb.indexer, cdb.cdiPercent)}", fontWeight = FontWeight.Bold)
                     Text(
                         "Estimado · bruto, sem IR/IOF",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -408,7 +409,9 @@ private fun RegisterCdbDialog(
     onSaved: () -> Unit,
 ) {
     var principalDigits by remember { mutableStateOf("") }
+    var indexer by remember { mutableStateOf(CdbIndexer.PREFIXED) }
     var annualRate by remember { mutableStateOf("") }
+    var cdiPercent by remember { mutableStateOf("") }
     var startDate by remember { mutableStateOf("") }
     var maturityDate by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -424,9 +427,13 @@ private fun RegisterCdbDialog(
         onConfirm = {
             val principal = AmountInput.toMoney(principalDigits)
             val annualRateDecimal = parseAnnualRatePercentToDecimal(annualRate)
+            val cdiPercentDecimal = parseCdiPercent(cdiPercent)
             when {
                 principal.cents <= 0 -> message = "Informe um valor aplicado maior que zero."
-                annualRateDecimal == null -> message = "Informe uma taxa anual válida em percentual (ex.: 12,50)."
+                indexer == CdbIndexer.PREFIXED && annualRateDecimal == null ->
+                    message = "Informe uma taxa anual válida em percentual (ex.: 12,50)."
+                indexer == CdbIndexer.CDI && cdiPercentDecimal == null ->
+                    message = "Informe um percentual do CDI válido, de 0,01 a 300 (ex.: 110)."
                 startDate.isBlank() || maturityDate.isBlank() -> message = "Informe as datas de início e vencimento."
                 else -> scope.launch {
                     busy = true
@@ -435,7 +442,9 @@ private fun RegisterCdbDialog(
                         gateway.registerCdb(
                             NewCdbPosition(
                                 principal = principal,
-                                annualRate = annualRateDecimal,
+                                indexer = indexer,
+                                annualRate = if (indexer == CdbIndexer.PREFIXED) annualRateDecimal else null,
+                                cdiPercent = if (indexer == CdbIndexer.CDI) cdiPercentDecimal else null,
                                 startDate = startDate.trim(),
                                 maturityDate = maturityDate.trim(),
                             ),
@@ -454,15 +463,32 @@ private fun RegisterCdbDialog(
             label = "Valor aplicado",
             enabled = !busy,
         )
-        OutlinedTextField(
-            value = annualRate,
-            onValueChange = { annualRate = it },
-            label = { Text("Taxa anual (% a.a.)") },
-            supportingText = { Text("Ex.: 12,50") },
-            singleLine = true,
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IndexerChoice("Prefixado", indexer == CdbIndexer.PREFIXED, !busy) { indexer = CdbIndexer.PREFIXED }
+            IndexerChoice("Indexado ao CDI", indexer == CdbIndexer.CDI, !busy) { indexer = CdbIndexer.CDI }
+        }
+        if (indexer == CdbIndexer.PREFIXED) {
+            OutlinedTextField(
+                value = annualRate,
+                onValueChange = { annualRate = it },
+                label = { Text("Taxa anual (% a.a.)") },
+                supportingText = { Text("Ex.: 12,50") },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            OutlinedTextField(
+                value = cdiPercent,
+                onValueChange = { cdiPercent = it },
+                label = { Text("% do CDI") },
+                supportingText = { Text("Ex.: 110. Início a partir de 2023-01-01") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         OutlinedTextField(
             value = startDate,
             onValueChange = { startDate = it },
@@ -481,5 +507,15 @@ private fun RegisterCdbDialog(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun RowScope.IndexerChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val modifier = Modifier.weight(1f).height(TouchTarget)
+    if (selected) {
+        Button(onClick = onClick, enabled = enabled, modifier = modifier) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) { Text(label) }
     }
 }

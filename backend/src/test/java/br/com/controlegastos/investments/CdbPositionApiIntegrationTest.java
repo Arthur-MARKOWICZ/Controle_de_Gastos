@@ -36,7 +36,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Contrato HTTP das posições de CDB prefixado (spec investments/cdb-positions, ADR-0034).
+ * Contrato HTTP das posições de CDB (spec investments/cdb-positions, ADR-0034 e ADR-0039).
  * Relógio fixo: 2026-11-26 em America/Sao_Paulo.
  */
 @SpringBootTest
@@ -98,6 +98,137 @@ class CdbPositionApiIntegrationTest {
                 .andExpect(jsonPath("$.estimatedValue.amount").value("11250.00"))
                 .andExpect(jsonPath("$.estimatedValue.currency").value("BRL"))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("prefixado sem indexer volta indexer PREFIXED e cdiPercent nulo")
+    void prefixedDefaultsIndexer() throws Exception {
+        String titular = token("cdb-default@example.com");
+
+        create(titular, cdb("10000.00", "0.1250", "2025-11-26", "2027-11-26"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.indexer").value("PREFIXED"))
+                .andExpect(jsonPath("$.annualRate").value("0.1250"))
+                .andExpect(jsonPath("$.cdiPercent").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    @DisplayName("CDB CDI 110% vale 10265.98 e 100% vale 10241.51; annualRate nulo")
+    void registersCdiCdb() throws Exception {
+        String titular = token("cdb-cdi@example.com");
+
+        create(titular, cdi("10000.00", "110.00", "2026-09-17", "2027-09-17"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.indexer").value("CDI"))
+                .andExpect(jsonPath("$.cdiPercent").value("110.00"))
+                .andExpect(jsonPath("$.annualRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.estimatedValue.amount").value("10265.98"));
+        create(titular, cdi("10000.00", "100.00", "2026-09-17", "2027-09-17"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estimatedValue.amount").value("10241.51"));
+        create(titular, cdi("10000.00", "100.00", "2023-01-01", "2027-09-17"))
+                .andExpect(status().isCreated());
+
+        list(titular).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].startDate").value("2023-01-01"))
+                .andExpect(jsonPath("$[0].indexer").value("CDI"));
+    }
+
+    @Test
+    @DisplayName("campo do outro indexador, indexador desconhecido e cdiPercent inválido respondem 400")
+    void invalidIndexerInputIsRejected() throws Exception {
+        String titular = token("cdb-indexer-invalido@example.com");
+        Map<String, Object> cdiWithRate = new java.util.HashMap<>(cdi("10000.00", "110.00", "2026-09-17", "2027-09-17"));
+        cdiWithRate.put("annualRate", "0.1250");
+        Map<String, Object> prefixedWithPercent = new java.util.HashMap<>(cdb("10000.00", "0.1250", "2025-11-26", "2027-11-26"));
+        prefixedWithPercent.put("cdiPercent", "100.00");
+        Map<String, Object> unknown = new java.util.HashMap<>(cdi("10000.00", "110.00", "2026-09-17", "2027-09-17"));
+        unknown.put("indexer", "IPCA");
+
+        create(titular, cdiWithRate).andExpect(status().isBadRequest());
+        create(titular, prefixedWithPercent).andExpect(status().isBadRequest());
+        create(titular, unknown).andExpect(status().isBadRequest());
+        for (String percent : new String[] {"110", "110.000", "0.00", "-5.00", "300.01", "abc"}) {
+            create(titular, cdi("10000.00", percent, "2026-09-17", "2027-09-17"))
+                    .andExpect(status().isBadRequest());
+        }
+        Map<String, Object> missing = new java.util.HashMap<>(cdi("10000.00", "110.00", "2026-09-17", "2027-09-17"));
+        missing.remove("cdiPercent");
+        create(titular, missing).andExpect(status().isBadRequest());
+
+        list(titular).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("CDB CDI com início antes da série responde 400 citando a data mínima")
+    void cdiStartBeforeSeriesIsRejected() throws Exception {
+        String titular = token("cdb-antes-serie@example.com");
+
+        create(titular, cdi("10000.00", "110.00", "2022-12-30", "2027-09-17"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("2023-01-01")));
+        list(titular).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("CDB CDI com a série do CDI vazia responde 503 claro, não 500")
+    void cdiWithEmptySeriesIs503() throws Exception {
+        String titular = token("cdb-serie-vazia@example.com");
+        var saved = jdbc.queryForList("SELECT start_date, daily_percent FROM cdi_rate_period");
+        jdbc.update("DELETE FROM cdi_rate_period");
+        try {
+            create(titular, cdi("10000.00", "110.00", "2026-09-17", "2027-09-17"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("CDI_SERIES_UNAVAILABLE"));
+        } finally {
+            saved.forEach(row -> jdbc.update("INSERT INTO cdi_rate_period (start_date, daily_percent) VALUES (?, ?)",
+                    row.get("start_date"), row.get("daily_percent")));
+        }
+        list(titular).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("CDB antigo (sem indexador na linha) lista como PREFIXED; CDI cruza mudanças e congela no vencimento")
+    void listsLegacyAndCdiEstimates() throws Exception {
+        String titular = token("cdb-cdi-lista@example.com");
+        create(titular, cdi("10000.00", "100.00", "2026-06-01", "2027-06-01"))
+                .andExpect(jsonPath("$.estimatedValue.amount").value("10656.97"));
+        create(titular, cdi("10000.00", "100.00", "2026-06-01", "2026-09-17"))
+                .andExpect(jsonPath("$.estimatedValue.amount").value("10405.66"));
+        UUID owner = jdbc.queryForObject(
+                "SELECT id FROM user_account WHERE email_normalized = ?", UUID.class, "cdb-cdi-lista@example.com");
+        jdbc.update("INSERT INTO cdb_position (id, owner_id, principal, annual_rate, start_date, maturity_date, created_at)"
+                + " VALUES (?, ?, 10000.00, 0.1250, DATE '2025-11-26', DATE '2027-11-26', now())",
+                UUID.randomUUID(), owner);
+
+        list(titular).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].indexer").value("PREFIXED"))
+                .andExpect(jsonPath("$[0].annualRate").value("0.1250"))
+                .andExpect(jsonPath("$[0].cdiPercent").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[0].estimatedValue.amount").value("11250.00"));
+    }
+
+    @Test
+    @DisplayName("INSERT incoerente (CDI com annual_rate) falha e a V30 deixou os 20 degraus do CDI")
+    void migrationEnforcesCoherenceAndSeedsSeries() throws Exception {
+        String titular = token("cdb-migration@example.com");
+        UUID owner = jdbc.queryForObject(
+                "SELECT id FROM user_account WHERE email_normalized = ?", UUID.class, "cdb-migration@example.com");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO cdb_position (id, owner_id, principal, indexer, annual_rate, cdi_percent, start_date,"
+                        + " maturity_date, created_at) VALUES (?, ?, 100.00, 'CDI', 0.1250, 110.00,"
+                        + " DATE '2026-09-17', DATE '2027-09-17', now())", UUID.randomUUID(), owner))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO cdb_position (id, owner_id, principal, indexer, cdi_percent, start_date,"
+                        + " maturity_date, created_at) VALUES (?, ?, 100.00, 'PREFIXED', 110.00,"
+                        + " DATE '2026-09-17', DATE '2027-09-17', now())", UUID.randomUUID(), owner))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cdi_rate_period", Integer.class)).isGreaterThanOrEqualTo(20);
+        assertThat(jdbc.queryForObject("SELECT min(start_date)::text FROM cdi_rate_period", String.class))
+                .isEqualTo("2023-01-01");
+        assertThat(titular).isNotBlank();
     }
 
     @Test
@@ -238,6 +369,15 @@ class CdbPositionApiIntegrationTest {
 
     private ResultActions list(String token) throws Exception {
         return mockMvc.perform(get(CDBS).header("Authorization", "Bearer " + token));
+    }
+
+    private static Map<String, Object> cdi(String principal, String cdiPercent, String start, String maturity) {
+        return Map.of(
+                "principal", Map.of("amount", principal, "currency", "BRL"),
+                "indexer", "CDI",
+                "cdiPercent", cdiPercent,
+                "startDate", start,
+                "maturityDate", maturity);
     }
 
     private static Map<String, Object> cdb(String principal, String rate, String start, String maturity) {

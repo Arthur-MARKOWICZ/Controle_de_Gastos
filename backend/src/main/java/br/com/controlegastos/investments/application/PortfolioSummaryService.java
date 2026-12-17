@@ -3,7 +3,9 @@ package br.com.controlegastos.investments.application;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.investments.domain.StockLot;
 import br.com.controlegastos.investments.domain.StockQuote;
+import br.com.controlegastos.investments.domain.CdiRates;
 import br.com.controlegastos.investments.infrastructure.CdbPositionRepository;
+import br.com.controlegastos.investments.infrastructure.CdiRatePeriodRepository;
 import br.com.controlegastos.investments.infrastructure.StockLotRepository;
 import br.com.controlegastos.investments.infrastructure.StockQuoteRepository;
 import java.time.Clock;
@@ -26,15 +28,17 @@ public class PortfolioSummaryService {
     private final StockLotRepository lots;
     private final StockQuoteRepository quotes;
     private final CdbPositionRepository cdbs;
+    private final CdiRatePeriodRepository cdiPeriods;
     private final AuthenticationService authentication;
     private final Clock clock;
 
     public PortfolioSummaryService(StockLotRepository lots, StockQuoteRepository quotes,
-                                   CdbPositionRepository cdbs, AuthenticationService authentication,
-                                   Clock clock) {
+                                   CdbPositionRepository cdbs, CdiRatePeriodRepository cdiPeriods,
+                                   AuthenticationService authentication, Clock clock) {
         this.lots = lots;
         this.quotes = quotes;
         this.cdbs = cdbs;
+        this.cdiPeriods = cdiPeriods;
         this.authentication = authentication;
         this.clock = clock;
     }
@@ -44,8 +48,9 @@ public class PortfolioSummaryService {
         UUID ownerId = authentication.currentUserId();
         List<StockLotView> stockViews = stockViews(ownerId);
         LocalDate today = LocalDate.now(clock.withZone(SAO_PAULO));
+        CdiRates rates = new CdiRates(cdiPeriods.findAll());
         List<CdbPositionView> cdbViews = cdbs.findListing(ownerId).stream()
-                .map(position -> CdbPositionView.of(position, today))
+                .map(position -> CdbPositionView.of(position, today, rates))
                 .toList();
         return PortfolioSummaryAssembler.assemble(stockViews, cdbViews);
     }
