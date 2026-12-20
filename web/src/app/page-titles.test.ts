@@ -13,6 +13,7 @@ describe("PAGE_TITLES", () => {
     expect(PAGE_TITLES.relatorios).toBe("Relatórios");
     expect(PAGE_TITLES.configuracoes).toBe("Configurações");
     expect(PAGE_TITLES.seguranca).toBe("Segurança");
+    expect(PAGE_TITLES.agentes).toBe("Agentes de IA");
     expect(PAGE_TITLES.recuperarSenha).toBe("Recuperar senha");
     expect(PAGE_TITLES.redefinirSenha).toBe("Redefinir senha");
     expect(PAGE_TITLES.oauthCallback).toBe("Entrando…");

@@ -2,6 +2,8 @@ package br.com.controlegastos.identity.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +44,13 @@ public class AuthSession {
     @Column(name = "revocation_reason", length = 32)
     private String revocationReason;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "client_kind", nullable = false, length = 16)
+    private SessionClientKind clientKind = SessionClientKind.WEB;
+
+    @Column(name = "client_label", length = 80)
+    private String clientLabel;
+
     protected AuthSession() {
     }
 
@@ -69,9 +78,21 @@ public class AuthSession {
             Duration idleLifetime,
             Duration absoluteLifetime
     ) {
+        return start(userId, refreshSecretHash, now, idleLifetime, absoluteLifetime, SessionClientKind.WEB, null);
+    }
+
+    public static AuthSession start(
+            UUID userId,
+            String refreshSecretHash,
+            Instant now,
+            Duration idleLifetime,
+            Duration absoluteLifetime,
+            SessionClientKind clientKind,
+            String clientLabel
+    ) {
         Objects.requireNonNull(userId);
         Objects.requireNonNull(refreshSecretHash);
-        return new AuthSession(
+        AuthSession session = new AuthSession(
                 UUID.randomUUID(),
                 userId,
                 refreshSecretHash,
@@ -79,6 +100,9 @@ public class AuthSession {
                 now.plus(idleLifetime),
                 now.plus(absoluteLifetime)
         );
+        session.clientKind = Objects.requireNonNull(clientKind);
+        session.clientLabel = clientLabel;
+        return session;
     }
 
     public void rotate(String newRefreshSecretHash, Instant now, Duration idleLifetime) {
@@ -118,6 +142,18 @@ public class AuthSession {
 
     public UUID userId() {
         return userId;
+    }
+
+    public SessionClientKind clientKind() {
+        return clientKind;
+    }
+
+    public String clientLabel() {
+        return clientLabel;
+    }
+
+    public Instant lastUsedAt() {
+        return lastUsedAt;
     }
 
     public Instant createdAt() {

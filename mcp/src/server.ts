@@ -4,6 +4,7 @@ import {
   ApiError,
   AuthRequiredError,
   ControleGastosApiClient,
+  TemporaryApiError,
   type EnvelopePurpose,
 } from "./api-client.js";
 
@@ -47,11 +48,23 @@ function errorResult(error: unknown) {
             {
               code: "AUTH_REQUIRED",
               message: error.message,
-              action: "Chame a tool login com e-mail e senha. Se a API pedir MFA, use verify_mfa em seguida.",
+              action:
+                "Chame a tool login sem argumentos para parear: ela devolve um código e um link que o usuário aprova na tela web. Alternativa no terminal: pnpm auth-pair.",
             },
             null,
             2,
           ),
+        },
+      ],
+      isError: true as const,
+    };
+  }
+  if (error instanceof TemporaryApiError) {
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: JSON.stringify({ code: "TEMPORARY_ERROR", message: error.message }, null, 2),
         },
       ],
       isError: true as const,
@@ -110,15 +123,31 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     {
       title: "Entrar na API",
       description:
-        "Autentica com e-mail e senha (estilo mobile). Persiste access+refresh localmente. Não devolve tokens. Se mfaRequired, chame verify_mfa.",
+        "Sem argumentos, inicia o pareamento: devolve só um código e um link que o usuário aprova na tela web (recomendado; a senha não passa pelo chat). Com e-mail e senha, autentica direto (evite). Não devolve tokens. Se mfaRequired, chame verify_mfa.",
       inputSchema: {
-        email: z.string().email(),
-        password: z.string().min(1),
+        email: z.string().email().optional(),
+        password: z.string().min(1).optional(),
       },
     },
     async ({ email, password }) => {
       try {
-        return textResult(await client.login(email, password));
+        if (email && password) {
+          return textResult(await client.login(email, password));
+        }
+        if (email || password) {
+          return errorResult(new Error("Informe e-mail e senha juntos, ou nenhum dos dois para parear."));
+        }
+        const attempt = await client.beginPairing();
+        // A espera segue em segundo plano neste processo, que guarda o segredo de dispositivo.
+        void attempt.wait().catch(() => undefined);
+        return textResult({
+          pairing: "PENDING",
+          userCode: attempt.userCode,
+          approvalUrl: attempt.approvalUrl,
+          expiresIn: attempt.expiresIn,
+          message:
+            "Peça ao usuário para abrir o link, conferir o código e autorizar. Depois chame auth_status para confirmar a conexão.",
+        });
       } catch (error) {
         return errorResult(error);
       }

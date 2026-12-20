@@ -1,6 +1,8 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AuthClient } from "../auth/auth-client";
+import { AgentsPage } from "./AgentsPage/AgentsPage";
 import { AuthScreen } from "./AuthScreen/AuthScreen";
 import { Dashboard } from "./Dashboard/Dashboard";
 import { HistoryPage } from "./HistoryPage/HistoryPage";
@@ -216,6 +218,24 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
   it("não introduz violações estruturais em Relatórios", async () => {
     renderInTheme(<ReportsPage email="ana@example.com" onLogout={vi.fn()} />, theme);
     await waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("Relatórios"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais em Autorizar agente", async () => {
+    const agents = {
+      apiBaseUrl: "https://gastos.example.com",
+      agentPairing: vi.fn().mockResolvedValue({
+        label: "Cursor em notebook",
+        requestedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      }),
+      agentSessions: vi.fn().mockResolvedValue([
+        { id: "s1", label: "Cursor", createdAt: "2026-12-12T10:00:00Z", lastUsedAt: "2026-12-20T09:00:00Z" },
+      ]),
+    } as unknown as AuthClient;
+    renderInTheme(<AgentsPage client={agents} email="ana@example.com" initialCode="ABCD-2345" onLogout={vi.fn()} />, theme);
+    await waitFor(() => expect(document.body.textContent).toContain("Cursor em notebook"));
+    await waitFor(() => expect(document.body.textContent).toContain("Agentes conectados (1)"));
     await expectNoAxeViolations();
   });
 });

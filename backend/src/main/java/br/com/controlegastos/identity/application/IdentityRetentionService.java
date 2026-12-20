@@ -1,5 +1,6 @@
 package br.com.controlegastos.identity.application;
 
+import br.com.controlegastos.identity.infrastructure.AgentPairingRepository;
 import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
@@ -26,6 +27,7 @@ public class IdentityRetentionService {
     private final TotpCredentialRepository totpCredentials;
     private final OAuthAuthorizationStateRepository oauthAuthorizationStates;
     private final OAuthMobileHandoffRepository mobileHandoffs;
+    private final AgentPairingRepository agentPairings;
     private final Clock clock;
 
     public IdentityRetentionService(AuthAttemptRepository attempts, SessionRepository sessions,
@@ -35,6 +37,7 @@ public class IdentityRetentionService {
                                     TotpCredentialRepository totpCredentials,
                                     OAuthAuthorizationStateRepository oauthAuthorizationStates,
                                     OAuthMobileHandoffRepository mobileHandoffs,
+                                    AgentPairingRepository agentPairings,
                                     Clock clock) {
         this.attempts = attempts;
         this.sessions = sessions;
@@ -44,6 +47,7 @@ public class IdentityRetentionService {
         this.totpCredentials = totpCredentials;
         this.oauthAuthorizationStates = oauthAuthorizationStates;
         this.mobileHandoffs = mobileHandoffs;
+        this.agentPairings = agentPairings;
         this.clock = clock;
     }
 
@@ -59,5 +63,6 @@ public class IdentityRetentionService {
         totpCredentials.discardAbandonedPending(now);
         oauthAuthorizationStates.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
         mobileHandoffs.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
+        agentPairings.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
     }
 }

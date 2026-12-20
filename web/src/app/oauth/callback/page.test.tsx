@@ -106,4 +106,20 @@ describe("OAuthCallbackPage", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/não foi possível concluir/i);
     expect(screen.getByRole("link", { name: "Voltar ao login" })).toBeDefined();
   });
+
+  it("volta à tela de agentes com o código quando o login social partiu dela", () => {
+    sessionStorage.setItem("controle-gastos-return-to", "/conta/agentes?codigo=ABCD-2345");
+    mockUseAuth.mockReturnValue({
+      state: "authenticated",
+      error: null,
+      completeOAuthCallback: mockCompleteOAuthCallback,
+      verifyMfa: mockVerifyMfa,
+      verifyRecoveryCode: mockVerifyRecoveryCode,
+    });
+
+    render(<OAuthCallbackPage />);
+
+    expect(mockReplace).toHaveBeenCalledWith("/conta/agentes?codigo=ABCD-2345");
+    sessionStorage.clear();
+  });
 });

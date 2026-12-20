@@ -196,6 +196,48 @@ public class AuthAttemptService {
         attempts.deleteById(key);
     }
 
+    @Transactional
+    public boolean consumeAgentPairingCreation(String remoteAddress) {
+        String key = hashedKey("AGENT_PAIRING_CREATE", "*", remoteAddress);
+        attempts.lockKey(key);
+        Instant now = clock.instant();
+        attempts.deleteExpired(now);
+        AuthAttempt attempt = attempts.findById(key).orElseGet(() -> new AuthAttempt(key, now, RETENTION));
+        if (attempt.isBlockedAt(now)) {
+            return false;
+        }
+        attempt.recordFailure(now, WINDOW, BLOCK_DURATION, RETENTION, LIMIT);
+        attempts.save(attempt);
+        return true;
+    }
+
+    /** Tentativas de código de pareamento, por titular e IP. */
+    @Transactional(readOnly = true)
+    public void assertAgentPairingAllowed(String userId, String remoteAddress) {
+        String key = hashedKey("AGENT_PAIRING", userId, remoteAddress);
+        if (attempts.findById(key).map(attempt -> attempt.isBlockedAt(clock.instant())).orElse(false)) {
+            throw new TooManyAttemptsException();
+        }
+    }
+
+    @Transactional
+    public void recordAgentPairingFailure(String userId, String remoteAddress) {
+        String key = hashedKey("AGENT_PAIRING", userId, remoteAddress);
+        attempts.lockKey(key);
+        Instant now = clock.instant();
+        attempts.deleteExpired(now);
+        AuthAttempt attempt = attempts.findById(key).orElseGet(() -> new AuthAttempt(key, now, RETENTION));
+        attempt.recordFailure(now, WINDOW, BLOCK_DURATION, RETENTION, LIMIT);
+        attempts.save(attempt);
+    }
+
+    @Transactional
+    public void clearAgentPairingFailures(String userId, String remoteAddress) {
+        String key = hashedKey("AGENT_PAIRING", userId, remoteAddress);
+        attempts.lockKey(key);
+        attempts.deleteById(key);
+    }
+
     private String key(String scope, String rawEmail, String remoteAddress) {
         String normalizedEmail;
         try {
@@ -203,7 +245,11 @@ public class AuthAttemptService {
         } catch (RuntimeException exception) {
             normalizedEmail = "invalid";
         }
-        String material = scope + '\n' + normalizedEmail + '\n' + String.valueOf(remoteAddress);
+        return hashedKey(scope, normalizedEmail, remoteAddress);
+    }
+
+    private String hashedKey(String scope, String subject, String remoteAddress) {
+        String material = scope + '\n' + subject + '\n' + String.valueOf(remoteAddress);
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(hmacSecret, "HmacSHA256"));

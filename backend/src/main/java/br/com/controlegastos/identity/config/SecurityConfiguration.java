@@ -37,7 +37,9 @@ class SecurityConfiguration {
                                 "/api/v1/auth/mfa/verify",
                                 "/api/v1/auth/mfa/recovery",
                                 "/api/v1/auth/oauth/*/authorize-url",
-                                "/api/v1/auth/oauth/mobile-handoff"
+                                "/api/v1/auth/oauth/mobile-handoff",
+                                "/api/v1/auth/agent/pairings",
+                                "/api/v1/auth/agent/pairings/token"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/oauth/*/callback",

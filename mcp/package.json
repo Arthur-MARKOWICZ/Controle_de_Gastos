@@ -7,13 +7,15 @@
   "packageManager": "pnpm@11.24.0",
   "bin": {
     "controle-gastos-mcp": "./dist/index.js",
-    "controle-gastos-login": "./dist/login-cli.js"
+    "controle-gastos-login": "./dist/login-cli.js",
+    "controle-gastos-pair": "./dist/pair-cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "auth-login": "tsx src/login-cli.ts",
+    "auth-pair": "tsx src/pair-cli.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",

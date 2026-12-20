@@ -157,5 +157,65 @@ describe("tools do MCP", () => {
     expect(reply.isError).toBe(true);
     expect(JSON.parse(textOf(reply))).toEqual({ status: 404, body: { code: "ENVELOPE_NOT_FOUND" } });
   });
-});
 
+  it("login sem credenciais inicia o pareamento e devolve só código e link", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(json(201, { userCode: "ABCD-2345", deviceSecret: "segredo-de-dispositivo", expiresIn: 600, interval: 5 }))
+      .mockResolvedValue(json(400, { code: "AUTHORIZATION_PENDING" }));
+    const { client, store } = await connect(fetchImpl, null);
+
+    const reply = await call(client, "login");
+
+    expect(reply.isError).toBeFalsy();
+    expect(JSON.parse(textOf(reply))).toMatchObject({
+      pairing: "PENDING",
+      userCode: "ABCD-2345",
+      approvalUrl: "http://api.test/conta/agentes?codigo=ABCD-2345",
+    });
+    expect(textOf(reply)).not.toContain("segredo-de-dispositivo");
+    expect(store.load()).toBeNull();
+  });
+
+  it("login com só um dos campos pede os dois ou nenhum, sem chamar a API", async () => {
+    const fetchImpl = vi.fn();
+    const { client } = await connect(fetchImpl, null);
+
+    const reply = await call(client, "login", { email: "ana@example.com" });
+
+    expect(reply.isError).toBe(true);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("AUTH_REQUIRED orienta a parear e não traz token nem segredo", async () => {
+    const { client } = await connect(vi.fn(), null);
+
+    const text = textOf(await call(client, "list_envelopes"));
+
+    expect(JSON.parse(text).code).toBe("AUTH_REQUIRED");
+    expect(text).toMatch(/parear/);
+    expect(text).toMatch(/auth-pair/);
+    expect(text).not.toMatch(/token|segredo/i);
+  });
+
+  it("login com e-mail e senha continua funcionando", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      json(200, { accessToken: "jwt.novo", expiresIn: 900 }),
+    );
+    // Sem Set-Cookie a resposta é incompleta: o importante é que a rota de senha segue sendo usada.
+    const { client } = await connect(fetchImpl, null);
+
+    await call(client, "login", { email: "ana@example.com", password: "frase segura" });
+
+    expect(String(fetchImpl.mock.calls[0][0])).toBe("http://api.test/api/v1/auth/login");
+  });
+
+  it("falha transitória na renovação responde TEMPORARY_ERROR e mantém a sessão", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(503, {}));
+    const { client, store } = await connect(fetchImpl);
+
+    const reply = await call(client, "list_envelopes");
+
+    expect(JSON.parse(textOf(reply)).code).toBe("TEMPORARY_ERROR");
+    expect(store.load()).toEqual(SESSION);
+  });
+});

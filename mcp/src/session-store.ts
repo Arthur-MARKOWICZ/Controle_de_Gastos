@@ -1,4 +1,13 @@
-import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 
@@ -13,7 +22,13 @@ export interface SessionStore {
   load(): McpSession | null;
   save(session: McpSession): void;
   clear(): void;
+  /** Exclusão mútua entre processos que renovam a mesma sessão; ausente = sem lock. */
+  withLock?<T>(fn: () => Promise<T>): Promise<T>;
 }
+
+const LOCK_WAIT_MS = 10_000;
+const LOCK_STALE_MS = 30_000;
+const LOCK_RETRY_MS = 25;
 
 export class MemorySessionStore implements SessionStore {
   private session: McpSession | null = null;
@@ -75,6 +90,48 @@ export class FileSessionStore implements SessionStore {
       chmodSync(this.filePath, 0o600);
     } catch {
       // best-effort on platforms that ignore mode
+    }
+  }
+
+  /**
+   * Lock por arquivo `<sessão>.lock` criado de forma exclusiva.
+   * shortcut: lock velho (>30 s) é roubado e, passado o prazo de espera, segue sem lock;
+   * a releitura antes de renovar continua protegendo. Trocar por flock se houver uso pesado.
+   */
+  async withLock<T>(fn: () => Promise<T>): Promise<T> {
+    const lockPath = `${this.filePath}.lock`;
+    mkdirSync(dirname(lockPath), { recursive: true });
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    let held = false;
+    while (!held && Date.now() < deadline) {
+      try {
+        closeSync(openSync(lockPath, "wx", 0o600));
+        held = true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+          throw error;
+        }
+        try {
+          if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+            unlinkSync(lockPath);
+            continue;
+          }
+        } catch {
+          continue; // lock sumiu entre o open e o stat
+        }
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+      }
+    }
+    try {
+      return await fn();
+    } finally {
+      if (held) {
+        try {
+          unlinkSync(lockPath);
+        } catch {
+          // já removido
+        }
+      }
     }
   }
 

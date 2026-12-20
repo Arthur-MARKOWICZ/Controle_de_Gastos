@@ -1,5 +1,6 @@
 package br.com.controlegastos.identity.web;
 
+import br.com.controlegastos.identity.application.AgentPairingException;
 import br.com.controlegastos.identity.application.InvalidCredentialsException;
 import br.com.controlegastos.identity.application.InvalidMfaChallengeException;
 import br.com.controlegastos.identity.application.InvalidPasswordConfirmationException;
@@ -70,6 +71,26 @@ class ApiExceptionHandler {
     ProblemDetail tooManyAttempts() {
         return problem(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
                 "Muitas tentativas", "Aguarde alguns minutos antes de tentar novamente.");
+    }
+
+    @ExceptionHandler(AgentPairingException.class)
+    ProblemDetail agentPairingFailed(AgentPairingException exception) {
+        return switch (exception.reason()) {
+            case INVALID -> problem(HttpStatus.BAD_REQUEST, "PAIRING_INVALID",
+                    "Código indisponível", "Código inválido, expirado ou já usado.");
+            case NOT_FOUND -> problem(HttpStatus.NOT_FOUND, "PAIRING_NOT_FOUND",
+                    "Código indisponível", "Código inválido, expirado ou já usado.");
+            case PENDING -> problem(HttpStatus.BAD_REQUEST, "AUTHORIZATION_PENDING",
+                    "Aguardando autorização", "O pedido ainda não foi autorizado.");
+            case SLOW_DOWN -> problem(HttpStatus.TOO_MANY_REQUESTS, "SLOW_DOWN",
+                    "Consulta rápida demais", "Aguarde o intervalo informado entre as consultas.");
+            case EXPIRED -> problem(HttpStatus.BAD_REQUEST, "PAIRING_EXPIRED",
+                    "Pedido expirado", "O pedido expirou. Inicie um novo pareamento.");
+            case DENIED -> problem(HttpStatus.BAD_REQUEST, "ACCESS_DENIED",
+                    "Pedido recusado", "O titular recusou o pedido.");
+            case FORBIDDEN -> problem(HttpStatus.FORBIDDEN, "AGENT_SESSION_FORBIDDEN",
+                    "Operação não permitida", "Sessões de agente não gerenciam pareamentos.");
+        };
     }
 
     @ExceptionHandler(InvalidPasswordResetTokenException.class)
