@@ -35,6 +35,17 @@ describe("SecuritySettings - cabeçalho da página", () => {
   });
 });
 
+describe("SecuritySettings - agentes de IA", () => {
+  it("leva para a página de agentes", async () => {
+    const client = fakeClient({ hasPassword: true, linkedProviders: [] });
+    render(<SecuritySettings client={client} email="ana@example.com" onLoggedOut={vi.fn()} onLogout={vi.fn()} />);
+
+    const link = await screen.findByRole("link", { name: "Gerenciar agentes →" });
+
+    expect(link.getAttribute("href")).toBe("/conta/agentes");
+  });
+});
+
 describe("SecuritySettings - contas conectadas", () => {
   it("mostra os dois provedores e permite conectar um que ainda não está vinculado", async () => {
     const client = fakeClient({ hasPassword: true, linkedProviders: [] });

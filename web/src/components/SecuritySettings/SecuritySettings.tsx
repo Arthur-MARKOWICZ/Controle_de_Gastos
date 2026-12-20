@@ -82,6 +82,13 @@ export function SecuritySettings({ client, email, connectionNotice, onLoggedOut,
             initialMethods={loginMethods}
             connectionNotice={connectionNotice}
           />
+          <section className={styles.card} aria-labelledby="agents-link-title">
+            <h2 id="agents-link-title">Agentes de IA</h2>
+            <p className={styles.supporting}>
+              Conecte Cursor, Claude e outros ao app por código de pareamento e revogue o acesso quando quiser.
+            </p>
+            <Link className={styles.back} href="/conta/agentes">Gerenciar agentes →</Link>
+          </section>
           {status?.status === "ENABLED" ? (
             <MfaEnabledPanel client={client} onLoggedOut={() => onLoggedOut("mfa-disabled")} />
           ) : (

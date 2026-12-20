@@ -46,6 +46,13 @@ app:
     access-token-lifetime: ${AUTH_ACCESS_TOKEN_LIFETIME:15m}
     refresh-idle-lifetime: ${AUTH_REFRESH_IDLE_LIFETIME:30d}
     session-absolute-lifetime: ${AUTH_SESSION_ABSOLUTE_LIFETIME:365d}
+    # Sessões de agentes MCP (ADR-0040): access curto, refresh ocioso longo.
+    mcp:
+      access-token-lifetime: ${AUTH_MCP_ACCESS_TOKEN_LIFETIME:1h}
+      refresh-idle-lifetime: ${AUTH_MCP_REFRESH_IDLE_LIFETIME:90d}
+    agent-pairing:
+      lifetime: ${AUTH_AGENT_PAIRING_LIFETIME:10m}
+      poll-interval: ${AUTH_AGENT_PAIRING_POLL_INTERVAL:5s}
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
     cookie-name: ${AUTH_COOKIE_NAME:__Secure-refresh_token}
     jwt-secret: ${AUTH_JWT_SECRET:}

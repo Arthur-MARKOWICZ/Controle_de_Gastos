@@ -828,6 +828,70 @@ paths:
             '*/*':
               schema:
                 type: object
+  /api/v1/auth/agent/pairings:
+    post:
+      tags:
+      - agent-controller
+      operationId: start
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingStartRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PairingStartResponse"
+  /api/v1/auth/agent/pairings/token:
+    post:
+      tags:
+      - agent-controller
+      operationId: redeem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingTokenRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PairingTokenResponse"
+  /api/v1/auth/agent/pairings/deny:
+    post:
+      tags:
+      - agent-controller
+      operationId: deny
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingCodeRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/agent/pairings/approve:
+    post:
+      tags:
+      - agent-controller
+      operationId: approve
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingCodeRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
   /api/v1/alerts/{id}/dismiss:
     post:
       tags:
@@ -1366,7 +1430,7 @@ paths:
     get:
       tags:
       - o-auth-controller
-      operationId: start
+      operationId: start_1
       parameters:
       - name: provider
         in: path
@@ -1417,11 +1481,43 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/LoginMethodsResponse"
+  /api/v1/auth/agent/sessions:
+    get:
+      tags:
+      - agent-controller
+      operationId: list_7
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentSessionResponse"
+  /api/v1/auth/agent/pairings/{userCode}:
+    get:
+      tags:
+      - agent-controller
+      operationId: inspect
+      parameters:
+      - name: userCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PairingRequestResponse"
   /api/v1/alerts:
     get:
       tags:
       - alert-controller
-      operationId: list_7
+      operationId: list_8
       responses:
         "200":
           description: OK
@@ -1520,6 +1616,21 @@ paths:
         required: true
         schema:
           type: string
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/agent/sessions/{id}:
+    delete:
+      tags:
+      - agent-controller
+      operationId: revoke
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
         "200":
           description: OK
@@ -2024,6 +2135,60 @@ components:
       required:
       - email
       - password
+    PairingStartRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 80
+          minLength: 0
+      required:
+      - label
+    PairingStartResponse:
+      type: object
+      properties:
+        userCode:
+          type: string
+        deviceSecret:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        interval:
+          type: integer
+          format: int64
+    PairingTokenRequest:
+      type: object
+      properties:
+        deviceSecret:
+          type: string
+          maxLength: 128
+          minLength: 0
+      required:
+      - deviceSecret
+    PairingTokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        refreshToken:
+          type: string
+        refreshCookieName:
+          type: string
+    PairingCodeRequest:
+      type: object
+      properties:
+        userCode:
+          type: string
+          maxLength: 32
+          minLength: 0
+      required:
+      - userCode
     MoneyResponse:
       type: object
       properties:
@@ -2533,6 +2698,31 @@ components:
             enum:
             - GOOGLE
             - GITHUB
+    AgentSessionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+    PairingRequestResponse:
+      type: object
+      properties:
+        label:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     AlertListResponse:
       type: object
       properties:

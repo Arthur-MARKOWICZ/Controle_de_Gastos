@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthProvider, useAuth } from "../../../auth/auth-context";
+import { takeReturnTo } from "../../../auth/return-to";
 import { MfaLoginStep } from "../../../components/MfaLoginStep/MfaLoginStep";
 import { Notice } from "../../../components/ui/Notice";
 
@@ -34,7 +35,7 @@ function OAuthCallback() {
   }, [auth, searchParams]);
 
   useEffect(() => {
-    if (auth.state === "authenticated") router.replace("/");
+    if (auth.state === "authenticated") router.replace(takeReturnTo() ?? "/");
   }, [auth.state, router]);
 
   useEffect(() => {

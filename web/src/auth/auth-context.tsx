@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AuthClient, AuthError, type CurrentUser } from "./auth-client";
+import { rememberReturnTo } from "./return-to";
 
 type AuthState = "loading" | "anonymous" | "authenticated" | "expired" | "mfa-pending" | "mfa-recovery-setup";
 
@@ -145,6 +146,7 @@ export function AuthProvider(
     },
     startOAuthLogin(provider) {
       setError(null);
+      rememberReturnTo(window.location);
       void client.startOAuth(provider).catch(() => {
         setError("Não foi possível iniciar o login com esse provedor.");
       });

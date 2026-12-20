@@ -33,6 +33,8 @@ export async function runLoginCli(deps: LoginCliDeps = {}): Promise<number> {
     apiBaseUrl: config.apiBaseUrl,
     sessionStore,
     fetchImpl: deps.fetchImpl,
+    webBaseUrl: config.webBaseUrl,
+    agentLabel: config.agentLabel,
   });
 
   write(`API: ${config.apiBaseUrl}\n`);
