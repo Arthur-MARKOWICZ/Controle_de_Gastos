@@ -86,7 +86,7 @@ export function AgentsPage({ client, email, initialCode = null, onLogout }: Prop
   const pending = decision.step === "review" || decision.step === "loading";
 
   return (
-    <AppShell current="settings" email={email} onLogout={onLogout}>
+    <AppShell current="agents" email={email} onLogout={onLogout}>
       <PageHeader
         eyebrow="Conta"
         title={pending ? "Autorizar agente" : "Agentes de IA"}
