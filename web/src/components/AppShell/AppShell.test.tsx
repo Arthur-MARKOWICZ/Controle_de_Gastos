@@ -123,6 +123,21 @@ describe("AppShell", () => {
     expect(hrefs.indexOf("/carteira")).toBeLessThan(hrefs.indexOf("/configuracoes"));
   });
 
+  it("lista Agentes de IA no grupo Conta e marca a página atual", () => {
+    render(
+      <ThemeProvider>
+        <AppShell current="agents" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Agentes</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const agentes = screen.getByRole("link", { name: "Agentes de IA" });
+    expect(agentes.getAttribute("href")).toBe("/conta/agentes");
+    expect(agentes.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Configurações" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("publica a altura da barra superior em --app-sticky-top só em tela estreita", () => {
     let narrowMatches = true;
     const observe = vi.fn();
