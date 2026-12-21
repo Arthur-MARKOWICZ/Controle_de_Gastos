@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { useAuth } from "../../auth/auth-context";
 import {
   ApiError,
+  type CdbIndexer,
   createApiClient,
   type PortfolioCdbPositionDTO,
   type PortfolioStockPositionDTO,
@@ -50,6 +51,22 @@ function parseAnnualRatePercentToDecimal(raw: string): string | null {
   return (pct / 100).toFixed(4);
 }
 
+/** Converte o percentual do CDI digitado ("110" ou "110,5") para o formato da API ("110.00"), de 0 a 300. */
+function parseCdiPercent(raw: string): string | null {
+  const cleaned = raw.trim().replace("%", "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const pct = Number(cleaned);
+  if (!Number.isFinite(pct) || pct <= 0 || pct > 300) return null;
+  // toFixed(2) é exato aqui: a entrada tem no máximo 2 casas e não é dinheiro
+  return pct.toFixed(2);
+}
+
+/** "110.00" -> "110% do CDI"; "110.50" -> "110,5% do CDI". */
+function cdbIndexerLabel(cdb: PortfolioCdbPositionDTO): string {
+  if (cdb.indexer !== "CDI" || !cdb.cdiPercent) return "Prefixado";
+  return `${cdb.cdiPercent.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1").replace(".", ",")}% do CDI`;
+}
+
 export function CarteiraPage({ email, onLogout }: Props) {
   const { client } = useAuth();
   const { showToast } = useToast();
@@ -69,7 +86,9 @@ export function CarteiraPage({ email, onLogout }: Props) {
 
   const [cdbDialogOpen, setCdbDialogOpen] = useState(false);
   const [cdbPrincipal, setCdbPrincipal] = useState("");
+  const [cdbIndexer, setCdbIndexer] = useState<CdbIndexer>("PREFIXED");
   const [cdbAnnualRate, setCdbAnnualRate] = useState("");
+  const [cdbCdiPercent, setCdbCdiPercent] = useState("");
   const [cdbStartDate, setCdbStartDate] = useState("");
   const [cdbMaturityDate, setCdbMaturityDate] = useState("");
   const [cdbError, setCdbError] = useState<string | null>(null);
@@ -126,7 +145,9 @@ export function CarteiraPage({ email, onLogout }: Props) {
 
   function openCdbDialog() {
     setCdbPrincipal("");
+    setCdbIndexer("PREFIXED");
     setCdbAnnualRate("");
+    setCdbCdiPercent("");
     setCdbStartDate(todaySaoPaulo());
     setCdbMaturityDate("");
     setCdbError(null);
@@ -173,9 +194,14 @@ export function CarteiraPage({ email, onLogout }: Props) {
       setCdbError("Informe o valor aplicado em reais (ex.: 10.000,00).");
       return;
     }
-    const annualRate = parseAnnualRatePercentToDecimal(cdbAnnualRate);
-    if (!annualRate) {
+    const annualRate = cdbIndexer === "PREFIXED" ? parseAnnualRatePercentToDecimal(cdbAnnualRate) : null;
+    const cdiPercent = cdbIndexer === "CDI" ? parseCdiPercent(cdbCdiPercent) : null;
+    if (cdbIndexer === "PREFIXED" && !annualRate) {
       setCdbError("Informe uma taxa anual válida em percentual (ex.: 12,50).");
+      return;
+    }
+    if (cdbIndexer === "CDI" && !cdiPercent) {
+      setCdbError("Informe um percentual do CDI válido, de 0,01 a 300 (ex.: 110).");
       return;
     }
     setCdbBusy(true);
@@ -183,7 +209,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
     try {
       await api.registerCdb({
         principal: { amount, currency: "BRL" },
-        annualRate,
+        ...(cdiPercent ? { indexer: "CDI" as const, cdiPercent } : { annualRate: annualRate! }),
         startDate: cdbStartDate.trim(),
         maturityDate: cdbMaturityDate.trim(),
       });
@@ -278,7 +304,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
           <section className={styles.empty} aria-label="Carteira vazia">
             <h2>Ainda não há posições cadastradas</h2>
             <p>
-              Comece registrando um lote de ação B3 ou um CDB prefixado. Os registros da carteira não criam lançamentos
+              Comece registrando um lote de ação B3 ou um CDB (prefixado ou % do CDI). Os registros da carteira não criam lançamentos
               nas suas verbas mensais.
             </p>
             <div className={styles.emptyActions}>
@@ -496,7 +522,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
                         <div>
                           <p className={styles.ticker}>CDB #{index + 1}</p>
                           <p className={styles.meta}>
-                            <span className={styles.badge}>Estimado</span> Bruto, sem IR/IOF
+                            <span className={styles.badge}>Estimado</span> <span>{cdbIndexerLabel(cdb)}</span> · Bruto, sem IR/IOF
                           </p>
                         </div>
                         <Button
@@ -598,20 +624,43 @@ export function CarteiraPage({ email, onLogout }: Props) {
                 required
               />
             </Field>
-            <Field
-              id="cdb-annual-rate"
-              label="Taxa anual (% a.a.)"
-              hint="Informe em percentual (ex.: 12,50 para 12,50% ao ano)."
-            >
-              <input
-                type="text"
-                inputMode="decimal"
-                value={cdbAnnualRate}
-                placeholder="12,50"
-                onChange={(event) => setCdbAnnualRate(event.target.value)}
-                required
-              />
+            <Field id="cdb-indexer" label="Indexador">
+              <select value={cdbIndexer} onChange={(event) => setCdbIndexer(event.target.value as CdbIndexer)}>
+                <option value="PREFIXED">Prefixado</option>
+                <option value="CDI">% do CDI</option>
+              </select>
             </Field>
+            {cdbIndexer === "PREFIXED" ? (
+              <Field
+                id="cdb-annual-rate"
+                label="Taxa anual (% a.a.)"
+                hint="Informe em percentual (ex.: 12,50 para 12,50% ao ano)."
+              >
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={cdbAnnualRate}
+                  placeholder="12,50"
+                  onChange={(event) => setCdbAnnualRate(event.target.value)}
+                  required
+                />
+              </Field>
+            ) : (
+              <Field
+                id="cdb-cdi-percent"
+                label="% do CDI"
+                hint="Quanto o CDB rende do CDI (ex.: 110 para 110% do CDI). Início a partir de 01/01/2023."
+              >
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={cdbCdiPercent}
+                  placeholder="110"
+                  onChange={(event) => setCdbCdiPercent(event.target.value)}
+                  required
+                />
+              </Field>
+            )}
             <Field id="cdb-start-date" label="Data de início">
               <input
                 type="date"

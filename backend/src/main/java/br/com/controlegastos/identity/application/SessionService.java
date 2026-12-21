@@ -1,6 +1,7 @@
 package br.com.controlegastos.identity.application;
 
 import br.com.controlegastos.identity.domain.AuthSession;
+import br.com.controlegastos.identity.domain.SessionClientKind;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,8 @@ public class SessionService {
     private final Duration accessTokenLifetime;
     private final Duration refreshIdleLifetime;
     private final Duration sessionAbsoluteLifetime;
+    private final Duration mcpAccessTokenLifetime;
+    private final Duration mcpRefreshIdleLifetime;
     private final Clock clock;
 
     public SessionService(
@@ -37,7 +40,9 @@ public class SessionService {
             @Value("${app.auth.audience}") String audience,
             @Value("${app.auth.access-token-lifetime}") Duration accessTokenLifetime,
             @Value("${app.auth.refresh-idle-lifetime}") Duration refreshIdleLifetime,
-            @Value("${app.auth.session-absolute-lifetime}") Duration sessionAbsoluteLifetime
+            @Value("${app.auth.session-absolute-lifetime}") Duration sessionAbsoluteLifetime,
+            @Value("${app.auth.mcp.access-token-lifetime}") Duration mcpAccessTokenLifetime,
+            @Value("${app.auth.mcp.refresh-idle-lifetime}") Duration mcpRefreshIdleLifetime
     ) {
         this.sessions = sessions;
         this.refreshTokens = refreshTokens;
@@ -48,20 +53,34 @@ public class SessionService {
         this.accessTokenLifetime = accessTokenLifetime;
         this.refreshIdleLifetime = refreshIdleLifetime;
         this.sessionAbsoluteLifetime = sessionAbsoluteLifetime;
+        this.mcpAccessTokenLifetime = mcpAccessTokenLifetime;
+        this.mcpRefreshIdleLifetime = mcpRefreshIdleLifetime;
     }
 
     @Transactional
     public AuthenticatedSession start(UUID userId) {
+        return start(userId, SessionClientKind.WEB, null);
+    }
+
+    @Transactional
+    public AuthenticatedSession startMcp(UUID userId, String label) {
+        return start(userId, SessionClientKind.MCP, label);
+    }
+
+    private AuthenticatedSession start(UUID userId, SessionClientKind kind, String label) {
         Instant now = clock.instant();
+        Duration idle = refreshIdleLifetime(kind);
         AuthSession session = AuthSession.start(
                 userId,
                 "pending",
                 now,
-                refreshIdleLifetime,
-                sessionAbsoluteLifetime
+                idle,
+                sessionAbsoluteLifetime,
+                kind,
+                label
         );
         RefreshTokenCodec.IssuedRefreshToken refresh = refreshTokens.issue(session.id());
-        session.rotate(refresh.hash(), now, refreshIdleLifetime);
+        session.rotate(refresh.hash(), now, idle);
         sessions.save(session);
         return authenticated(session, refresh.rawValue(), now);
     }
@@ -81,8 +100,31 @@ public class SessionService {
             throw new InvalidRefreshTokenException();
         }
         RefreshTokenCodec.IssuedRefreshToken nextRefresh = refreshTokens.issue(session.id());
-        session.rotate(nextRefresh.hash(), now, refreshIdleLifetime);
+        session.rotate(nextRefresh.hash(), now, refreshIdleLifetime(session.clientKind()));
         return authenticated(session, nextRefresh.rawValue(), now);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AgentSession> listAgentSessions(UUID userId) {
+        return sessions.findActiveByUserIdAndClientKind(userId, SessionClientKind.MCP, clock.instant()).stream()
+                .map(session -> new AgentSession(
+                        session.id(), session.clientLabel(), session.createdAt(), session.lastUsedAt()))
+                .toList();
+    }
+
+    /** Revoga a sessão MCP ativa do titular; devolve false para inexistente, de terceiro ou de outro tipo. */
+    @Transactional
+    public boolean revokeAgentSession(UUID userId, UUID sessionId) {
+        Instant now = clock.instant();
+        return sessions.findLockedById(sessionId)
+                .filter(session -> session.userId().equals(userId)
+                        && session.clientKind() == SessionClientKind.MCP
+                        && session.isActiveAt(now))
+                .map(session -> {
+                    session.revoke(now, "AGENT_REVOKED");
+                    return true;
+                })
+                .orElse(false);
     }
 
     @Transactional
@@ -107,6 +149,11 @@ public class SessionService {
     }
 
     @Transactional(readOnly = true)
+    public boolean isAgentSession(UUID sessionId) {
+        return sessions.findById(sessionId).filter(session -> session.clientKind() == SessionClientKind.MCP).isPresent();
+    }
+
+    @Transactional(readOnly = true)
     public boolean isActive(UUID sessionId, UUID userId) {
         return sessions.findById(sessionId)
                 .filter(session -> session.userId().equals(userId))
@@ -115,14 +162,20 @@ public class SessionService {
     }
 
     private AuthenticatedSession authenticated(AuthSession session, String refreshToken, Instant now) {
+        Duration accessLifetime = session.clientKind() == SessionClientKind.MCP
+                ? mcpAccessTokenLifetime : accessTokenLifetime;
         return new AuthenticatedSession(
-                issueAccessToken(session.userId(), session.id(), now),
-                accessTokenLifetime.toSeconds(),
+                issueAccessToken(session.userId(), session.id(), now, accessLifetime),
+                accessLifetime.toSeconds(),
                 refreshToken
         );
     }
 
-    private String issueAccessToken(UUID userId, UUID sessionId, Instant issuedAt) {
+    private Duration refreshIdleLifetime(SessionClientKind kind) {
+        return kind == SessionClientKind.MCP ? mcpRefreshIdleLifetime : refreshIdleLifetime;
+    }
+
+    private String issueAccessToken(UUID userId, UUID sessionId, Instant issuedAt, Duration lifetime) {
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
@@ -131,10 +184,13 @@ public class SessionService {
                 .id(UUID.randomUUID().toString())
                 .issuedAt(issuedAt)
                 .notBefore(issuedAt)
-                .expiresAt(issuedAt.plus(accessTokenLifetime))
+                .expiresAt(issuedAt.plus(lifetime))
                 .claim("sid", sessionId.toString())
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    public record AgentSession(UUID id, String label, Instant createdAt, Instant lastUsedAt) {
     }
 
     public record AuthenticatedSession(String accessToken, long expiresIn, String refreshToken) {

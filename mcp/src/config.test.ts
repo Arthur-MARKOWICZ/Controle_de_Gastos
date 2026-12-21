@@ -19,10 +19,21 @@ describe("loadConfig", () => {
       CONTROLE_GASTOS_API_BASE_URL: "http://localhost:8080/",
       CONTROLE_GASTOS_SESSION_PATH: "/tmp/mcp-session.json",
     });
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       apiBaseUrl: "http://localhost:8080",
+      webBaseUrl: "http://localhost:8080",
       sessionPath: "/tmp/mcp-session.json",
     });
+  });
+
+  it("uses a separate web origin and agent label when configured", () => {
+    const config = loadConfig({
+      CONTROLE_GASTOS_API_BASE_URL: "http://localhost:8080",
+      CONTROLE_GASTOS_WEB_BASE_URL: "http://localhost:3000/",
+      CONTROLE_GASTOS_AGENT_LABEL: "Cursor em notebook",
+    });
+    expect(config.webBaseUrl).toBe("http://localhost:3000");
+    expect(config.agentLabel).toBe("Cursor em notebook");
   });
 
   it("does not require an access token in the environment", () => {

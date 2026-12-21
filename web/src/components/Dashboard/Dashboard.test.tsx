@@ -415,7 +415,7 @@ describe("Dashboard", () => {
     render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
 
     await screen.findByTestId("month-closing-wizard");
-    fireEvent.click(screen.getByRole("button", { name: "Manter o plano" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manter o plano" }));
 
     await waitFor(() => expect(screen.queryByTestId("month-closing-wizard")).toBeNull());
   });

@@ -6,6 +6,7 @@ import br.com.controlegastos.investments.application.PortfolioStockPosition;
 import br.com.controlegastos.investments.application.PortfolioSummary;
 import br.com.controlegastos.investments.application.PortfolioSummaryService;
 import br.com.controlegastos.shared.money.Money;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,8 @@ class PortfolioSummaryController {
         return SummaryResponse.from(service.summarize());
     }
 
+    // nome próprio: o SummaryResponse do ledger colidia no springdoc e escondia estes campos
+    @Schema(name = "PortfolioSummaryResponse")
     record SummaryResponse(
             boolean complete,
             MoneyJson.Dto totalCost,
@@ -94,6 +97,8 @@ class PortfolioSummaryController {
     record CdbResponse(
             UUID id,
             MoneyJson.Dto principal,
+            String indexer,
+            String cdiPercent,
             MoneyJson.Dto estimatedValue,
             MoneyJson.Dto pnl) {
 
@@ -101,6 +106,8 @@ class PortfolioSummaryController {
             return new CdbResponse(
                     position.id(),
                     MoneyJson.Dto.of(position.principal()),
+                    position.indexer().name(),
+                    position.cdiPercent() == null ? null : position.cdiPercent().toPlainString(),
                     MoneyJson.Dto.of(position.estimatedValue()),
                     MoneyJson.Dto.of(position.pnl()));
         }

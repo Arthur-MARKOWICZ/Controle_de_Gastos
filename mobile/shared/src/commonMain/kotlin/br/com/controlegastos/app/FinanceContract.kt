@@ -162,6 +162,11 @@ class FinanceDashboardController(
         refresh()
     }
 
+    suspend fun resetGoal(id: String) {
+        envelopes.resetGoal(id)
+        refresh()
+    }
+
     suspend fun saveIncome(amount: Money) {
         income.saveIncome(amount)
         refresh()

@@ -11,6 +11,8 @@ async function main(): Promise<void> {
   const client = new ControleGastosApiClient({
     apiBaseUrl: config.apiBaseUrl,
     sessionStore,
+    webBaseUrl: config.webBaseUrl,
+    agentLabel: config.agentLabel,
   });
   const server = createMcpServer(client);
   const transport = new StdioServerTransport();

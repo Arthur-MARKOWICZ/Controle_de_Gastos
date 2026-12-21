@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { formatBRL } from "../../lib/money";
+import { ApiError } from "../../lib/api";
 import type { EnvelopeDTO, LimitSpendingPaceRowDTO } from "../../lib/api";
 import { spendingPaceLabel } from "../../lib/spendingPace";
 import { ActionMenu } from "../ui/ActionMenu";
 import type { ActionMenuItem } from "../ui/ActionMenu";
 import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ProgressBar } from "../ui/ProgressBar";
 import { ProgressRing } from "../ui/ProgressRing";
 import styles from "./EnvelopeCard.module.css";
@@ -18,6 +21,8 @@ type Props = {
   onEditTarget?: (envelope: EnvelopeDTO) => void;
   onEditAnnual?: (envelope: EnvelopeDTO) => void;
   onToggleWealthAllocation?: (envelope: EnvelopeDTO) => void;
+  /** Reinicia a meta de aporte no servidor e recarrega os valores; rejeita se o servidor recusar. */
+  onResetGoal?: (envelope: EnvelopeDTO) => Promise<void>;
   /** Mantido por compatibilidade; o estilo do card é único. */
   variant?: "dashboard" | "verbas";
 };
@@ -47,7 +52,11 @@ export function EnvelopeCard({
   onEditTarget,
   onEditAnnual,
   onToggleWealthAllocation,
+  onResetGoal,
 }: Props) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetResult, setResetResult] = useState<{ ok: boolean; text: string } | null>(null);
   const goalProgress = envelope.purpose === "GOAL" ? envelope.goalProgress : null;
   const progressAmount = goalProgress?.plannedAmount ?? (envelope.purpose === "SAVINGS_TARGET" ? envelope.targetAmount ?? envelope.baseAmount
     : envelope.purpose === "ANNUAL_EXPENSE" ? envelope.annualExpense?.annualAmount ?? envelope.baseAmount : envelope.baseAmount);
@@ -132,6 +141,14 @@ export function EnvelopeCard({
       onClick: () => onEditAnnual(envelope),
     });
   }
+  if (onResetGoal && isOwner && goalProgress && Number(goalProgress.remainingAmount.amount) > 0) {
+    menuItems.push({
+      key: "reset-goal",
+      label: "Reiniciar meta",
+      ariaLabel: `Reiniciar meta ${envelope.name}`,
+      onClick: () => { setResetResult(null); setConfirmingReset(true); },
+    });
+  }
   if (onToggleWealthAllocation && isOwner) {
     menuItems.push({
       key: "wealth",
@@ -150,6 +167,25 @@ export function EnvelopeCard({
       danger: true,
       onClick: () => onArchive(envelope),
     });
+  }
+
+  async function confirmReset() {
+    if (!onResetGoal) return;
+    setResetBusy(true);
+    try {
+      await onResetGoal(envelope);
+      setResetResult({ ok: true, text: `Meta reiniciada: ${envelope.name} volta a contar a partir deste mês.` });
+    } catch (e) {
+      setResetResult({
+        ok: false,
+        text: e instanceof ApiError && e.status === 409
+          ? "Nada pendente a reiniciar."
+          : "Não foi possível reiniciar a meta.",
+      });
+    } finally {
+      setResetBusy(false);
+      setConfirmingReset(false);
+    }
   }
 
   return (
@@ -220,6 +256,24 @@ export function EnvelopeCard({
           />
         )}
       </div>
+
+      {resetResult && (
+        <p
+          className={styles.statusText}
+          role={resetResult.ok ? "status" : "alert"}
+        >
+          {resetResult.text}
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirmingReset}
+        title="Reiniciar meta"
+        message="O pendente acumulado será descartado e a meta volta a contar a partir deste mês. Os lançamentos anteriores são mantidos."
+        confirmLabel="Reiniciar"
+        busy={resetBusy}
+        onConfirm={() => void confirmReset()}
+        onCancel={() => setConfirmingReset(false)}
+      />
     </li>
   );
 }

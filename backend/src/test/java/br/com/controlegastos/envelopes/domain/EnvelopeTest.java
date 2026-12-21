@@ -114,4 +114,52 @@ class EnvelopeTest {
         assertThat(Envelope.create(UUID.randomUUID(), "Sem categoria", EnvelopePurpose.LIMIT, Money.zero(), NOW).isSystem())
                 .isFalse();
     }
+
+    @Test
+    void resetsAGoalOnlyWithPendingPositiveAmountOncePerMonth() {
+        Envelope goal = Envelope.create(UUID.randomUUID(), "Meta", EnvelopePurpose.GOAL, Money.brl("100.00"), NOW);
+        java.time.YearMonth month = java.time.YearMonth.of(2026, 10);
+
+        assertThatThrownBy(() -> goal.resetGoal(month, Money.zero(), Money.brl("50.00")))
+                .isInstanceOf(GoalResetNotAllowedException.class);
+        assertThatThrownBy(() -> goal.resetGoal(month, Money.brl("10.00"), Money.brl("-5.00")))
+                .isInstanceOf(GoalResetNotAllowedException.class);
+        assertThat(goal.goalResetMonth()).isNull();
+
+        goal.resetGoal(month, Money.brl("100.00"), Money.brl("100.00"));
+        assertThat(goal.goalResetMonth()).isEqualTo(month);
+        assertThatThrownBy(() -> goal.resetGoal(month, Money.brl("100.00"), Money.brl("100.00")))
+                .isInstanceOf(GoalResetNotAllowedException.class);
+    }
+
+    @Test
+    void rejectsResetOfNonGoalOrArchivedEnvelopes() {
+        Envelope limit = Envelope.create(UUID.randomUUID(), "Limite", EnvelopePurpose.LIMIT, Money.brl("100.00"), NOW);
+        java.time.YearMonth month = java.time.YearMonth.of(2026, 10);
+        assertThatThrownBy(() -> limit.resetGoal(month, Money.brl("1.00"), Money.brl("1.00")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Envelope goal = Envelope.create(UUID.randomUUID(), "Meta", EnvelopePurpose.GOAL, Money.brl("100.00"), NOW);
+        goal.archive(NOW);
+        assertThatThrownBy(() -> goal.resetGoal(month, Money.brl("1.00"), Money.brl("1.00")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void systemEnvelopeRefusesReset() {
+        Envelope system = Envelope.createUncategorized(UUID.randomUUID(), NOW);
+        assertThatThrownBy(() -> system.resetGoal(java.time.YearMonth.of(2026, 10), Money.brl("1.00"), Money.brl("1.00")))
+                .isInstanceOf(SystemEnvelopeException.class);
+        assertThat(system.goalResetMonth()).isNull();
+    }
+
+    @Test
+    void clearsTheResetMarkWhenTheGoalChangesPurpose() {
+        Envelope goal = Envelope.create(UUID.randomUUID(), "Meta", EnvelopePurpose.GOAL, Money.brl("100.00"), NOW);
+        goal.resetGoal(java.time.YearMonth.of(2026, 10), Money.brl("100.00"), Money.brl("100.00"));
+
+        goal.changeFinancialConfiguration(EnvelopePurpose.LIMIT, Money.brl("100.00"), null);
+
+        assertThat(goal.goalResetMonth()).isNull();
+    }
 }

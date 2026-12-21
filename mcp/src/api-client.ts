@@ -1,6 +1,6 @@
 import { parseRefreshCookie, readSetCookieHeaders } from "./cookies.js";
 import type { components } from "./generated/api.js";
-import type { SessionStore } from "./session-store.js";
+import type { McpSession, SessionStore } from "./session-store.js";
 
 // Tipos derivados do contrato (ADR-0037): `pnpm gen:api` regenera a partir de docs/api/openapi.yaml.
 type Schemas = components["schemas"];
@@ -34,7 +34,35 @@ export type ApiClientOptions = {
   apiBaseUrl: string;
   sessionStore: SessionStore;
   fetchImpl?: typeof fetch;
+  /** Origem da tela web de aprovação; padrão = origem da API (mesmo domínio, ADR-012). */
+  webBaseUrl?: string;
+  /** Rótulo mostrado ao titular na aprovação do pareamento. */
+  agentLabel?: string;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 };
+
+export type PairingOutcome = "approved" | "denied" | "expired";
+
+/** Pedido de pareamento em curso; o segredo de dispositivo fica só no fechamento de `wait`. */
+export type PairingAttempt = {
+  userCode: string;
+  approvalUrl: string;
+  expiresIn: number;
+  wait(): Promise<PairingOutcome>;
+};
+
+const DEFAULT_AGENT_LABEL = "Agente MCP";
+const DEFAULT_ACCESS_EXPIRES_IN = 900;
+
+function errorCode(body: string): string | undefined {
+  try {
+    const parsed = JSON.parse(body) as { code?: unknown };
+    return typeof parsed.code === "string" ? parsed.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -55,6 +83,14 @@ export class AuthRequiredError extends Error {
   }
 }
 
+/** Falha transitória (rede ou 5xx): a sessão local foi mantida e vale tentar de novo. */
+export class TemporaryApiError extends Error {
+  constructor(message = "Falha temporária ao falar com a API. A sessão foi mantida; tente de novo.") {
+    super(message);
+    this.name = "TemporaryApiError";
+  }
+}
+
 /**
  * Cliente HTTP mínimo da API /api/v1.
  * Sessão estilo mobile: access + refresh local; refresh em 401.
@@ -64,12 +100,86 @@ export class ControleGastosApiClient {
   private readonly apiBaseUrl: string;
   private readonly sessionStore: SessionStore;
   private readonly fetchImpl: typeof fetch;
+  private readonly webBaseUrl: string;
+  private readonly agentLabel: string;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly now: () => number;
   private refreshInFlight: Promise<void> | null = null;
 
   constructor(options: ApiClientOptions) {
     this.apiBaseUrl = options.apiBaseUrl.replace(/\/+$/, "");
     this.sessionStore = options.sessionStore;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.webBaseUrl = (options.webBaseUrl ?? this.apiBaseUrl).replace(/\/+$/, "");
+    this.agentLabel = options.agentLabel ?? DEFAULT_AGENT_LABEL;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.now = options.now ?? Date.now;
+  }
+
+  /** Inicia o pareamento; o humano aprova o código na tela web e `wait` salva a sessão. */
+  async beginPairing(): Promise<PairingAttempt> {
+    const response = await this.rawFetch("/api/v1/auth/agent/pairings", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ label: this.agentLabel }),
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new ApiError(response.status, text);
+    }
+    const body = JSON.parse(text) as Required<Schemas["PairingStartResponse"]>;
+    const { userCode, deviceSecret, expiresIn, interval } = body;
+    return {
+      userCode,
+      approvalUrl: `${this.webBaseUrl}/conta/agentes?codigo=${encodeURIComponent(userCode)}`,
+      expiresIn,
+      wait: () => this.waitForApproval(deviceSecret, expiresIn, interval),
+    };
+  }
+
+  private async waitForApproval(
+    deviceSecret: string,
+    expiresIn: number,
+    interval: number,
+  ): Promise<PairingOutcome> {
+    const deadline = this.now() + expiresIn * 1000;
+    let delayMs = interval * 1000;
+    while (this.now() < deadline) {
+      await this.sleep(delayMs);
+      let response: Response;
+      try {
+        response = await this.rawFetch("/api/v1/auth/agent/pairings/token", {
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceSecret }),
+        });
+      } catch {
+        continue; // rede instável: tenta de novo no próximo intervalo
+      }
+      const text = await response.text();
+      if (response.ok) {
+        this.persistPairedSession(JSON.parse(text) as Required<Schemas["PairingTokenResponse"]>);
+        return "approved";
+      }
+      const code = errorCode(text);
+      if (code === "SLOW_DOWN") {
+        delayMs += 5000;
+      } else if (code === "ACCESS_DENIED") {
+        return "denied";
+      } else if (code === "PAIRING_EXPIRED" || code === "PAIRING_INVALID") {
+        return "expired";
+      }
+    }
+    return "expired";
+  }
+
+  private persistPairedSession(body: Required<Schemas["PairingTokenResponse"]>): void {
+    this.sessionStore.save({
+      accessToken: body.accessToken,
+      refreshToken: body.refreshToken,
+      refreshCookieName: body.refreshCookieName,
+      apiBaseUrl: this.apiBaseUrl,
+    });
   }
 
   async login(email: string, password: string): Promise<LoginResult> {
@@ -99,7 +209,7 @@ export class ControleGastosApiClient {
     this.persistSessionFromAuthResponse(response, body);
     return {
       authenticated: true,
-      expiresIn: typeof body.expiresIn === "number" ? body.expiresIn : 900,
+      expiresIn: typeof body.expiresIn === "number" ? body.expiresIn : DEFAULT_ACCESS_EXPIRES_IN,
     };
   }
 
@@ -120,7 +230,7 @@ export class ControleGastosApiClient {
     this.persistSessionFromAuthResponse(response, body);
     return {
       authenticated: true,
-      expiresIn: typeof body.expiresIn === "number" ? body.expiresIn : 900,
+      expiresIn: typeof body.expiresIn === "number" ? body.expiresIn : DEFAULT_ACCESS_EXPIRES_IN,
     };
   }
 
@@ -244,40 +354,60 @@ export class ControleGastosApiClient {
     });
   }
 
-  private async refreshSession(): Promise<void> {
+  private async refreshSession(usedRefreshToken: string): Promise<void> {
     if (this.refreshInFlight) {
       await this.refreshInFlight;
       return;
     }
-    this.refreshInFlight = this.doRefresh().finally(() => {
+    this.refreshInFlight = this.doRefresh(usedRefreshToken).finally(() => {
       this.refreshInFlight = null;
     });
     await this.refreshInFlight;
   }
 
-  private async doRefresh(): Promise<void> {
-    const session = this.sessionStore.load();
-    if (!session) {
-      throw new AuthRequiredError();
-    }
-    const response = await this.rawFetch("/api/v1/auth/refresh", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        Cookie: `${session.refreshCookieName}=${session.refreshToken}`,
-      },
+  /** Serializa a renovação entre processos (lock no arquivo de sessão) e relê antes de renovar. */
+  private doRefresh(usedRefreshToken: string): Promise<void> {
+    const run = <T>(fn: () => Promise<T>) =>
+      this.sessionStore.withLock ? this.sessionStore.withLock(fn) : fn();
+    return run(async () => {
+      const session = this.sessionStore.load();
+      if (!session) {
+        throw new AuthRequiredError();
+      }
+      // Outro processo já rotacionou o refresh: o arquivo tem a sessão nova, basta repetir a chamada.
+      if (session.refreshToken !== usedRefreshToken) {
+        return;
+      }
+      await this.exchangeRefresh(session);
     });
+  }
+
+  private async exchangeRefresh(session: McpSession): Promise<void> {
+    let response: Response;
+    try {
+      response = await this.rawFetch("/api/v1/auth/refresh", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Cookie: `${session.refreshCookieName}=${session.refreshToken}`,
+        },
+      });
+    } catch {
+      throw new TemporaryApiError();
+    }
     const text = await response.text();
-    if (!response.ok) {
+    if (response.status === 400 || response.status === 401) {
       this.sessionStore.clear();
       throw new AuthRequiredError();
+    }
+    if (!response.ok) {
+      throw new TemporaryApiError();
     }
     const body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
     try {
       this.persistSessionFromAuthResponse(response, body);
     } catch {
-      this.sessionStore.clear();
-      throw new AuthRequiredError();
+      throw new TemporaryApiError();
     }
   }
 
@@ -312,13 +442,15 @@ export class ControleGastosApiClient {
       headers.set("Content-Type", "application/json");
     }
 
-    const response = await this.rawFetch(path, {
-      ...init,
-      headers,
-    });
+    let response: Response;
+    try {
+      response = await this.rawFetch(path, { ...init, headers });
+    } catch {
+      throw new TemporaryApiError();
+    }
 
     if (response.status === 401 && allowRefresh) {
-      await this.refreshSession();
+      await this.refreshSession(session.refreshToken);
       return this.requestJson(path, init, false);
     }
 

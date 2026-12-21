@@ -1,12 +1,16 @@
 package br.com.controlegastos.investments.application;
 
+import br.com.controlegastos.investments.domain.Indexer;
 import br.com.controlegastos.shared.money.Money;
+import java.math.BigDecimal;
 import java.util.UUID;
 
-/** Posição de CDB no resumo: principal, estimado e P&L. */
+/** Posição de CDB no resumo: indexador, principal, estimado e P&L. */
 public record PortfolioCdbPosition(
         UUID id,
         Money principal,
+        Indexer indexer,
+        BigDecimal cdiPercent,
         Money estimatedValue,
         Money pnl) {
 }

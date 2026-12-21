@@ -90,11 +90,12 @@ public class TitularRightsService {
                 userId);
     }
 
-    /** Posições de CDB prefixado (ADR-0034); o estimado é derivado e fica fora. */
+    /** Posições de CDB (ADR-0034, ADR-0039); o estimado é derivado e fica fora. */
     private List<Map<String, Object>> exportCdbPositions(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, principal::text AS principal, annual_rate::text AS annual_rate,
+                SELECT id, principal::text AS principal, indexer, annual_rate::text AS annual_rate,
+                       cdi_percent::text AS cdi_percent,
                        start_date, maturity_date, created_at
                 FROM cdb_position
                 WHERE owner_id = ?
@@ -105,7 +106,9 @@ public class TitularRightsService {
                     row.put("id", rs.getObject("id", UUID.class).toString());
                     row.put("principal", rs.getString("principal"));
                     row.put("currency", "BRL");
+                    row.put("indexer", rs.getString("indexer"));
                     row.put("annualRate", rs.getString("annual_rate"));
+                    row.put("cdiPercent", rs.getString("cdi_percent"));
                     row.put("startDate", rs.getDate("start_date").toLocalDate().toString());
                     row.put("maturityDate", rs.getDate("maturity_date").toLocalDate().toString());
                     row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());

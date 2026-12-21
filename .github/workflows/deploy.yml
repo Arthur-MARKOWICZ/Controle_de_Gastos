@@ -209,6 +209,7 @@ jobs:
           NOTIFICATIONS_VAPID_PUBLIC_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PUBLIC_KEY }}
           NOTIFICATIONS_VAPID_PRIVATE_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PRIVATE_KEY }}
           NOTIFICATIONS_VAPID_SUBJECT: ${{ vars.NOTIFICATIONS_VAPID_SUBJECT }}
+          INVESTMENTS_QUOTES_BRAPI_TOKEN: ${{ secrets.INVESTMENTS_QUOTES_BRAPI_TOKEN }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -224,6 +225,7 @@ jobs:
           # Login social é um método adicional, não obrigatório para o deploy: os quatro
           # valores abaixo podem ficar vazios até o Google/GitHub OAuth App ser configurado.
           # Web Push (ADR-0033) também é opcional: sem as chaves VAPID, o envio fica desligado.
+          # A cotação (ADR-0035) também: sem o token da brapi, as rodadas ficam desligadas.
           case "$PUBLIC_APP_URL" in
             https://*) ;;
             *) echo "PUBLIC_APP_URL deve iniciar com https://" >&2; exit 1 ;;
@@ -238,7 +240,7 @@ jobs:
           case "$POSTGRES_USER" in
             *[!A-Za-z0-9_]*) echo "POSTGRES_USER aceita apenas letras, números e underscore" >&2; exit 1 ;;
           esac
-          for VALUE in "$PUBLIC_APP_URL" "$POSTGRES_DB" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$AUTH_JWT_SECRET" "$AUTH_ATTEMPT_HMAC_SECRET" "$AUTH_TOTP_ENCRYPTION_KEY" "$GMAIL_SMTP_USERNAME" "$GMAIL_SMTP_APP_PASSWORD" "$GOOGLE_OAUTH_CLIENT_ID" "$GOOGLE_OAUTH_CLIENT_SECRET" "$GITHUB_OAUTH_CLIENT_ID" "$GITHUB_OAUTH_CLIENT_SECRET" "$NOTIFICATIONS_VAPID_PUBLIC_KEY" "$NOTIFICATIONS_VAPID_PRIVATE_KEY" "$NOTIFICATIONS_VAPID_SUBJECT"; do
+          for VALUE in "$PUBLIC_APP_URL" "$POSTGRES_DB" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$AUTH_JWT_SECRET" "$AUTH_ATTEMPT_HMAC_SECRET" "$AUTH_TOTP_ENCRYPTION_KEY" "$GMAIL_SMTP_USERNAME" "$GMAIL_SMTP_APP_PASSWORD" "$GOOGLE_OAUTH_CLIENT_ID" "$GOOGLE_OAUTH_CLIENT_SECRET" "$GITHUB_OAUTH_CLIENT_ID" "$GITHUB_OAUTH_CLIENT_SECRET" "$NOTIFICATIONS_VAPID_PUBLIC_KEY" "$NOTIFICATIONS_VAPID_PRIVATE_KEY" "$NOTIFICATIONS_VAPID_SUBJECT" "$INVESTMENTS_QUOTES_BRAPI_TOKEN"; do
             case "$VALUE" in
               *$'\n'*) echo "Variáveis de produção não podem conter quebra de linha" >&2; exit 1 ;;
             esac
@@ -267,6 +269,7 @@ jobs:
             printf 'export NOTIFICATIONS_VAPID_PUBLIC_KEY=%q\n' "$NOTIFICATIONS_VAPID_PUBLIC_KEY"
             printf 'export NOTIFICATIONS_VAPID_PRIVATE_KEY=%q\n' "$NOTIFICATIONS_VAPID_PRIVATE_KEY"
             printf 'export NOTIFICATIONS_VAPID_SUBJECT=%q\n' "$NOTIFICATIONS_VAPID_SUBJECT"
+            printf 'export INVESTMENTS_QUOTES_BRAPI_TOKEN=%q\n' "$INVESTMENTS_QUOTES_BRAPI_TOKEN"
             cat <<'REMOTE_SCRIPT'
             set -Eeuo pipefail
             set +x

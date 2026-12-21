@@ -288,25 +288,42 @@ class TitularRightsApiIntegrationTest {
         UUID titularId = userId("titular-cdbs@example.com");
         createCdb(token, "10000.00", "0.1250", "2025-11-26", "2027-11-26");
         createCdb(token, "5000.00", "0.1000", "2026-01-15", "2028-01-15");
+        mockMvc.perform(post("/api/v1/investments/cdbs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "principal", money("7000.00"), "indexer", "CDI", "cdiPercent", "110.00",
+                                "startDate", "2026-06-18", "maturityDate", "2027-06-18"))))
+                .andExpect(status().isCreated());
+        int seriesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM cdi_rate_period", Integer.class);
 
         mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cdbPositions.length()").value(2))
+                .andExpect(jsonPath("$.cdbPositions.length()").value(3))
                 .andExpect(jsonPath("$.cdbPositions[0].principal").value("10000.00"))
                 .andExpect(jsonPath("$.cdbPositions[0].currency").value("BRL"))
+                .andExpect(jsonPath("$.cdbPositions[0].indexer").value("PREFIXED"))
                 .andExpect(jsonPath("$.cdbPositions[0].annualRate").value("0.1250"))
+                .andExpect(jsonPath("$.cdbPositions[0].cdiPercent").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.cdbPositions[0].startDate").value("2025-11-26"))
                 .andExpect(jsonPath("$.cdbPositions[0].maturityDate").value("2027-11-26"))
                 .andExpect(jsonPath("$.cdbPositions[0].createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.cdbPositions[0].estimatedValue").doesNotExist())
                 .andExpect(jsonPath("$.cdbPositions[1].principal").value("5000.00"))
-                .andExpect(jsonPath("$.cdbPositions[1].annualRate").value("0.1000"));
+                .andExpect(jsonPath("$.cdbPositions[1].annualRate").value("0.1000"))
+                .andExpect(jsonPath("$.cdbPositions[2].indexer").value("CDI"))
+                .andExpect(jsonPath("$.cdbPositions[2].cdiPercent").value("110.00"))
+                .andExpect(jsonPath("$.cdbPositions[2].annualRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.cdbPositions[2].estimatedValue").doesNotExist())
+                .andExpect(jsonPath("$.cdiRatePeriods").doesNotExist());
 
         erase(token, Map.of("password", PASSWORD)).andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM cdb_position WHERE owner_id = ?", Integer.class, titularId))
                 .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cdi_rate_period", Integer.class))
+                .isEqualTo(seriesBefore);
     }
 
     private void createStockLot(String token, String ticker, long quantity, String unitPrice, String purchaseDate)

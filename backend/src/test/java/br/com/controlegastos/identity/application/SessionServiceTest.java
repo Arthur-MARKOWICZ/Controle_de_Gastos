@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.com.controlegastos.identity.domain.AuthSession;
+import br.com.controlegastos.identity.domain.SessionClientKind;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,7 +31,9 @@ class SessionServiceTest {
     private static final Instant START = Instant.parse("2026-09-15T15:00:00Z");
     private static final Duration ACCESS = Duration.ofMinutes(15);
     private static final Duration IDLE = Duration.ofDays(7);
-    private static final Duration ABSOLUTE = Duration.ofDays(30);
+    private static final Duration ABSOLUTE = Duration.ofDays(365);
+    private static final Duration MCP_ACCESS = Duration.ofHours(1);
+    private static final Duration MCP_IDLE = Duration.ofDays(90);
 
     private final SessionRepository repository = mock(SessionRepository.class);
     private final JwtEncoder jwtEncoder = mock(JwtEncoder.class);
@@ -42,7 +45,7 @@ class SessionServiceTest {
     @BeforeEach
     void setUp() {
         service = new SessionService(repository, new RefreshTokenCodec(), jwtEncoder, clock,
-                "controle-gastos", "controle-gastos-api", ACCESS, IDLE, ABSOLUTE);
+                "controle-gastos", "controle-gastos-api", ACCESS, IDLE, ABSOLUTE, MCP_ACCESS, MCP_IDLE);
         when(jwtEncoder.encode(any())).thenReturn(
                 Jwt.withTokenValue("jwt-de-teste").header("alg", "HS256").claim("sub", userId.toString()).build());
         when(repository.save(any(AuthSession.class))).thenAnswer(invocation -> {
@@ -110,7 +113,7 @@ class SessionServiceTest {
     @DisplayName("uso contínuo não estende a sessão além do prazo absoluto")
     void prazoAbsolutoLimitaSessao() {
         String refresh = service.start(userId).refreshToken();
-        for (int day = 0; day < 29; day++) {
+        for (int day = 0; day < 364; day++) {
             clock.advance(Duration.ofDays(1));
             refresh = service.refresh(refresh).refreshToken();
         }
@@ -163,6 +166,46 @@ class SessionServiceTest {
         verify(repository).revokeActiveByUserId(userId, START, "PASSWORD_RESET");
         verify(repository).revokeActiveByUserId(userId, START, "MFA_CHANGE");
         verify(repository).revokeActiveByUserId(userId, START, "ACCOUNT_CLOSED");
+    }
+
+    @Test
+    @DisplayName("sessão MCP usa access de 1 h e refresh ocioso de 90 dias, sem alterar a WEB")
+    void sessaoMcpUsaPrazosProprios() {
+        SessionService.AuthenticatedSession mcp = service.startMcp(userId, "Cursor em notebook");
+        SessionService.AuthenticatedSession web = service.start(userId);
+
+        assertThat(mcp.expiresIn()).isEqualTo(3600);
+        assertThat(web.expiresIn()).isEqualTo(900);
+        AuthSession stored = this.stored.get(sessionIdOf(mcp.refreshToken()));
+        assertThat(stored.clientKind()).isEqualTo(SessionClientKind.MCP);
+        assertThat(stored.clientLabel()).isEqualTo("Cursor em notebook");
+        assertThat(stored.idleExpiresAt()).isEqualTo(START.plus(MCP_IDLE));
+        assertThat(this.stored.get(sessionIdOf(web.refreshToken())).idleExpiresAt()).isEqualTo(START.plus(IDLE));
+    }
+
+    @Test
+    @DisplayName("refresh de sessão MCP preserva o prazo de 90 dias e o access de 1 h")
+    void refreshMcpPreservaPrazo() {
+        String refresh = service.startMcp(userId, "Cursor").refreshToken();
+        clock.advance(Duration.ofDays(60));
+
+        SessionService.AuthenticatedSession renewed = service.refresh(refresh);
+
+        assertThat(renewed.expiresIn()).isEqualTo(3600);
+        assertThat(stored.get(sessionIdOf(refresh)).idleExpiresAt())
+                .isEqualTo(START.plus(Duration.ofDays(60)).plus(MCP_IDLE));
+    }
+
+    @Test
+    @DisplayName("revogar sessão de agente exige titular e tipo MCP e registra AGENT_REVOKED")
+    void revogaSessaoDeAgente() {
+        UUID mcpId = sessionIdOf(service.startMcp(userId, "Cursor").refreshToken());
+        UUID webId = sessionIdOf(service.start(userId).refreshToken());
+
+        assertThat(service.revokeAgentSession(UUID.randomUUID(), mcpId)).isFalse();
+        assertThat(service.revokeAgentSession(userId, webId)).isFalse();
+        assertThat(service.revokeAgentSession(userId, mcpId)).isTrue();
+        assertThat(service.isActive(mcpId, userId)).isFalse();
     }
 
     private static final class MutableClock extends Clock {

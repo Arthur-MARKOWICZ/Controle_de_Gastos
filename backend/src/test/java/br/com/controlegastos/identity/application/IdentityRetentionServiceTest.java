@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import br.com.controlegastos.identity.infrastructure.AgentPairingRepository;
 import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
@@ -41,11 +42,12 @@ class IdentityRetentionServiceTest {
         TotpCredentialRepository totpCredentials = mock(TotpCredentialRepository.class);
         OAuthAuthorizationStateRepository oauthAuthorizationStates = mock(OAuthAuthorizationStateRepository.class);
         OAuthMobileHandoffRepository mobileHandoffs = mock(OAuthMobileHandoffRepository.class);
+        AgentPairingRepository agentPairings = mock(AgentPairingRepository.class);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
         IdentityRetentionService retention = new IdentityRetentionService(
                 attempts, sessions, passwordResetTokens, mfaLoginChallenges, recoveryCodes,
-                totpCredentials, oauthAuthorizationStates, mobileHandoffs, clock);
+                totpCredentials, oauthAuthorizationStates, mobileHandoffs, agentPairings, clock);
 
         retention.discardExpiredTechnicalData();
 
@@ -58,9 +60,10 @@ class IdentityRetentionServiceTest {
         verify(totpCredentials).discardAbandonedPending(NOW);
         verify(oauthAuthorizationStates).deleteEndedBefore(mfaCutoff);
         verify(mobileHandoffs).deleteEndedBefore(mfaCutoff);
+        verify(agentPairings).deleteEndedBefore(mfaCutoff);
         verifyNoMoreInteractions(
                 attempts, sessions, passwordResetTokens, mfaLoginChallenges, recoveryCodes,
-                totpCredentials, oauthAuthorizationStates, mobileHandoffs);
+                totpCredentials, oauthAuthorizationStates, mobileHandoffs, agentPairings);
     }
 
     private final AuthAttemptRepository attempts = mock(AuthAttemptRepository.class);
@@ -72,7 +75,7 @@ class IdentityRetentionServiceTest {
     private final OAuthAuthorizationStateRepository states = mock(OAuthAuthorizationStateRepository.class);
     private final OAuthMobileHandoffRepository handoffs = mock(OAuthMobileHandoffRepository.class);
     private final IdentityRetentionService service = new IdentityRetentionService(attempts, sessions, resetTokens,
-            challenges, recoveryCodes, totp, states, handoffs, Clock.fixed(NOW, ZoneOffset.UTC));
+            challenges, recoveryCodes, totp, states, handoffs, mock(AgentPairingRepository.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("sessões encerradas ficam 30 dias para investigação antes do descarte")

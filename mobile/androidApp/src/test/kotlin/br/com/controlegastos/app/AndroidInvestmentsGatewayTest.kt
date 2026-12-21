@@ -67,8 +67,18 @@ class AndroidInvestmentsGatewayTest {
                     {
                       "id": "cdb-1",
                       "principal": {"amount": "10000.00", "currency": "BRL"},
+                      "indexer": "PREFIXED",
+                      "cdiPercent": null,
                       "estimatedValue": {"amount": "11250.00", "currency": "BRL"},
                       "pnl": {"amount": "1250.00", "currency": "BRL"}
+                    },
+                    {
+                      "id": "cdb-2",
+                      "principal": {"amount": "10000.00", "currency": "BRL"},
+                      "indexer": "CDI",
+                      "cdiPercent": "110.00",
+                      "estimatedValue": {"amount": "10265.98", "currency": "BRL"},
+                      "pnl": {"amount": "265.98", "currency": "BRL"}
                     }
                   ]
                 }
@@ -88,9 +98,54 @@ class AndroidInvestmentsGatewayTest {
         assertEquals(Money(165_000), stock.currentValue)
         assertEquals("26/11/2026", stock.quotedOn)
         assertEquals("lot-1", stock.lots.single().id)
-        val cdb = summary.cdbs.single()
+        val (cdb, cdiCdb) = summary.cdbs
         assertEquals("cdb-1", cdb.id)
         assertEquals(Money(1_125_000), cdb.estimatedValue)
+        assertEquals(CdbIndexer.PREFIXED, cdb.indexer)
+        assertNull(cdb.cdiPercent)
+        assertEquals(CdbIndexer.CDI, cdiCdb.indexer)
+        assertEquals("110.00", cdiCdb.cdiPercent)
+        assertEquals(Money(1_026_598), cdiCdb.estimatedValue)
+    }
+
+    @Test
+    fun `indexador ausente ou desconhecido no summary vira PREFIXED`() = runBlocking {
+        server.on(
+            "GET",
+            "/api/v1/investments/summary",
+            FakeApiServer.Reply(
+                200,
+                """
+                {
+                  "complete": true,
+                  "totalCost": {"amount": "20000.00", "currency": "BRL"},
+                  "totalCurrent": {"amount": "20000.00", "currency": "BRL"},
+                  "totalPnl": {"amount": "0.00", "currency": "BRL"},
+                  "stocks": [],
+                  "cdbs": [
+                    {
+                      "id": "cdb-3",
+                      "principal": {"amount": "10000.00", "currency": "BRL"},
+                      "estimatedValue": {"amount": "10000.00", "currency": "BRL"},
+                      "pnl": {"amount": "0.00", "currency": "BRL"}
+                    },
+                    {
+                      "id": "cdb-4",
+                      "principal": {"amount": "10000.00", "currency": "BRL"},
+                      "indexer": "IPCA",
+                      "cdiPercent": null,
+                      "estimatedValue": {"amount": "10000.00", "currency": "BRL"},
+                      "pnl": {"amount": "0.00", "currency": "BRL"}
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val summary = gateway.loadSummary()
+
+        assertEquals(listOf(CdbIndexer.PREFIXED, CdbIndexer.PREFIXED), summary.cdbs.map { it.indexer })
     }
 
     @Test
@@ -199,7 +254,9 @@ class AndroidInvestmentsGatewayTest {
                 {
                   "id": "cdb-1",
                   "principal": {"amount": "10000.00", "currency": "BRL"},
+                  "indexer": "PREFIXED",
                   "annualRate": "0.1250",
+                  "cdiPercent": null,
                   "startDate": "2026-01-01",
                   "maturityDate": "2027-01-01",
                   "estimatedValue": {"amount": "10100.00", "currency": "BRL"},
@@ -209,13 +266,53 @@ class AndroidInvestmentsGatewayTest {
             ),
         )
 
-        val created = gateway.registerCdb(NewCdbPosition(Money(1_000_000), "0.1250", "2026-01-01", "2027-01-01"))
+        val created = gateway.registerCdb(NewCdbPosition(Money(1_000_000), annualRate = "0.1250", startDate = "2026-01-01", maturityDate = "2027-01-01"))
 
         assertEquals("cdb-1", created.id)
         assertEquals(Money(1_010_000), created.estimatedValue)
         val sent = JSONObject(server.requests.single().body)
         assertEquals("10000.00", sent.getJSONObject("principal").getString("amount"))
         assertEquals("0.1250", sent.getString("annualRate"))
+        assertFalse(sent.has("cdiPercent"))
+    }
+
+    @Test
+    fun `cadastra CDB CDI enviando indexer e cdiPercent sem annualRate e aceita annualRate nulo`() = runBlocking {
+        server.on(
+            "POST",
+            "/api/v1/investments/cdbs",
+            FakeApiServer.Reply(
+                201,
+                """
+                {
+                  "id": "cdb-2",
+                  "principal": {"amount": "10000.00", "currency": "BRL"},
+                  "indexer": "CDI",
+                  "annualRate": null,
+                  "cdiPercent": "110.00",
+                  "startDate": "2026-09-17",
+                  "maturityDate": "2027-09-17",
+                  "estimatedValue": {"amount": "10265.98", "currency": "BRL"},
+                  "createdAt": "2026-11-26T12:00:00Z"
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val created = gateway.registerCdb(
+            NewCdbPosition(
+                Money(1_000_000), CdbIndexer.CDI, cdiPercent = "110.00",
+                startDate = "2026-09-17", maturityDate = "2027-09-17",
+            ),
+        )
+
+        assertEquals(CdbIndexer.CDI, created.indexer)
+        assertNull(created.annualRate)
+        assertEquals("110.00", created.cdiPercent)
+        val sent = JSONObject(server.requests.single().body)
+        assertEquals("CDI", sent.getString("indexer"))
+        assertEquals("110.00", sent.getString("cdiPercent"))
+        assertFalse(sent.has("annualRate"))
     }
 
     @Test

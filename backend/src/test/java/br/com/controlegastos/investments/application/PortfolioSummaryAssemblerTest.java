@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import br.com.controlegastos.investments.domain.AnnualRate;
 import br.com.controlegastos.investments.domain.B3Ticker;
 import br.com.controlegastos.investments.domain.CdbPosition;
+import br.com.controlegastos.investments.domain.CdiPercent;
+import br.com.controlegastos.investments.domain.Indexer;
+import br.com.controlegastos.investments.domain.RealCdiRates;
 import br.com.controlegastos.investments.domain.StockLot;
 import br.com.controlegastos.investments.domain.StockQuote;
 import br.com.controlegastos.shared.money.Money;
@@ -69,6 +72,32 @@ class PortfolioSummaryAssemblerTest {
         assertThat(summary.totalCost()).isEqualTo(Money.brl("10000.00"));
         assertThat(summary.totalCurrent()).isEqualTo(Money.brl("11250.00"));
         assertThat(summary.totalPnl()).isEqualTo(Money.brl("1250.00"));
+    }
+
+    @Test
+    void cdiCdbCarriesIndexerPercentAndEntersTotals() {
+        CdbPosition cdi = CdbPosition.registerCdi(OWNER, Money.brl("10000.00"), CdiPercent.of("110.00"),
+                LocalDate.parse("2026-09-17"), LocalDate.parse("2027-09-17"), RealCdiRates.all(), TODAY, NOW);
+        CdbPositionView view = CdbPositionView.of(cdi, TODAY, RealCdiRates.all());
+
+        PortfolioSummary summary = PortfolioSummaryAssembler.assemble(List.of(), List.of(view));
+
+        PortfolioCdbPosition item = summary.cdbs().getFirst();
+        assertThat(item.indexer()).isEqualTo(Indexer.CDI);
+        assertThat(item.cdiPercent()).isEqualByComparingTo("110.00");
+        assertThat(item.estimatedValue()).isEqualTo(Money.brl("10265.98"));
+        assertThat(item.pnl()).isEqualTo(Money.brl("265.98"));
+        assertThat(summary.totalCurrent()).isEqualTo(Money.brl("10265.98"));
+        assertThat(summary.totalPnl()).isEqualTo(Money.brl("265.98"));
+    }
+
+    @Test
+    void prefixedCdbHasNoCdiPercent() {
+        PortfolioSummary summary = PortfolioSummaryAssembler.assemble(
+                List.of(), List.of(new CdbPositionView(cdbPosition(), Money.brl("11250.00"))));
+
+        assertThat(summary.cdbs().getFirst().indexer()).isEqualTo(Indexer.PREFIXED);
+        assertThat(summary.cdbs().getFirst().cdiPercent()).isNull();
     }
 
     @Test

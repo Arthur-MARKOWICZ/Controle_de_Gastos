@@ -45,9 +45,15 @@ data class PortfolioStockLotDetailView(
     val pnl: Money?,
 )
 
+/** Indexador do CDB (ADR-0039). */
+enum class CdbIndexer { PREFIXED, CDI }
+
 data class PortfolioCdbPositionView(
     val id: String,
     val principal: Money,
+    val indexer: CdbIndexer,
+    /** Percentual do CDI ("110.00"); nulo no prefixado. */
+    val cdiPercent: String?,
     val estimatedValue: Money,
     val pnl: Money,
 )
@@ -70,9 +76,12 @@ data class StockLotView(
     val currentValue: Money?,
 )
 
+/** Prefixado envia [annualRate] (decimal, "0.1250"); CDI envia [cdiPercent] (percentual, "110.00"). */
 data class NewCdbPosition(
     val principal: Money,
-    val annualRate: String,
+    val indexer: CdbIndexer = CdbIndexer.PREFIXED,
+    val annualRate: String? = null,
+    val cdiPercent: String? = null,
     val startDate: String,
     val maturityDate: String,
 )
@@ -80,7 +89,9 @@ data class NewCdbPosition(
 data class CdbPositionView(
     val id: String,
     val principal: Money,
-    val annualRate: String,
+    val indexer: CdbIndexer,
+    val annualRate: String?,
+    val cdiPercent: String?,
     val startDate: String,
     val maturityDate: String,
     val estimatedValue: Money,

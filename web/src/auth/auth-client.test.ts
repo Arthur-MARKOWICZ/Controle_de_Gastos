@@ -122,6 +122,52 @@ describe("AuthClient", () => {
   });
 });
 
+describe("AuthClient - agentes MCP", () => {
+  const client = () => new AuthClient("http://api.test");
+
+  it("consulta o pedido pelo código e devolve null quando a API responde 404", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ label: "Cursor", requestedAt: "2026-12-20T10:00:00Z", expiresAt: "2026-12-20T10:10:00Z" }))
+      .mockResolvedValueOnce(response({}, 404));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await client().agentPairing("ABCD-2345"))?.label).toBe("Cursor");
+    expect(await client().agentPairing("ZZZZ-ZZZZ")).toBeNull();
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/api/v1/auth/agent/pairings/ABCD-2345");
+  });
+
+  it("autoriza e recusa enviando o código e mapeia 400 para invalid-code", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(response({}, 400));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await client().approveAgent("ABCD-2345");
+    await client().denyAgent("ABCD-2345");
+    const error = await client().approveAgent("ZZZZ-ZZZZ").catch((cause: unknown) => cause);
+
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/api/v1/auth/agent/pairings/approve");
+    expect(fetchMock.mock.calls[1][0]).toBe("http://api.test/api/v1/auth/agent/pairings/deny");
+    expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ userCode: "ABCD-2345" }));
+    expect((error as AuthError).kind).toBe("invalid-code");
+  });
+
+  it("lista e revoga sessões de agentes", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response([{ id: "s1", label: "Cursor", createdAt: "2026-12-01T00:00:00Z", lastUsedAt: "2026-12-02T00:00:00Z" }]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await client().agentSessions()).toHaveLength(1);
+    await client().revokeAgent("s1");
+
+    expect(fetchMock.mock.calls[1][0]).toBe("http://api.test/api/v1/auth/agent/sessions/s1");
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "DELETE" });
+    expect(client().apiBaseUrl).toBe("http://api.test");
+  });
+});
+
 function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

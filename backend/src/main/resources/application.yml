@@ -46,6 +46,13 @@ app:
     access-token-lifetime: ${AUTH_ACCESS_TOKEN_LIFETIME:15m}
     refresh-idle-lifetime: ${AUTH_REFRESH_IDLE_LIFETIME:30d}
     session-absolute-lifetime: ${AUTH_SESSION_ABSOLUTE_LIFETIME:365d}
+    # Sessões de agentes MCP (ADR-0040): access curto, refresh ocioso longo.
+    mcp:
+      access-token-lifetime: ${AUTH_MCP_ACCESS_TOKEN_LIFETIME:1h}
+      refresh-idle-lifetime: ${AUTH_MCP_REFRESH_IDLE_LIFETIME:90d}
+    agent-pairing:
+      lifetime: ${AUTH_AGENT_PAIRING_LIFETIME:10m}
+      poll-interval: ${AUTH_AGENT_PAIRING_POLL_INTERVAL:5s}
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
     cookie-name: ${AUTH_COOKIE_NAME:__Secure-refresh_token}
     jwt-secret: ${AUTH_JWT_SECRET:}
@@ -72,6 +79,11 @@ app:
       max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:600}
       # Uma rodada por dia útil, 18h30 em America/Sao_Paulo (após o after-market); "-" desliga.
       close-cron: "0 30 18 * * MON-FRI"
+    cdi:
+      # Série do CDI (SGS 12) na API pública do BCB, sem credencial (ADR-0039).
+      bcb-base-url: ${INVESTMENTS_CDI_BCB_BASE_URL:https://api.bcb.gov.br}
+      # Diário às 09:00 em America/Sao_Paulo; "-" desliga o job.
+      cron: ${INVESTMENTS_CDI_CRON:0 0 9 * * *}
   notifications:
     # Web Push (ADR-0033). Sem as chaves, o envio fica desligado e o resto funciona.
     vapid:

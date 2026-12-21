@@ -302,9 +302,14 @@ export type PortfolioStockPositionDTO = {
   lots: PortfolioStockLotDetailDTO[];
 };
 
+export type CdbIndexer = "PREFIXED" | "CDI";
+
 export type PortfolioCdbPositionDTO = {
   id: string;
   principal: MoneyDTO;
+  indexer: CdbIndexer;
+  /** Percentual do CDI ("110.00"); nulo no prefixado. */
+  cdiPercent: string | null;
   estimatedValue: MoneyDTO;
   pnl: MoneyDTO;
 };
@@ -339,9 +344,12 @@ export type StockLotDTO = {
   currentValue: MoneyDTO | null;
 };
 
+/** Prefixado envia `annualRate` (decimal, "0.1250"); CDI envia `cdiPercent` (percentual, "110.00"). */
 export type RegisterCdbRequest = {
   principal: MoneyDTO;
-  annualRate: string;
+  indexer?: CdbIndexer;
+  annualRate?: string;
+  cdiPercent?: string;
   startDate: string;
   maturityDate: string;
 };
@@ -349,7 +357,9 @@ export type RegisterCdbRequest = {
 export type CdbPositionDTO = {
   id: string;
   principal: MoneyDTO;
-  annualRate: string;
+  indexer: CdbIndexer;
+  annualRate: string | null;
+  cdiPercent: string | null;
   startDate: string;
   maturityDate: string;
   estimatedValue: MoneyDTO;
@@ -466,6 +476,11 @@ export function createApiClient(authClient: AuthClient) {
     archiveEnvelope(id: string): Promise<void> {
       return authClient
         .request(`/api/v1/envelopes/${encodeURIComponent(id)}/archive`, { method: "POST" })
+        .then(handleResponse<void>);
+    },
+    resetGoal(id: string): Promise<void> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(id)}/reset-goal`, { method: "POST" })
         .then(handleResponse<void>);
     },
     getEntries(envelopeId: string, month?: string): Promise<{ items: LedgerEntryDTO[]; page: number; size: number; hasNext: boolean }> {

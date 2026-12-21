@@ -75,6 +75,7 @@ internal fun EnvelopeCard(
     onRegister: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onArchive: (() -> Unit)? = null,
+    onResetGoal: (() -> Unit)? = null,
     onOpenEntries: (() -> Unit)? = null,
     onParticipants: (() -> Unit)? = null,
     onRecurring: (() -> Unit)? = null,
@@ -147,6 +148,7 @@ internal fun EnvelopeCard(
                 onRegister = onRegister,
                 onEdit = onEdit,
                 onArchive = onArchive,
+                onResetGoal = onResetGoal,
                 onOpenEntries = onOpenEntries,
                 onParticipants = onParticipants,
                 onRecurring = onRecurring,
@@ -161,6 +163,7 @@ private fun EnvelopeCardActionBar(
     onRegister: (() -> Unit)?,
     onEdit: (() -> Unit)?,
     onArchive: (() -> Unit)?,
+    onResetGoal: (() -> Unit)?,
     onOpenEntries: (() -> Unit)?,
     onParticipants: (() -> Unit)?,
     onRecurring: (() -> Unit)?,
@@ -171,6 +174,7 @@ private fun EnvelopeCardActionBar(
         EnvelopeAction.PARTICIPANTS to onParticipants,
         EnvelopeAction.RECURRING to onRecurring,
         EnvelopeAction.EDIT to onEdit,
+        EnvelopeAction.RESET_GOAL to onResetGoal,
         EnvelopeAction.ARCHIVE to onArchive,
     )
     val menu = actions.menu.mapNotNull { action -> handlers[action]?.let { action to it } }

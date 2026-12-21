@@ -10,7 +10,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.MonthDay;
+import java.time.YearMonth;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -63,6 +65,9 @@ public class Envelope {
 
     @Column(name = "archived_at")
     private Instant archivedAt;
+
+    @Column(name = "goal_reset_month")
+    private LocalDate goalResetMonth;
 
     @Column(name = "wealth_allocation", nullable = false)
     private boolean wealthAllocation;
@@ -161,6 +166,11 @@ public class Envelope {
         return archivedAt;
     }
 
+    /** Mês (GOAL) a partir do qual a contagem acumulada recomeça; nulo se nunca reiniciada. */
+    public YearMonth goalResetMonth() {
+        return goalResetMonth == null ? null : YearMonth.from(goalResetMonth);
+    }
+
     public boolean wealthAllocation() {
         return wealthAllocation;
     }
@@ -234,6 +244,18 @@ public class Envelope {
         return true;
     }
 
+    /** Reinicia a contagem da meta em {@code month}; só descarta pendente positivo (saldo negativo não). */
+    public void resetGoal(YearMonth month, Money pending, Money available) {
+        requireNotSystem();
+        if (purpose != EnvelopePurpose.GOAL) throw new IllegalArgumentException("Somente meta de aporte pode ser reiniciada");
+        if (isArchived()) throw new IllegalStateException("A verba está arquivada");
+        if (pending.compareTo(Money.zero()) <= 0 || available.compareTo(Money.zero()) <= 0
+                || month.equals(goalResetMonth())) {
+            throw new GoalResetNotAllowedException("Nada pendente a reiniciar");
+        }
+        this.goalResetMonth = month.atDay(1);
+    }
+
     public void archive(Instant now) {
         requireNotSystem();
         if (isArchived()) return;
@@ -282,6 +304,7 @@ public class Envelope {
             this.targetAmount = null;
             this.targetReachedAt = null;
         }
+        if (requiredPurpose != EnvelopePurpose.GOAL) this.goalResetMonth = null;
         this.annualAmount = null;
         this.annualDueMonth = null;
         this.annualDueDay = null;

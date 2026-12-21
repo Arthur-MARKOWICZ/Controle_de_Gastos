@@ -8,6 +8,11 @@ Aceito
 
 2026-11-26
 
+> **Emenda (2026-12-17):** o [ADR-0039](0039-cdb-pos-fixado-cdi-e-serie-do-cdi.md)
+> aceita o CDB pós-fixado em % do CDI e o cálculo em dias úteis só para o CDI.
+> As alternativas "CDB pós-fixado" e "Base de 252 dias úteis" abaixo não valem
+> mais para esse indexador; o CDB prefixado segue como descrito aqui.
+
 ## Contexto
 
 O titular quer acompanhar o patrimônio no mesmo app, mas sem misturá-lo ao
@@ -143,13 +148,13 @@ Rejeitada. Cache exige ADR próprio, e a cotação se perderia a cada restart. A
 
 ### CDB pós-fixado (% do CDI) no dia 1
 
-Rejeitada para o dia 1. Exigiria uma segunda integração externa (a série do
+Rejeitada para o dia 1 (emendada pelo ADR-0039). Exigiria uma segunda integração externa (a série do
 CDI no BCB) e um cálculo diário composto. O pós-fixado pode entrar depois.
 
 ### Base de 252 dias úteis
 
 É a convenção de mercado, mas exige um calendário de feriados nacionais.
-Rejeitada para o dia 1 por decisão do titular. A estimativa com 365 dias
+Rejeitada para o dia 1 por decisão do titular (o ADR-0039 a adota só para o CDI). A estimativa com 365 dias
 corridos fica um pouco distante do extrato do banco. A troca para 252 dias
 úteis não muda o contrato da API.
 

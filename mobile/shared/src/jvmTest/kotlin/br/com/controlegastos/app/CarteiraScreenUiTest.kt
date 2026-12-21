@@ -78,10 +78,13 @@ class CarteiraScreenUiTest {
                 totalPnl = Money(125_000),
                 stocks = summary.stocks,
                 cdbs = listOf(
-                    PortfolioCdbPositionView("cdb-new", input.principal, estimated, Money(125_000)),
+                    PortfolioCdbPositionView("cdb-new", input.principal, input.indexer, input.cdiPercent, estimated, Money(125_000)),
                 ),
             )
-            return CdbPositionView("cdb-new", input.principal, input.annualRate, input.startDate, input.maturityDate, estimated, "2026-01-01T12:00:00Z")
+            return CdbPositionView(
+                "cdb-new", input.principal, input.indexer, input.annualRate, input.cdiPercent,
+                input.startDate, input.maturityDate, estimated, "2026-01-01T12:00:00Z",
+            )
         }
 
         override suspend fun deleteCdb(id: String) {
@@ -123,7 +126,7 @@ class CarteiraScreenUiTest {
                     ),
                 ),
                 cdbs = listOf(
-                    PortfolioCdbPositionView("cdb-1", Money(1_000_000), Money(1_125_000), Money(125_000)),
+                    PortfolioCdbPositionView("cdb-1", Money(1_000_000), CdbIndexer.PREFIXED, null, Money(1_125_000), Money(125_000)),
                 ),
             ),
         )
@@ -136,6 +139,79 @@ class CarteiraScreenUiTest {
         onNodeWithText("R$ 11.250,00", substring = true).assertExists()
         assertTrue(onAllNodesWithText("Estimado", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         onNodeWithText("líquido de IR", substring = true, ignoreCase = true).assertDoesNotExist()
+        onNodeWithText("CDB Prefixado").assertExists()
+    }
+
+    @Test
+    fun `item de CDB CDI mostra 110 por cento do CDI rotulado como estimado`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway(
+            PortfolioSummaryView(
+                complete = true,
+                totalCost = Money(1_000_000),
+                totalCurrent = Money(1_026_598),
+                totalPnl = Money(26_598),
+                stocks = emptyList(),
+                cdbs = listOf(
+                    PortfolioCdbPositionView("cdb-2", Money(1_000_000), CdbIndexer.CDI, "110.00", Money(1_026_598), Money(26_598)),
+                ),
+            ),
+        )
+        setContent { VerbasTheme(darkTheme = false) { CarteiraScreen(gateway) } }
+        waitForIdle()
+
+        onNodeWithText("CDB 110% do CDI").assertExists()
+        assertTrue(onAllNodesWithText("R$ 10.265,98", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("Estimado", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `cadastra CDB CDI enviando cdiPercent 110 ponto 00 sem taxa anual`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway(emptyPortfolioSummary())
+        setContent { VerbasTheme(darkTheme = false) { CarteiraScreen(gateway) } }
+        waitForIdle()
+
+        onAllNodesWithText("Cadastrar CDB")[0].performClick()
+        waitForIdle()
+        onNodeWithText("Indexado ao CDI").performClick()
+        waitForIdle()
+
+        onNodeWithText("Taxa anual (% a.a.)").assertDoesNotExist()
+        onNodeWithText("Valor aplicado").performTextReplacement("1000000")
+        onNodeWithText("% do CDI").performTextInput("110")
+        onNodeWithText("Data de início").performTextInput("2026-09-17")
+        onNodeWithText("Data de vencimento").performTextInput("2027-09-17")
+        onNodeWithText("Salvar CDB").performClick()
+        waitForIdle()
+
+        assertEquals(
+            NewCdbPosition(
+                Money(1_000_000), CdbIndexer.CDI, annualRate = null, cdiPercent = "110.00",
+                startDate = "2026-09-17", maturityDate = "2027-09-17",
+            ),
+            gateway.registeredCdbs.single(),
+        )
+        assertTrue(onAllNodesWithText("Estimado", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `percentual do CDI invalido mostra erro e nao envia o cadastro`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway(emptyPortfolioSummary())
+        setContent { VerbasTheme(darkTheme = false) { CarteiraScreen(gateway) } }
+        waitForIdle()
+
+        onAllNodesWithText("Cadastrar CDB")[0].performClick()
+        waitForIdle()
+        onNodeWithText("Indexado ao CDI").performClick()
+        waitForIdle()
+        onNodeWithText("Valor aplicado").performTextReplacement("1000000")
+        onNodeWithText("% do CDI").performTextInput("301")
+        onNodeWithText("Data de início").performTextInput("2026-09-17")
+        onNodeWithText("Data de vencimento").performTextInput("2027-09-17")
+        onNodeWithText("Salvar CDB").performClick()
+        waitForIdle()
+
+        onNodeWithText("percentual do CDI válido", substring = true).assertExists()
+        assertTrue(gateway.registeredCdbs.isEmpty())
     }
 
     @Test
@@ -209,7 +285,7 @@ class CarteiraScreenUiTest {
         onNodeWithText("Salvar CDB").performClick()
         waitForIdle()
 
-        assertEquals(NewCdbPosition(Money(1_000_000), "0.1250", "2026-01-01", "2027-01-01"), gateway.registeredCdbs.single())
+        assertEquals(NewCdbPosition(Money(1_000_000), annualRate = "0.1250", startDate = "2026-01-01", maturityDate = "2027-01-01"), gateway.registeredCdbs.single())
         assertTrue(onAllNodesWithText("Estimado", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -222,7 +298,7 @@ class CarteiraScreenUiTest {
                 totalCurrent = Money(1_125_000),
                 totalPnl = Money(125_000),
                 stocks = emptyList(),
-                cdbs = listOf(PortfolioCdbPositionView("cdb-1", Money(1_000_000), Money(1_125_000), Money(125_000))),
+                cdbs = listOf(PortfolioCdbPositionView("cdb-1", Money(1_000_000), CdbIndexer.PREFIXED, null, Money(1_125_000), Money(125_000))),
             ),
         )
         setContent { VerbasTheme(darkTheme = false) { CarteiraScreen(gateway) } }

@@ -39,9 +39,22 @@ export type LoginMethods = {
   linkedProviders: OAuthProviderName[];
 };
 
+export type AgentPairingRequest = {
+  label: string;
+  requestedAt: string;
+  expiresAt: string;
+};
+
+export type AgentSession = {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string;
+};
+
 export class AuthError extends Error {
   constructor(
-    public readonly kind: "credentials" | "expired" | "rate-limit" | "unexpected" | "mfa-required",
+    public readonly kind: "credentials" | "expired" | "rate-limit" | "unexpected" | "mfa-required" | "invalid-code",
     public readonly challengeId?: string,
   ) {
     super(kind);
@@ -56,6 +69,47 @@ export class AuthClient {
     private readonly apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080",
     private readonly onSessionExpired: () => void = () => undefined,
   ) {}
+
+  get apiBaseUrl(): string {
+    return this.apiUrl.replace(/\/+$/, "");
+  }
+
+  /** Pedido de pareamento pendente; `null` para código inválido, expirado, usado ou recusado. */
+  async agentPairing(userCode: string): Promise<AgentPairingRequest | null> {
+    const response = await this.request(`/api/v1/auth/agent/pairings/${encodeURIComponent(userCode)}`, {}, true, false);
+    if (response.status === 404) return null;
+    if (!response.ok) throw await this.error(response);
+    return response.json() as Promise<AgentPairingRequest>;
+  }
+
+  async approveAgent(userCode: string): Promise<void> {
+    await this.decideAgent("approve", userCode);
+  }
+
+  async denyAgent(userCode: string): Promise<void> {
+    await this.decideAgent("deny", userCode);
+  }
+
+  async agentSessions(): Promise<AgentSession[]> {
+    const response = await this.request("/api/v1/auth/agent/sessions", {}, true, false);
+    if (!response.ok) throw await this.error(response);
+    return response.json() as Promise<AgentSession[]>;
+  }
+
+  async revokeAgent(id: string): Promise<void> {
+    const response = await this.request(`/api/v1/auth/agent/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 404) throw await this.error(response);
+  }
+
+  private async decideAgent(action: "approve" | "deny", userCode: string): Promise<void> {
+    const response = await this.request(`/api/v1/auth/agent/pairings/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userCode }),
+    });
+    if (response.status === 400 || response.status === 404) throw new AuthError("invalid-code");
+    if (!response.ok) throw await this.error(response);
+  }
 
   async register(email: string, password: string): Promise<void> {
     const response = await fetch(`${this.apiUrl}/api/v1/auth/register`, {

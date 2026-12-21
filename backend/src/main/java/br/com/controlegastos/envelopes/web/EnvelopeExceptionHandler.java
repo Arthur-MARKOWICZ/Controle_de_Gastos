@@ -3,6 +3,7 @@ package br.com.controlegastos.envelopes.web;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
 import br.com.controlegastos.envelopes.domain.AllocationExceedsIncomeException;
+import br.com.controlegastos.envelopes.domain.GoalResetNotAllowedException;
 import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -36,6 +37,14 @@ class EnvelopeExceptionHandler {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         p.setTitle("Verba de sistema");
         p.setProperty("code", "SYSTEM_ENVELOPE_IMMUTABLE");
+        return p;
+    }
+
+    @ExceptionHandler(GoalResetNotAllowedException.class)
+    ProblemDetail goalReset(GoalResetNotAllowedException ex) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        p.setTitle("Nada pendente a reiniciar");
+        p.setProperty("code", "GOAL_RESET_NOT_ALLOWED");
         return p;
     }
 

@@ -55,6 +55,11 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
     void refresh();
   }
 
+  async function resetGoal(envelope: EnvelopeDTO) {
+    await createApiClient(client).resetGoal(envelope.id);
+    await refresh();
+  }
+
   async function toggleWealthAllocation(envelope: EnvelopeDTO) {
     try {
       await createApiClient(client).updateEnvelope(envelope.id, {
@@ -167,6 +172,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
               setFeedback(null);
               void toggleWealthAllocation(envelope);
             }}
+            onResetGoal={resetGoal}
           />
           <GoalSection
             title="Metas de acumulação"
@@ -286,6 +292,7 @@ function GoalSection({
   onManageRecurring,
   onArchive,
   onToggleWealthAllocation,
+  onResetGoal,
   onEditTarget,
 }: {
   title: string;
@@ -296,6 +303,7 @@ function GoalSection({
   onManageRecurring(envelope: EnvelopeDTO): void;
   onArchive(envelope: EnvelopeDTO): void;
   onToggleWealthAllocation(envelope: EnvelopeDTO): void;
+  onResetGoal?: (envelope: EnvelopeDTO) => Promise<void>;
   onEditTarget?: (envelope: EnvelopeDTO) => void;
 }) {
   return (
@@ -319,6 +327,7 @@ function GoalSection({
               onManageRecurring={onManageRecurring}
               onArchive={onArchive}
               onToggleWealthAllocation={onToggleWealthAllocation}
+              onResetGoal={onResetGoal}
               onEditTarget={onEditTarget}
               variant="verbas"
             />

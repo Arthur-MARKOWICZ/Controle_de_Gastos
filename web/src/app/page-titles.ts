@@ -9,6 +9,7 @@ export const PAGE_TITLES = {
   carteira: "Carteira",
   configuracoes: "Configurações",
   seguranca: "Segurança",
+  agentes: "Agentes de IA",
   recuperarSenha: "Recuperar senha",
   redefinirSenha: "Redefinir senha",
   oauthCallback: "Entrando…",

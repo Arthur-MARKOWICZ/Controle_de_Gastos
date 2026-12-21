@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../lib/api";
 import { EnvelopeCard } from "./EnvelopeCard";
 
 const cardCss = readFileSync(join(process.cwd(), "src/components/EnvelopeCard/EnvelopeCard.module.css"), "utf8");
@@ -13,7 +14,7 @@ describe("EnvelopeCard", () => {
       id: "goal", ownerId: "owner", name: "Investimentos", purpose: "GOAL" as const,
       baseAmount: { amount: "100.00", currency: "BRL" as const }, targetAmount: null, targetReachedAt: null,
       available: { amount: "100.00", currency: "BRL" as const }, isNegative: false, role: "OWNER" as const,
-      createdAt: "2026-09-01T00:00:00Z", archivedAt: null, version: 0,
+      wealthAllocation: false, createdAt: "2026-09-01T00:00:00Z", archivedAt: null, version: 0,
       goalProgress: { plannedAmount: { amount: "100.00", currency: "BRL" as const }, contributedAmount: { amount: "0.00", currency: "BRL" as const }, remainingAmount: { amount: "100.00", currency: "BRL" as const }, percent: 0 },
     };
     const { rerender, unmount } = render(<ul><EnvelopeCard variant="verbas" envelope={envelope} /></ul>);
@@ -114,7 +115,7 @@ describe("EnvelopeCard", () => {
       id: "limit", ownerId: "owner", name: "Mercado", purpose: "LIMIT" as const,
       baseAmount: { amount: "100.00", currency: "BRL" as const }, targetAmount: null, targetReachedAt: null,
       available: { amount: "100.00", currency: "BRL" as const }, isNegative: false, role: "OWNER" as const,
-      createdAt: "2026-10-01T00:00:00Z", archivedAt: null, version: 0,
+      wealthAllocation: false, createdAt: "2026-10-01T00:00:00Z", archivedAt: null, version: 0,
     };
     const { rerender, unmount } = render(
       <ul>
@@ -249,5 +250,66 @@ describe("EnvelopeCard", () => {
     expect(cardCss).not.toMatch(/shadow-lg/);
     expect(cardCss).not.toMatch(/\.moreActions/);
     expect(cardSource).toMatch(/ActionMenu/);
+  });
+
+  describe("Reiniciar meta", () => {
+    afterEach(cleanup);
+    beforeAll(() => {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.open = false; });
+    });
+    const money = (amount: string) => ({ amount, currency: "BRL" as const });
+    const goal = (role: "OWNER" | "PARTICIPANT", remaining: string) => ({
+      id: "goal", ownerId: "owner", name: "Investimentos", purpose: "GOAL" as const,
+      baseAmount: money("100.00"), targetAmount: null, targetReachedAt: null,
+      available: money("180.00"), isNegative: false, role,
+      wealthAllocation: false, createdAt: "2026-09-01T00:00:00Z", archivedAt: null, version: 0,
+      goalProgress: { plannedAmount: money("200.00"), contributedAmount: money("20.00"), remainingAmount: money(remaining), percent: 10 },
+    });
+    const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Mais ações de Investimentos" }));
+
+    it("só aparece para o dono com pendente positivo", () => {
+      const { rerender } = render(<ul><EnvelopeCard envelope={goal("OWNER", "180.00")} onResetGoal={vi.fn()} /></ul>);
+      openMenu();
+      expect(screen.getByRole("menuitem", { name: /Reiniciar meta/ })).toBeDefined();
+      cleanup();
+
+      render(<ul><EnvelopeCard envelope={goal("OWNER", "0.00")} onResetGoal={vi.fn()} onArchive={vi.fn()} /></ul>);
+      openMenu();
+      expect(screen.queryByRole("menuitem", { name: /Reiniciar meta/ })).toBeNull();
+      cleanup();
+
+      render(<ul><EnvelopeCard envelope={goal("PARTICIPANT", "180.00")} onResetGoal={vi.fn()} onRegisterExpense={vi.fn()} /></ul>);
+      expect(screen.queryByRole("button", { name: "Mais ações de Investimentos" })).toBeNull();
+      void rerender;
+    });
+
+    it("pede confirmação, reinicia e anuncia o resultado", async () => {
+      const onResetGoal = vi.fn().mockResolvedValue(undefined);
+      render(<ul><EnvelopeCard envelope={goal("OWNER", "180.00")} onResetGoal={onResetGoal} /></ul>);
+      openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: /Reiniciar meta/ }));
+
+      expect(screen.getByText(/pendente acumulado será descartado/i)).toBeDefined();
+      expect(screen.getByText(/lançamentos anteriores são mantidos/i)).toBeDefined();
+      expect(onResetGoal).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Reiniciar" }));
+
+      await waitFor(() => expect(onResetGoal).toHaveBeenCalledTimes(1));
+      expect((await screen.findByRole("status")).textContent).toMatch(/Meta reiniciada/);
+      cleanup();
+    });
+
+    it("avisa quando o servidor responde 409 e não anuncia sucesso", async () => {
+      const onResetGoal = vi.fn().mockRejectedValue(new ApiError(409, "GOAL_RESET_NOT_ALLOWED", "x", "y"));
+      render(<ul><EnvelopeCard envelope={goal("OWNER", "180.00")} onResetGoal={onResetGoal} /></ul>);
+      openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: /Reiniciar meta/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Reiniciar" }));
+
+      expect((await screen.findByRole("alert")).textContent).toMatch(/Nada pendente a reiniciar/);
+      cleanup();
+    });
   });
 });

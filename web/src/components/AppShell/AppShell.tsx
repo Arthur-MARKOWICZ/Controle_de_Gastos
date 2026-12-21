@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ThemeSelector } from "../../theme/ThemeSelector";
 import { BrandMark } from "../ui/BrandMark";
 import {
+  BotIcon,
   CalendarIcon,
   ChartBarIcon,
   GearIcon,
@@ -17,7 +18,7 @@ import {
 } from "../ui/NavIcons";
 import styles from "./AppShell.module.css";
 
-type Destination = "overview" | "envelopes" | "goals" | "annual" | "expenses" | "reports" | "carteira" | "settings";
+type Destination = "overview" | "envelopes" | "goals" | "annual" | "expenses" | "reports" | "carteira" | "settings" | "agents";
 
 type NavItem = {
   id: Destination;
@@ -48,6 +49,7 @@ const budgetGroups: Array<{ label: string; items: NavItem[] }> = [
     label: "Conta",
     items: [
       { id: "settings", href: "/configuracoes", label: "Configurações", Icon: GearIcon },
+      { id: "agents", href: "/conta/agentes", label: "Agentes de IA", Icon: BotIcon },
     ],
   },
 ];
@@ -63,6 +65,7 @@ const wealthGroups: Array<{ label: string; items: NavItem[] }> = [
     label: "Conta",
     items: [
       { id: "settings", href: "/configuracoes", label: "Configurações", Icon: GearIcon },
+      { id: "agents", href: "/conta/agentes", label: "Agentes de IA", Icon: BotIcon },
     ],
   },
 ];
