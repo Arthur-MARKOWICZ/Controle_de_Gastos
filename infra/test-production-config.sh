@@ -94,12 +94,25 @@ assert_contains "$WORKFLOW_FILE" "docker image save controle-gastos-backend:late
 awk '/^  deploy:/{f=1} f&&/^    steps:/{exit} f&&/^    if: github.ref == .refs\/heads\/main.$/{ok=1} END{exit !ok}' "$WORKFLOW_FILE" \
   || fail "o job deploy deve ter if: github.ref == 'refs/heads/main'"
 PASSO=$(awk '/^      - name: Publicar imagens/{f=1} f&&/^      - name:/&&!/Publicar imagens/{exit} f{print}' "$WORKFLOW_FILE")
-for trecho in "if: github.ref == 'refs/heads/main'" 'continue-on-error: true' 'timeout-minutes: 10' 'publicar-ghcr.sh'; do
+for trecho in "if: \${{ !cancelled() && github.ref == 'refs/heads/main' && steps.construir.outcome == 'success' }}" 'continue-on-error: true' 'timeout-minutes: 10' 'publicar-ghcr.sh'; do
   printf '%s\n' "$PASSO" | grep -F -- "$trecho" >/dev/null || fail "o passo de publicação no GHCR deve conter: $trecho"
 done
 # A publicação vem DEPOIS do deploy por SSH (produção primeiro).
 l_ssh=$(grep -nF "'bash -se'" "$WORKFLOW_FILE" | tail -n1 | cut -d: -f1); l_pub=$(grep -nF 'name: Publicar imagens' "$WORKFLOW_FILE" | head -n1 | cut -d: -f1)
 test -n "$l_ssh" -a -n "$l_pub" && test "$l_ssh" -lt "$l_pub" || fail 'o passo de publicação no GHCR deve vir depois do passo de deploy por SSH'
+# Publicação independe do SSH: o build tem id, e roda mesmo com SSH falho (!cancelled), só com build ok e na main.
+test "$(grep -Fc 'id: construir' "$WORKFLOW_FILE")" -eq 1 || fail 'o passo Construir imagens deve ter id: construir (único)'
+awk '/^      - name: Construir imagens/{f=1;next} f&&/^      - name:/{exit} f&&/^        id: construir$/{ok=1} END{exit !ok}' "$WORKFLOW_FILE" \
+  || fail 'id: construir deve pertencer ao passo Construir imagens'
+l_build=$(grep -nF 'name: Construir imagens' "$WORKFLOW_FILE" | head -n1 | cut -d: -f1)
+test "$l_build" -lt "$l_ssh" || fail 'o build deve vir antes dos passos SSH'
+# SSH tolerante a timeout em todos os arrays ssh/scp e laço de 5 tentativas na primeira conexão.
+test "$(grep -Ec '(SSH|SCP)=\(' "$WORKFLOW_FILE")" -ge 3 || fail 'esperados ao menos 3 arrays SSH/SCP no deploy.yml'
+for opt in 'ConnectTimeout=20' 'ConnectionAttempts=5' 'ServerAliveInterval=15' 'ServerAliveCountMax=4'; do
+  test "$(grep -Ec "(SSH|SCP)=\(.*$opt" "$WORKFLOW_FILE")" -eq "$(grep -Ec '(SSH|SCP)=\(' "$WORKFLOW_FILE")" || fail "todo array SSH/SCP deve ter -o $opt"
+done
+assert_contains "$WORKFLOW_FILE" 'for tentativa in 1 2 3 4 5; do' 'a primeira conexão SSH deve ter laço de 5 tentativas'
+assert_contains "$WORKFLOW_FILE" 'SSH sem resposta (tentativa $tentativa/5); aguardando 20s.' 'laço deve avisar cada tentativa sem resposta'
 # constantes-producao.env: só NOME=valor (sem comentários/brancos/espaços); quem carrega ignora comentários e brancos.
 CONSTANTES="$ROOT_DIR/infra/deploy/constantes-producao.env"
 test -s "$CONSTANTES" || fail 'constantes-producao.env vazio ou ausente'

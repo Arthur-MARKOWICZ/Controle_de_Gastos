@@ -27,6 +27,21 @@ Depois de a validação passar na `main`, o workflow de deploy MUST publicar `gh
 - **WHEN** o job de validação falha
 - **THEN** nada é publicado e `:main` não muda
 
+### Requirement: Publicação independe do resultado do deploy por SSH
+O passo de publicação no GHCR MUST rodar mesmo quando um passo SSH anterior falhou, para que o puxador tenha o que buscar justo quando o SSH está fora. Seu `if` MUST ser `${{ !cancelled() && github.ref == 'refs/heads/main' && steps.construir.outcome == 'success' }}`, o passo "Construir imagens" MUST ter `id: construir` e a publicação MUST usar apenas as imagens locais do build e variáveis do runner. O job MUST continuar vermelho quando o SSH falha. O deploy por SSH MUST tolerar timeouts: todo array `ssh`/`scp` com `ConnectTimeout=20`, `ConnectionAttempts=5`, `ServerAliveInterval=15` e `ServerAliveCountMax=4`, e a primeira conexão com até 5 tentativas e espera de 20 s entre elas.
+
+#### Scenario: SSH falha mas publica
+- **WHEN** o build passa na `main` e "Preparar diretório na VPS" falha por timeout
+- **THEN** as imagens e o pacote são publicados no GHCR e o job termina vermelho
+
+#### Scenario: Build falha e nada publica
+- **WHEN** o passo "Construir imagens" falha
+- **THEN** o passo de publicação é pulado e nada é publicado
+
+#### Scenario: Fora da main não publica
+- **WHEN** o workflow roda em outra branch por `workflow_dispatch`
+- **THEN** o job de deploy não executa e nada é publicado
+
 ### Requirement: Pacote de deploy versionado
 O workflow MUST publicar `ghcr.io/arthur-markowicz/controle-gastos-deploy:<sha12>` e `:main` (`FROM scratch`) contendo na raiz exatamente `compose.yaml`, `VERSION` (sha12), `VERSION_FULL` (`GITHUB_SHA` de 40 hex), `IMAGENS.lock` (uma linha `<serviço>=<repo-ghcr>@sha256:<64hex>` por serviço, gerada DEPOIS do push das imagens), `registrar-versao.sh`, `rollback.sh` e `deploy-hook.sh`, e MUST validar o compose com `docker compose config --quiet` antes de publicar qualquer tag. A tag `main` do pacote MUST ser a última a ser atualizada.
 
