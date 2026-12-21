@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
 
   backend:
-    image: controle-gastos-backend:latest
+    image: controle-gastos-backend:${APP_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -69,7 +69,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: controle-gastos-web:latest
+    image: controle-gastos-web:${APP_VERSION:-latest}
     build:
       context: ./web
       dockerfile: Dockerfile

@@ -52,8 +52,14 @@ jobs:
   deploy:
     name: Construir e publicar em produção
     needs: validate
+    # workflow_dispatch aceita qualquer branch: SSH e publicação só saem da main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Escrita no GHCR só neste job, para publicar no GHCR com o GITHUB_TOKEN (ADR-0041).
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Obter código
@@ -101,13 +107,17 @@ jobs:
               sleep 30
             done
           }
+          # latest segue sendo o que o deploy por SSH envia; o sha12 é a versão publicada no GHCR (ADR-0041).
+          SHA12="${GITHUB_SHA:0:12}"
+          SOURCE_LABEL="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
           backend_status=0
           web_status=0
-          build_with_retry backend docker build --pull --tag controle-gastos-backend:latest backend &
+          build_with_retry backend docker build --pull --label "$SOURCE_LABEL" \
+            --tag controle-gastos-backend:latest --tag controle-gastos-backend:"$SHA12" backend &
           backend_pid=$!
-          build_with_retry web docker build --pull \
+          build_with_retry web docker build --pull --label "$SOURCE_LABEL" \
             --build-arg "NEXT_PUBLIC_API_URL=$PUBLIC_APP_URL" \
-            --tag controle-gastos-web:latest web &
+            --tag controle-gastos-web:latest --tag controle-gastos-web:"$SHA12" web &
           web_pid=$!
           wait "$backend_pid" || backend_status=$?
           wait "$web_pid" || web_status=$?
@@ -270,18 +280,16 @@ jobs:
             printf 'export NOTIFICATIONS_VAPID_PRIVATE_KEY=%q\n' "$NOTIFICATIONS_VAPID_PRIVATE_KEY"
             printf 'export NOTIFICATIONS_VAPID_SUBJECT=%q\n' "$NOTIFICATIONS_VAPID_SUBJECT"
             printf 'export INVESTMENTS_QUOTES_BRAPI_TOKEN=%q\n' "$INVESTMENTS_QUOTES_BRAPI_TOKEN"
+            # Constantes de produção: fonte única em infra/deploy/constantes-producao.env (a mesma do sincronizar-env).
+            grep -Ev '^(#|$)' infra/deploy/constantes-producao.env | sed 's/^/export /'
             cat <<'REMOTE_SCRIPT'
             set -Eeuo pipefail
             set +x
             cd /srv/controle-gastos
-            export COMPOSE_DISABLE_ENV_FILE=1
-            export POSTGRES_BIND_ADDRESS=127.0.0.1
-            export BACKEND_BIND_ADDRESS=127.0.0.1
-            export WEB_BIND_ADDRESS=127.0.0.1
-            export AUTH_COOKIE_SECURE=true
-            export AUTH_COOKIE_NAME=__Secure-refresh_token
+            # Fase de convivência: o puxador recusa agir enquanto este marcador existir (remover ao desligar o SSH).
+            touch /srv/controle-gastos/.deploy-ssh-ativo
+            export APP_VERSION=latest
             export AUTH_ALLOWED_ORIGINS="$PUBLIC_APP_URL"
-            export AUTH_PASSWORD_RESET_MAIL_ENABLED=true
             export NEXT_PUBLIC_API_URL="$PUBLIC_APP_URL"
 
             set -eu
@@ -332,3 +340,14 @@ jobs:
             wait_for_http http://127.0.0.1:3000/ web
           REMOTE_SCRIPT
           } | "${SSH[@]}" 'bash -se'
+
+      # Fase de convivência: depois do deploy por SSH, publica as mesmas imagens e o pacote de deploy
+      # para a VPS puxar. Só na main. Produção já foi atualizada: falha aqui vira aviso, não job vermelho.
+      - name: Publicar imagens e pacote de deploy no GHCR
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash infra/deploy/publicar-ghcr.sh

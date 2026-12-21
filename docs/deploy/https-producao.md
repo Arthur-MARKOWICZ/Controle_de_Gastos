@@ -80,11 +80,21 @@ openssl ec -in vapid.pem -outform DER | tail -c +8 | head -c 32 | base64 -w0 | t
 shred -u vapid.pem
 ```
 
-O workflow transmite os valores pelo `stdin` de uma sessão SSH, executa o
-Compose com `COMPOSE_DISABLE_ENV_FILE=1` e não cria `.env` na VPS. O Docker
+O deploy por SSH transmite os valores pelo `stdin` de uma sessão SSH e executa o
+Compose com `COMPOSE_DISABLE_ENV_FILE=1`; o Compose nunca lê um `.env`. Pelo
+ADR-041, o workflow manual `Sincronizar env de produção` (só na `main`,
+`environment: production`) também grava `/srv/controle-gastos/runtime.env`
+(0600, escrita atômica, última linha `# fim`) para o deploy por pull. Crie o
+environment `production` em Settings > Environments e restrinja "Deployment
+branches" à `main`. Os GitHub Secrets continuam a fonte de verdade: depois de
+rotacionar um segredo, rode o workflow (senão a VPS fica com o valor antigo) e
+recrie os containers. O arquivo persiste na VPS e entra em backups e snapshots;
+contém também `AUTH_TOTP_ENCRYPTION_KEY` e a chave VAPID privada. O Docker
 precisa manter as variáveis no metadado dos containers para reiniciá-los; por
 isso, acesso ao socket Docker equivale a acesso aos segredos e deve continuar
-restrito.
+restrito. Durante a convivência o deploy por SSH cria
+`/srv/controle-gastos/.deploy-ssh-ativo`, que faz o puxador recusar agir;
+remova-o ao ativar o deploy por pull.
 
 No primeiro deploy seguro sobre um volume existente, o workflow também executa
 `ALTER ROLE` para aplicar `POSTGRES_PASSWORD`. `POSTGRES_DB` e `POSTGRES_USER`

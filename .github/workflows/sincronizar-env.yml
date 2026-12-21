@@ -1,0 +1,68 @@
+name: Sincronizar env de produção
+
+# Grava /srv/controle-gastos/runtime.env na VPS a partir dos secrets do GitHub (ADR-0041).
+# Rodar manualmente quando um segredo mudar; o deploy por pull lê esse arquivo.
+# O environment `production` precisa existir no GitHub (Settings > Environments) com "Deployment branches" restrito à main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sincronizar-env
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    name: Gravar runtime.env na VPS
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Obter código
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Configurar SSH
+        env:
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$DEPLOY_SSH_PRIVATE_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+
+      - name: Validar e gravar runtime.env
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
+          AUTH_ATTEMPT_HMAC_SECRET: ${{ secrets.AUTH_ATTEMPT_HMAC_SECRET }}
+          AUTH_TOTP_ENCRYPTION_KEY: ${{ secrets.AUTH_TOTP_ENCRYPTION_KEY }}
+          GMAIL_SMTP_USERNAME: ${{ secrets.GMAIL_SMTP_USERNAME }}
+          GMAIL_SMTP_APP_PASSWORD: ${{ secrets.GMAIL_SMTP_APP_PASSWORD }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          GITHUB_OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          NOTIFICATIONS_VAPID_PUBLIC_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PUBLIC_KEY }}
+          NOTIFICATIONS_VAPID_PRIVATE_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PRIVATE_KEY }}
+          NOTIFICATIONS_VAPID_SUBJECT: ${{ vars.NOTIFICATIONS_VAPID_SUBJECT }}
+          INVESTMENTS_QUOTES_BRAPI_TOKEN: ${{ secrets.INVESTMENTS_QUOTES_BRAPI_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          bash infra/deploy/sincronizar-env.sh

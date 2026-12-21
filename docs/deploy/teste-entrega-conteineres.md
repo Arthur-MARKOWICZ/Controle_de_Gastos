@@ -70,7 +70,9 @@ enumerados ou removidos containers de outros projetos da VPS.
 ### Compose na VPS
 
 Para reduzir o número de variáveis neste teste, a Action usa a tag fixa
-`latest` nas duas imagens e a sobrescreve na VPS a cada deploy.
+`latest` nas duas imagens e a sobrescreve na VPS a cada deploy. Desde o ADR-041 o
+build também marca `<sha12>` e publica as imagens e o pacote de deploy no GHCR
+(só na `main`, depois do deploy por SSH, que segue como está na convivência).
 
 | Nome | Obrigatória neste teste? | Padrão de teste | Finalidade |
 | --- | --- | --- | --- |
@@ -102,6 +104,16 @@ Não há variável obrigatória no Compose para este teste: todas têm valores
 padrão exclusivos desse ambiente. A tag `latest` simplifica a validação, mas
 não fornece rastreabilidade ou rollback confiável; isso será revisto antes da
 configuração de produção.
+
+### Requisitos do puxador na VPS (ADR-0041)
+
+- Token fino do GitHub com `Deployments: write` e `Contents: read` (o segundo é
+  obrigatório para a checagem de downgrade em `agir`).
+- `REPO_GITHUB` do Gastos no `.conf` do `vps-infra`: `Arthur-MARKOWICZ/Controle_de_Gastos`.
+- `docker compose` v2 e `python3` instalados.
+- No primeiro run real da publicação, confirmar as mensagens do
+  `docker buildx imagetools inspect` para tag inexistente (`manifest unknown`,
+  `name unknown`, `not found`, `no such manifest`): qualquer outro texto aborta.
 
 ## Critério de sucesso
 

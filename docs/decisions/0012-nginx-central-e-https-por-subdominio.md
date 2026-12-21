@@ -2,7 +2,7 @@
 
 ## Status
 
-Aceito
+Aceito. Parcialmente revisado pelo [ADR-041](0041-deploy-por-pull-do-ghcr.md) (2026-12-21) na cláusula que proíbe persistir um arquivo de segredos na VPS: passa a existir `/srv/controle-gastos/runtime.env` (0600), gravado a partir dos GitHub Secrets. As demais cláusulas (Nginx central, HTTPS, cookie, Secrets como fonte de verdade) seguem em vigor.
 
 ## Data
 
