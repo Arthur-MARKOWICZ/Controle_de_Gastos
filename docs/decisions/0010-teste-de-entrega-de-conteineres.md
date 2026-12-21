@@ -2,7 +2,7 @@
 
 ## Status
 
-Aceito
+Aceito. Parcialmente substituído pelo [ADR-041](0041-deploy-por-pull-do-ghcr.md) (2026-12-21) nas cláusulas "sem registry externo", tag fixa `latest` e transferência das imagens por SSH: o deploy passa a publicar imagens versionadas no GHCR e a VPS a puxá-las; `latest` e o SSH permanecem só durante a fase de convivência.
 
 ## Data
 

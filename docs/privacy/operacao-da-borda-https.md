@@ -14,7 +14,9 @@ conformidade jurídica nem autoriza cadastro público de terceiros.
   access log do site fica desativado; erros são registrados somente no nível
   `error`, sem configuração para registrar corpos ou cabeçalhos de autenticação.
 - Certificados e chaves TLS ficam em `/etc/letsencrypt`; segredos da aplicação
-  vêm do GitHub Environment e não são persistidos em `.env` na VPS.
+  têm como fonte de verdade os GitHub Secrets e são gravados em
+  `/srv/controle-gastos/runtime.env` (0600, usuário `deploy`) pelo workflow
+  `sincronizar-env`; o Compose continua sem ler `.env` (ADR-041).
 
 ## Evidências e pendências
 
@@ -23,7 +25,7 @@ conformidade jurídica nem autoriza cadastro público de terceiros.
 | TLS externo | atende com evidência | Nginx aceita TLS 1.2/1.3, HTTP redireciona para HTTPS e Certbot testa renovação. |
 | Minimização de exposição | atende com evidência | Banco, backend e web vinculam somente a `127.0.0.1`; 3000, 5432 e 8080 não devem ser abertas no firewall. |
 | Cookies de autenticação | atende com evidência | Produção força `__Secure-refresh_token`, `Secure`, `HttpOnly`, `SameSite=Strict` e path restrito. |
-| Gestão de segredos da aplicação | atende com evidência | Secrets são transmitidos pelo `stdin` do SSH; Compose ignora `.env`; nenhum valor real está no Git. |
+| Gestão de segredos da aplicação | atende com evidência | Secrets viajam pelo `stdin` do SSH até `runtime.env` (0600, escrita atômica com sentinela de integridade); Compose ignora `.env`; nenhum valor real está no Git. O arquivo persiste na VPS, entra em backups/snapshots e contém chaves de dados em repouso (TOTP, VAPID): ver ADR-041 (riscos, rotação e deriva). |
 | Minimização de logs na borda | atende com evidência | `access_log off` e error log no nível `error`; Nginx não registra corpo/cookie/Authorization por configuração deste site. |
 | Operador, região e transferência internacional | pendente | Controlador deve verificar contrato, região da VPS, acesso de suporte, suboperadores e mecanismo aplicável antes de terceiros. |
 | Retenção e backup | pendente | Definir retenção do error log, backup cifrado, restauração e propagação de exclusão. |
