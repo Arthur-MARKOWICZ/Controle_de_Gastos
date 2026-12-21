@@ -297,6 +297,8 @@ export type PortfolioStockPositionDTO = {
   acquisitionCost: MoneyDTO;
   currentValue: MoneyDTO | null;
   pnl: MoneyDTO | null;
+  /** Instante de mercado da cotação (ISO 8601 UTC); nulo sem cotação. */
+  quotedAt: string | null;
   lots: PortfolioStockLotDetailDTO[];
 };
 

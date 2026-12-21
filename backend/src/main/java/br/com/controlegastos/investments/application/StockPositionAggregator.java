@@ -52,7 +52,8 @@ public final class StockPositionAggregator {
         Money currentValue = quotedValue(quote, quantity);
         Money pnl = currentValue == null ? null : currentValue.subtract(acquisitionCost);
         return new PortfolioStockPosition(
-                ticker, quantity, averagePrice, acquisitionCost, currentValue, pnl, List.copyOf(lots));
+                ticker, quantity, averagePrice, acquisitionCost, currentValue, pnl,
+                quote == null ? null : quote.quotedAt(), List.copyOf(lots));
     }
 
     private static Money quotedValue(StockQuote quote, long quantity) {

@@ -21,30 +21,16 @@ class QuoteScheduleTest {
     private static final ZoneId SAO_PAULO = ZoneId.of("America/Sao_Paulo");
 
     @Test
-    @DisplayName("rodada do pregão: 16 por dia útil, das 10h00 às 17h30, nenhuma no fim de semana")
-    void tradingCronCoversTradingHoursOnly() {
-        CronExpression cron = CronExpression.parse(quotesProperty("trading-cron"));
+    @DisplayName("rodada do fechamento: 1 por dia útil às 18h30, nenhuma no fim de semana nem em horário de pregão")
+    void closeCronRunsOncePerBusinessDayAfterClose() {
+        CronExpression cron = CronExpression.parse(quotesProperty("close-cron"));
 
         // Segunda 2026-11-23 até domingo 2026-11-29, em São Paulo.
         List<ZonedDateTime> runs = runsBetween(cron, at(2026, 11, 23, 0, 0), at(2026, 11, 30, 0, 0));
 
-        assertThat(runs).hasSize(16 * 5);
-        assertThat(runs).allSatisfy(run -> {
-            assertThat(run.getDayOfWeek()).isNotIn(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY);
-            assertThat(run.toLocalTime()).isBetween(java.time.LocalTime.of(10, 0), java.time.LocalTime.of(17, 30));
-        });
-        assertThat(runs.getFirst().toLocalTime()).hasToString("10:00");
-        assertThat(runs.get(15).toLocalTime()).hasToString("17:30");
-    }
-
-    @Test
-    @DisplayName("rodada de faltantes: de hora em hora, aos 15 minutos, todos os dias")
-    void missingCronRunsHourly() {
-        CronExpression cron = CronExpression.parse(quotesProperty("missing-cron"));
-
-        List<ZonedDateTime> runs = runsBetween(cron, at(2026, 11, 28, 0, 0), at(2026, 11, 29, 0, 0));
-
-        assertThat(runs).hasSize(24).allSatisfy(run -> assertThat(run.getMinute()).isEqualTo(15));
+        assertThat(runs).hasSize(5)
+                .allSatisfy(run -> assertThat(run.toLocalTime()).hasToString("18:30"))
+                .noneMatch(run -> run.getDayOfWeek() == DayOfWeek.SATURDAY || run.getDayOfWeek() == DayOfWeek.SUNDAY);
     }
 
     private static List<ZonedDateTime> runsBetween(CronExpression cron, ZonedDateTime from, ZonedDateTime to) {

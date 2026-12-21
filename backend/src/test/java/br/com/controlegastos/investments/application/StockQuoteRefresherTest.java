@@ -47,13 +47,13 @@ class StockQuoteRefresherTest {
     }
 
     @Test
-    @DisplayName("rodada do pregão consulta cada ticker mantido uma vez e grava as cotações")
+    @DisplayName("rodada do fechamento consulta cada ticker mantido uma vez e grava as cotações")
     void refreshHeldUpdatesEveryTicker() {
         when(quotes.findHeldTickers()).thenReturn(List.of("PETR4", "VALE3"));
         when(provider.fetch(B3Ticker.of("PETR4"))).thenReturn(quoted("41.20"));
         when(provider.fetch(B3Ticker.of("VALE3"))).thenReturn(quoted("60.05"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(provider, times(1)).fetch(B3Ticker.of("PETR4"));
         verify(quotes).upsert("PETR4", new BigDecimal("41.20"), MARKET, NOW);
@@ -66,7 +66,7 @@ class StockQuoteRefresherTest {
         when(quotes.findHeldTickers()).thenReturn(List.of("PETR4"));
         when(provider.fetch(any())).thenReturn(quoted("41.20"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         InOrder order = inOrder(quotes, provider);
         order.verify(quotes).deleteOrphans();
@@ -81,7 +81,7 @@ class StockQuoteRefresherTest {
         when(provider.fetch(B3Ticker.of("ABCD3"))).thenReturn(new QuoteResult.NotFound());
         when(provider.fetch(B3Ticker.of("PETR4"))).thenReturn(quoted("41.20"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(quotes, never()).upsert(eq("ABCD3"), any(), any(), any());
         verify(quotes).upsert("PETR4", new BigDecimal("41.20"), MARKET, NOW);
@@ -94,7 +94,7 @@ class StockQuoteRefresherTest {
         when(provider.fetch(B3Ticker.of("ITUB4"))).thenReturn(quoted("33.00"));
         when(provider.fetch(B3Ticker.of("PETR4"))).thenReturn(new QuoteResult.RateLimited());
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(provider, never()).fetch(B3Ticker.of("VALE3"));
         verify(quotes, times(1)).upsert(anyString(), any(), any(), any());
@@ -106,7 +106,7 @@ class StockQuoteRefresherTest {
         when(quotes.findHeldTickers()).thenReturn(List.of("PETR4", "VALE3"));
         when(provider.fetch(B3Ticker.of("PETR4"))).thenReturn(new QuoteResult.Rejected(401));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(provider, never()).fetch(B3Ticker.of("VALE3"));
         verify(quotes, never()).upsert(anyString(), any(), any(), any());
@@ -118,7 +118,7 @@ class StockQuoteRefresherTest {
         when(quotes.findHeldTickers()).thenReturn(List.of("AAAA3", "BBBB3", "CCCC3", "DDDD3"));
         when(provider.fetch(any())).thenReturn(new QuoteResult.Unavailable("io"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(provider, times(3)).fetch(any());
         verify(provider, never()).fetch(B3Ticker.of("DDDD3"));
@@ -131,22 +131,9 @@ class StockQuoteRefresherTest {
         when(provider.fetch(any())).thenReturn(new QuoteResult.Unavailable("io"));
         when(provider.fetch(B3Ticker.of("CCCC3"))).thenReturn(quoted("10.00"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         verify(provider, times(5)).fetch(any());
-    }
-
-    @Test
-    @DisplayName("rodada de faltantes consulta só os tickers sem cotação")
-    void refreshMissingFetchesOnlyMissing() {
-        when(quotes.findMissingTickers()).thenReturn(List.of("ITUB4"));
-        when(provider.fetch(B3Ticker.of("ITUB4"))).thenReturn(quoted("33.00"));
-
-        refresher.refreshMissing();
-
-        verify(quotes, never()).findHeldTickers();
-        verify(provider, times(1)).fetch(any());
-        verify(quotes).upsert("ITUB4", new BigDecimal("33.00"), MARKET, NOW);
     }
 
     @Test
@@ -154,8 +141,7 @@ class StockQuoteRefresherTest {
     void disabledWithoutToken() {
         when(provider.isConfigured()).thenReturn(false);
 
-        refresher.refreshHeld();
-        refresher.refreshMissing();
+        refresher.refreshAtClose();
 
         verifyNoInteractions(quotes);
         verify(provider, never()).fetch(any());
@@ -166,26 +152,28 @@ class StockQuoteRefresherTest {
     void overlappingRunIsSkipped() {
         when(quotes.findHeldTickers()).thenReturn(List.of("PETR4"));
         when(provider.fetch(B3Ticker.of("PETR4"))).thenAnswer(invocation -> {
-            refresher.refreshMissing();
+            refresher.refreshAtClose();
             return quoted("41.20");
         });
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
-        verify(quotes, never()).findMissingTickers();
         verify(quotes, times(1)).deleteOrphans();
     }
 
     @Test
-    @DisplayName("mais tickers que o limite ainda consulta todos")
-    void overBudgetStillFetchesAll() {
-        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 1);
-        when(quotes.findHeldTickers()).thenReturn(List.of("PETR4", "VALE3"));
+    @DisplayName("mais tickers que o limite consulta só os primeiros N e deixa o resto com a cotação anterior")
+    void overBudgetCutsTheList() {
+        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 2);
+        when(quotes.findHeldTickers()).thenReturn(List.of("ABEV3", "PETR4", "VALE3"));
         when(provider.fetch(any())).thenReturn(quoted("10.00"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
-        verify(provider, times(2)).fetch(any());
+        verify(provider, times(1)).fetch(B3Ticker.of("ABEV3"));
+        verify(provider, times(1)).fetch(B3Ticker.of("PETR4"));
+        verify(provider, never()).fetch(B3Ticker.of("VALE3"));
+        verify(quotes, never()).upsert(eq("VALE3"), any(), any(), any());
     }
 
     @Test
@@ -193,12 +181,12 @@ class StockQuoteRefresherTest {
     void failureReleasesGuard() {
         when(quotes.deleteOrphans()).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         doReturn(0).when(quotes).deleteOrphans();
-        when(quotes.findMissingTickers()).thenReturn(List.of());
-        refresher.refreshMissing();
-        verify(quotes).findMissingTickers();
+        when(quotes.findHeldTickers()).thenReturn(List.of());
+        refresher.refreshAtClose();
+        verify(quotes).findHeldTickers();
     }
 
     private static QuoteResult quoted(String price) {

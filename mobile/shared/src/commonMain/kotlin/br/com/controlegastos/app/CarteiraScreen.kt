@@ -134,11 +134,18 @@ internal fun CarteiraScreen(
 
                 if (data.stocks.isNotEmpty()) {
                     item {
-                        Text(
-                            "Ações",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Ações",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Cotações atualizadas só ao fim do pregão, não em tempo real.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                     items(data.stocks, key = PortfolioStockPositionView::ticker) { stock ->
                         StockPositionCard(stock) { lot ->
@@ -265,6 +272,13 @@ private fun StockPositionCard(
             }
             TotalRow("Custo de aquisição", stock.acquisitionCost.toBrl())
             TotalRow("Valor atual", stock.currentValue?.toBrl() ?: "Sem cotação")
+            stock.quotedOn?.let { date ->
+                Text(
+                    "Cotado em $date",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             TotalRow("Resultado", stock.pnl?.toBrl() ?: "Sem cotação")
             stock.lots.forEach { lot ->
                 Row(

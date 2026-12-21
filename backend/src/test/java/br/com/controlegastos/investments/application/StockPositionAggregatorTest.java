@@ -35,6 +35,7 @@ class StockPositionAggregatorTest {
         assertThat(petr.averagePrice()).isEqualTo(Money.brl("38.98"));
         assertThat(petr.acquisitionCost()).isEqualTo(Money.brl("5847.00"));
         assertThat(petr.currentValue()).isEqualTo(Money.brl("6180.00"));
+        assertThat(petr.quotedAt()).isEqualTo(Instant.parse("2026-11-26T20:00:00Z"));
         assertThat(petr.pnl()).isEqualTo(Money.brl("333.00"));
         assertThat(petr.lots()).hasSize(2);
         assertThat(petr.lots().get(0).id()).isEqualTo(lot100.id());
@@ -74,6 +75,7 @@ class StockPositionAggregatorTest {
         assertThat(position.averagePrice()).isEqualTo(Money.brl("100.00"));
         assertThat(position.acquisitionCost()).isEqualTo(Money.brl("2000.00"));
         assertThat(position.currentValue()).isNull();
+        assertThat(position.quotedAt()).isNull();
         assertThat(position.pnl()).isNull();
         assertThat(position.lots()).hasSize(1);
         assertThat(position.lots().getFirst().currentValue()).isNull();

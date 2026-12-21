@@ -9,7 +9,7 @@ import {
   type PortfolioStockPositionDTO,
   type PortfolioSummaryDTO,
 } from "../../lib/api";
-import { todaySaoPaulo } from "../../lib/dates";
+import { formatQuoteDate, todaySaoPaulo } from "../../lib/dates";
 import { formatBRL, formatBRLInputMask, isValidBRL, maskToPlain } from "../../lib/money";
 import { AppShell } from "../AppShell/AppShell";
 import { Button } from "../ui/Button";
@@ -397,7 +397,9 @@ export function CarteiraPage({ email, onLogout }: Props) {
               <section className={styles.section} aria-labelledby="carteira-acoes-heading">
                 <div className={styles.sectionHeader}>
                   <h2 id="carteira-acoes-heading">Ações</h2>
-                  <span className={styles.sectionNote}>Posições agregadas por ticker B3</span>
+                  <span className={styles.sectionNote}>
+                    Posições agregadas por ticker B3. Cotações atualizadas só ao fim do pregão, não em tempo real.
+                  </span>
                 </div>
                 <ul className={styles.cardList}>
                   {summary.stocks.map((stock: PortfolioStockPositionDTO) => (
@@ -420,7 +422,12 @@ export function CarteiraPage({ email, onLogout }: Props) {
                           <dt>Valor atual</dt>
                           <dd>
                             {stock.currentValue ? (
-                              formatBRL(stock.currentValue.amount)
+                              <>
+                                {formatBRL(stock.currentValue.amount)}
+                                {stock.quotedAt ? (
+                                  <span className={styles.muted}> · Cotado em {formatQuoteDate(stock.quotedAt)}</span>
+                                ) : null}
+                              </>
                             ) : (
                               <span className={styles.muted}>Sem cotação</span>
                             )}

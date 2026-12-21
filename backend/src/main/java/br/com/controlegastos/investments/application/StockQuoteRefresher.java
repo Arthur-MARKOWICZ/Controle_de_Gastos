@@ -16,7 +16,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Atualiza a última cotação válida dos tickers que têm lote (ADR-0034 e ADR-0035).
+ * Atualiza a última cotação válida dos tickers que têm lote, uma vez por dia útil após o
+ * fechamento (ADR-0034 e ADR-0035).
  * Um ticker por vez e nunca duas rodadas juntas: o plano gratuito aceita uma
  * requisição simultânea. Os logs levam só contagens e códigos, nunca ticker com preço.
  */
@@ -46,41 +47,30 @@ public class StockQuoteRefresher {
         if (!provider.isConfigured()) LOG.info("quote_refresh disabled reason=no_token");
     }
 
-    /** Rodada do pregão: todos os tickers com lote. */
-    @Scheduled(cron = "${app.investments.quotes.trading-cron}", zone = ZONE)
-    public void refreshHeld() {
-        run(Mode.HELD);
-    }
-
-    /** Rodada horária: só os tickers com lote que ainda não têm cotação. */
-    @Scheduled(cron = "${app.investments.quotes.missing-cron}", zone = ZONE)
-    public void refreshMissing() {
-        run(Mode.MISSING);
-    }
-
-    private enum Mode { HELD, MISSING }
-
-    private void run(Mode mode) {
+    /** Rodada única do dia útil, após o fechamento: todos os tickers com lote. */
+    @Scheduled(cron = "${app.investments.quotes.close-cron}", zone = ZONE)
+    public void refreshAtClose() {
         if (!provider.isConfigured()) return;
         if (!running.compareAndSet(false, true)) {
-            LOG.info("quote_refresh mode={} skipped reason=busy", label(mode));
+            LOG.info("quote_refresh skipped reason=busy");
             return;
         }
         try {
-            refresh(mode);
+            refresh();
         } catch (RuntimeException failure) {
-            LOG.warn("quote_refresh mode={} failed error={}", label(mode), failure.getClass().getSimpleName());
+            LOG.warn("quote_refresh failed error={}", failure.getClass().getSimpleName());
         } finally {
             running.set(false);
         }
     }
 
-    private void refresh(Mode mode) {
+    private void refresh() {
         int orphans = quotes.deleteOrphans();
-        List<String> tickers = mode == Mode.HELD ? quotes.findHeldTickers() : quotes.findMissingTickers();
-        if (tickers.size() > maxTickers) {
-            LOG.warn("quote_budget_exceeded tickers={} limit={}", tickers.size(), maxTickers);
+        List<String> held = quotes.findHeldTickers();
+        if (held.size() > maxTickers) {
+            LOG.warn("quote_budget_exceeded tickers={} limit={}", held.size(), maxTickers);
         }
+        List<String> tickers = held.subList(0, Math.min(held.size(), maxTickers));
         int updated = 0;
         int notFound = 0;
         int failed = 0;
@@ -112,12 +102,8 @@ public class StockQuoteRefresher {
             }
             if (!"none".equals(stopped)) break;
         }
-        LOG.info("quote_refresh mode={} tickers={} updated={} not_found={} failed={} failure_codes={} "
+        LOG.info("quote_refresh tickers={} updated={} not_found={} failed={} failure_codes={} "
                         + "orphans_removed={} stopped={}",
-                label(mode), tickers.size(), updated, notFound, failed, failureCodes, orphans, stopped);
-    }
-
-    private static String label(Mode mode) {
-        return mode.name().toLowerCase(java.util.Locale.ROOT);
+                tickers.size(), updated, notFound, failed, failureCodes, orphans, stopped);
     }
 }

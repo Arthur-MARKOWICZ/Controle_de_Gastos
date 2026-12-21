@@ -69,9 +69,9 @@ app:
       brapi-token: ${INVESTMENTS_QUOTES_BRAPI_TOKEN:}
       brapi-base-url: ${INVESTMENTS_QUOTES_BRAPI_BASE_URL:https://brapi.dev}
       # Acima disso o plano gratuito deixa de ter folga no mês (ADR-0035).
-      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:30}
-      trading-cron: "0 0/30 10-17 * * MON-FRI"
-      missing-cron: "0 15 * * * *"
+      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:600}
+      # Uma rodada por dia útil, 18h30 em America/Sao_Paulo (após o after-market); "-" desliga.
+      close-cron: "0 30 18 * * MON-FRI"
   notifications:
     # Web Push (ADR-0033). Sem as chaves, o envio fica desligado e o resto funciona.
     vapid:

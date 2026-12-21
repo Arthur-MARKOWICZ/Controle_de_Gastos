@@ -30,6 +30,8 @@ data class PortfolioStockPositionView(
     val acquisitionCost: Money,
     val currentValue: Money?,
     val pnl: Money?,
+    /** Data da cotação já formatada (dd/MM/yyyy, America/Sao_Paulo); nula sem cotação. */
+    val quotedOn: String? = null,
     val lots: List<PortfolioStockLotDetailView>,
 )
 
