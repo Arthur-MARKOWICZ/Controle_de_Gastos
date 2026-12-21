@@ -32,6 +32,11 @@
 - [x] 3c.2 `timeout-minutes: 10` no passo; `grep -Ev '^(#|$)'` nas constantes; testes estáticos (formato de `constantes-producao.env`, publicação depois do SSH)
 - [x] 3c.3 ADR-0041 e `docs/deploy`: token `Deployments: write` + `Contents: read`, `REPO_GITHUB`, `docker compose` v2 e `python3`
 
+## 3d. Primeiro deploy real (run 50902950737)
+
+- [x] 3d.1 Publicação no GHCR independe do SSH: `id: construir` no build e `if: ${{ !cancelled() && main && steps.construir.outcome == 'success' }}`; testes estáticos em `infra/test-production-config.sh`
+- [x] 3d.2 SSH tolerante a timeout no deploy por SSH (`ConnectTimeout`, `ConnectionAttempts`, `ServerAlive*` em todo `SSH`/`SCP`; 5 tentativas na primeira conexão)
+
 ## 4. Fases seguintes (fora deste PR)
 
 - [ ] 4.0 Criar o environment `production` no GitHub restrito à `main`

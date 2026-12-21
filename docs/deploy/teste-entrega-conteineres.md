@@ -72,7 +72,9 @@ enumerados ou removidos containers de outros projetos da VPS.
 Para reduzir o número de variáveis neste teste, a Action usa a tag fixa
 `latest` nas duas imagens e a sobrescreve na VPS a cada deploy. Desde o ADR-041 o
 build também marca `<sha12>` e publica as imagens e o pacote de deploy no GHCR
-(só na `main`, depois do deploy por SSH, que segue como está na convivência).
+(só na `main`, depois do deploy por SSH, que segue como está na convivência). A publicação roda
+mesmo se um passo SSH falhar, desde que o build tenha passado; o job fica vermelho nesse caso.
+O SSH tolera timeouts (`ConnectTimeout`, `ConnectionAttempts`, `ServerAlive*` e 5 tentativas na primeira conexão).
 
 | Nome | Obrigatória neste teste? | Padrão de teste | Finalidade |
 | --- | --- | --- | --- |
