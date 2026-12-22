@@ -30,6 +30,19 @@ describe("EnvelopeCard", () => {
     unmount();
   });
 
+  it("dependente não vê saldo, valor-base nem progresso da verba", () => {
+    render(<ul><EnvelopeCard envelope={{
+      id: "dep", ownerId: "owner", name: "Mesada", purpose: "LIMIT",
+      baseAmount: { amount: "0.00", currency: "BRL" }, targetAmount: null, targetReachedAt: null,
+      available: { amount: "0.00", currency: "BRL" }, isNegative: false, role: "PARTICIPANT", participantProfile: "DEPENDENT",
+      wealthAllocation: false, createdAt: "2026-09-01T00:00:00Z", archivedAt: null, version: 0,
+    }} onRegisterExpense={() => undefined} /></ul>);
+
+    expect(screen.queryByText(/R\$/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("button", { name: /Registrar gasto em Mesada/ })).toBeDefined();
+  });
+
   it("anuncia o saldo negativo por texto, sem depender só da cor", () => {
     render(<ul><EnvelopeCard envelope={{
       id: "limit", ownerId: "owner", name: "Mercado", purpose: "LIMIT",

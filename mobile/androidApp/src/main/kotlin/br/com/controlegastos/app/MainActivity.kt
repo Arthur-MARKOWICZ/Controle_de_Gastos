@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     monthClosing = gateway,
                     extraIncome = gateway,
                     userNote = gateway,
+                    sharedEnvelope = gateway,
                 ),
                 // Data e mês de referência vêm da plataforma, no mesmo fuso que o
                 // backend usa para resolver o mês corrente.

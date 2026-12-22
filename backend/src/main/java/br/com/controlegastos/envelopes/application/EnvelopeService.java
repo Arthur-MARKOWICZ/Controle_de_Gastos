@@ -6,6 +6,8 @@ import br.com.controlegastos.envelopes.domain.BaseAllocation;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
+import br.com.controlegastos.envelopes.domain.ParticipantProfile;
+import br.com.controlegastos.envelopes.domain.SplitMode;
 import br.com.controlegastos.envelopes.domain.MonthlyAllocationPlan;
 import br.com.controlegastos.envelopes.domain.MonthlyCommittedAllocation;
 import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
@@ -28,6 +30,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.modulith.NamedInterface;
 import br.com.controlegastos.envelopes.EnvelopeArchivedEvent;
+import br.com.controlegastos.envelopes.ParticipantRemovedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -246,6 +249,82 @@ public class EnvelopeService {
             throw new EnvelopeNotFoundException(envelopeId);
         }
         participants.deleteByEnvelopeIdAndUserId(envelopeId, userId);
+        // Síncrono, na mesma transação: quem escuta encerra o que dependia da participação (pendentes).
+        events.publishEvent(new ParticipantRemovedEvent(envelopeId, userId, authentication.currentUserId()));
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<EnvelopeParticipant> findParticipant(UUID envelopeId, UUID userId) {
+        return participants.findById(new EnvelopeParticipant.EnvelopeParticipantId(envelopeId, userId));
+    }
+
+    /** O usuário é participante com perfil DEPENDENT (o proprietário nunca é). */
+    @Transactional(readOnly = true)
+    public boolean isDependent(UUID envelopeId, UUID userId) {
+        return findParticipant(envelopeId, userId).map(EnvelopeParticipant::isDependent).orElse(false);
+    }
+
+    /** Só proprietário e participante MEMBER veem saldo e metas da verba; o dependente não (ADR-0041). */
+    @Transactional(readOnly = true)
+    public boolean canSeeBalance(Envelope envelope, UUID userId) {
+        return envelope.ownerId().equals(userId) || !isDependent(envelope.id(), userId);
+    }
+
+    /** Perfil de quem participa da verba; nulo para o proprietário e para quem não participa. */
+    @Transactional(readOnly = true)
+    public ParticipantProfile participantProfileOf(Envelope envelope, UUID userId) {
+        if (envelope.ownerId().equals(userId)) return null;
+        return findParticipant(envelope.id(), userId).map(EnvelopeParticipant::profile).orElse(null);
+    }
+
+    /** Proprietário ou participante MEMBER; dependente e terceiro não. Lança 404/403 como o resto da API. */
+    @Transactional(readOnly = true)
+    public Envelope requireMemberAccess(UUID envelopeId) {
+        Envelope envelope = getVisible(envelopeId);
+        if (isDependent(envelopeId, authentication.currentUserId())) {
+            throw new EnvelopeForbiddenException("O perfil de dependente não acessa este recurso");
+        }
+        return envelope;
+    }
+
+    @Transactional
+    public Envelope changeSharingRules(UUID envelopeId, SplitMode mode, Money threshold) {
+        Envelope envelope = requireOwned(envelopeId);
+        envelope.changeSharingRules(mode, threshold);
+        return envelopes.save(envelope);
+    }
+
+    @Transactional
+    public EnvelopeParticipant changeParticipantProfile(UUID envelopeId, UUID userId, ParticipantProfile profile,
+                                                        Money approvalLimit, Money monthlyAllowance) {
+        requireOwned(envelopeId);
+        EnvelopeParticipant participant = findParticipant(envelopeId, userId)
+                .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
+        participant.changeProfile(profile, approvalLimit, monthlyAllowance);
+        return participants.save(participant);
+    }
+
+    /** Consentimento só do próprio titular (proprietário ou participante MEMBER). Datas guardam só quando foi dado. */
+    @Transactional
+    public IncomeConsent changeOwnIncomeConsent(UUID envelopeId, boolean useInSplit, boolean showAmount) {
+        Envelope envelope = getVisible(envelopeId);
+        UUID userId = authentication.currentUserId();
+        Instant now = clock.instant();
+        if (envelope.ownerId().equals(userId)) {
+            envelope.changeOwnerIncomeConsent(useInSplit, showAmount, now);
+            envelopes.save(envelope);
+            return new IncomeConsent(envelope.ownerIncomeUseConsentAt() != null,
+                    envelope.ownerIncomeDisplayConsentAt() != null);
+        }
+        EnvelopeParticipant participant = findParticipant(envelopeId, userId)
+                .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
+        participant.changeIncomeConsent(useInSplit, showAmount, now);
+        participants.save(participant);
+        return new IncomeConsent(participant.incomeUseConsentAt() != null,
+                participant.incomeDisplayConsentAt() != null);
+    }
+
+    public record IncomeConsent(boolean useInSplit, boolean showAmount) {
     }
 
     private void ensureFitsIncome(UUID ownerId, YearMonth month, UUID replacingEnvelopeId, Money candidateAmount) {

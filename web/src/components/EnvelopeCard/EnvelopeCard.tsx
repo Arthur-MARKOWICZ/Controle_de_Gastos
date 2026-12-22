@@ -16,6 +16,8 @@ type Props = {
   pace?: LimitSpendingPaceRowDTO | null;
   onRegisterExpense?: (envelope: EnvelopeDTO) => void;
   onManageParticipants?: (envelope: EnvelopeDTO) => void;
+  /** Participante abre consentimento, divisão, acerto e seus pendentes (ADR-0041). */
+  onManageSharing?: (envelope: EnvelopeDTO) => void;
   onManageRecurring?: (envelope: EnvelopeDTO) => void;
   onArchive?: (envelope: EnvelopeDTO) => void;
   onEditTarget?: (envelope: EnvelopeDTO) => void;
@@ -47,6 +49,7 @@ export function EnvelopeCard({
   pace,
   onRegisterExpense,
   onManageParticipants,
+  onManageSharing,
   onManageRecurring,
   onArchive,
   onEditTarget,
@@ -115,6 +118,14 @@ export function EnvelopeCard({
       label: "Participantes",
       ariaLabel: `Participantes de ${envelope.name}`,
       onClick: () => onManageParticipants(envelope),
+    });
+  }
+  if (onManageSharing && !isOwner) {
+    menuItems.push({
+      key: "sharing",
+      label: envelope.participantProfile === "DEPENDENT" ? "Meus gastos" : "Divisão e acerto",
+      ariaLabel: `Compartilhamento de ${envelope.name}`,
+      onClick: () => onManageSharing(envelope),
     });
   }
   if (onManageRecurring && isOwner) {
@@ -186,6 +197,31 @@ export function EnvelopeCard({
       setResetBusy(false);
       setConfirmingReset(false);
     }
+  }
+
+  // Dependente não vê saldo nem metas (ADR-0041): só registra gastos e acompanha os próprios.
+  if (envelope.participantProfile === "DEPENDENT") {
+    return (
+      <li className={styles.card}>
+        <div className={styles.cardTop}>
+          <div className={styles.envelopeHeading}>
+            <div className={styles.titleRow}>
+              <h3>{envelope.name}</h3>
+              <span className={`${styles.badge} ${styles.badgeShared}`}>Compartilhada</span>
+            </div>
+          </div>
+        </div>
+        <p className={styles.statusText}>Você registra gastos nesta verba e acompanha os seus lançamentos.</p>
+        <div className={styles.cardActions}>
+          {onRegisterExpense && (
+            <Button onClick={() => onRegisterExpense(envelope)} aria-label={`Registrar gasto em ${envelope.name}`}>
+              Registrar gasto
+            </Button>
+          )}
+          {menuItems.length > 0 && <ActionMenu ariaLabel={`Mais ações de ${envelope.name}`} items={menuItems} />}
+        </div>
+      </li>
+    );
   }
 
   return (

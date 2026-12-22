@@ -46,6 +46,13 @@ public class LedgerService implements LedgerReportingQuery {
     private final Clock clock;
     private final IncomeQuery incomes;
     private final ApplicationEventPublisher events;
+    // ObjectProvider: o gate (sharing) depende de leituras do ledger; resolvido só na hora de registrar.
+    private org.springframework.beans.factory.ObjectProvider<ExpenseGate> expenseGate;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setExpenseGate(org.springframework.beans.factory.ObjectProvider<ExpenseGate> expenseGate) {
+        this.expenseGate = expenseGate;
+    }
 
     public LedgerService(EnvelopeService envelopes, LedgerEntryRepository entries,
                          LedgerEntryRevisionRepository revisions,
@@ -78,7 +85,28 @@ public class LedgerService implements LedgerReportingQuery {
             throw new IllegalArgumentException("A data não pode ser no futuro");
         }
 
+        if (kind == LedgerKind.EXPENSE && !envelope.ownerId().equals(userId) && expenseGate != null) {
+            var held = expenseGate.getObject().holdIfApprovalRequired(envelope, userId, amount, occurredAt, description);
+            if (held.isPresent()) {
+                return Registration.pending(held.get());
+            }
+        }
+        return persist(envelope, userId, kind, amount, occurredAt, description, true);
+    }
+
+    /** Lança o gasto aprovado pelo dono em nome do solicitante; não passa pelo gate nem avisa o dono de novo. */
+    @Transactional
+    public Registration registerApproved(UUID envelopeId, UUID authorId, Money amount, LocalDate occurredAt,
+                                         String description) {
+        return persist(envelopes.getVisible(envelopeId), authorId, LedgerKind.EXPENSE, amount, occurredAt,
+                description, false);
+    }
+
+    private Registration persist(Envelope envelope, UUID userId, LedgerKind kind, Money amount, LocalDate occurredAt,
+                                 String description, boolean announce) {
+        UUID envelopeId = envelope.id();
         Instant now = clock.instant();
+        LocalDate today = LocalDate.now(clock.withZone(BUSINESS_ZONE));
         YearMonth balanceMonth = YearMonth.from(occurredAt);
         Money balanceBefore = availableFor(envelope, balanceMonth);
         Money availableBefore = envelope.isSavingsTarget() && kind == LedgerKind.CONTRIBUTION
@@ -96,7 +124,7 @@ public class LedgerService implements LedgerReportingQuery {
             }
         }
         notifyBalanceTransition(envelope, balanceMonth, balanceBefore);
-        if (kind == LedgerKind.EXPENSE) {
+        if (kind == LedgerKind.EXPENSE && announce) {
             events.publishEvent(new ExpenseRecorded(saved.id(), envelope.id(), envelope.name(),
                     envelope.purpose().name(), balanceMonth, envelope.ownerId(), userId));
         }
@@ -106,13 +134,16 @@ public class LedgerService implements LedgerReportingQuery {
     @Transactional(readOnly = true)
     public Page<LedgerEntry> list(UUID envelopeId, LedgerKind kind, YearMonth month, int page, int size) {
         envelopes.getVisible(envelopeId);
+        UUID userId = authentication.currentUserId();
+        // Dependente lê só os próprios lançamentos (ADR-0041).
+        UUID onlyAuthor = envelopes.isDependent(envelopeId, userId) ? userId : null;
         LocalDate monthStart = null;
         LocalDate monthEnd = null;
         if (month != null) {
             monthStart = month.atDay(1);
             monthEnd = month.atEndOfMonth();
         }
-        return entries.findFiltered(envelopeId, kind, monthStart, monthEnd, PageRequest.of(page, size));
+        return entries.findFiltered(envelopeId, kind, monthStart, monthEnd, onlyAuthor, PageRequest.of(page, size));
     }
 
     @Transactional(readOnly = true)
@@ -251,7 +282,10 @@ public class LedgerService implements LedgerReportingQuery {
     @Override
     @Transactional(readOnly = true)
     public List<ReportEnvelope> visibleEnvelopes() {
+        UUID userId = authentication.currentUserId();
+        // Dependente não recebe base, saldo nem meta de verba alguma (ADR-0041): fora dos relatórios.
         return envelopes.listVisibleIncludingArchived().stream()
+                .filter(envelope -> !envelopes.isDependent(envelope.id(), userId))
                 .map(envelope -> new ReportEnvelope(envelope.id(), envelope.name(), envelope.purpose().name(),
                         envelope.baseAmount(), envelope.createdAt(), envelope.archivedAt(), envelope.wealthAllocation()))
                 .toList();
@@ -321,7 +355,9 @@ public class LedgerService implements LedgerReportingQuery {
             if (envelope != null) byPurpose.merge(envelope.purpose(), entry.amount(), Money::add);
         }
 
+        // Verbas em que a pessoa é dependente não entram no saldo acumulado (ADR-0041).
         Money accumulated = envelopes.listVisibleIncludingArchived().stream()
+                .filter(envelope -> !envelopes.isDependent(envelope.id(), userId))
                 .map(envelope -> availableAt(envelope, to))
                 .reduce(Money.zero(), Money::add);
         List<MonthlyTotal> monthlyTotals = monthly.entrySet().stream()
@@ -483,6 +519,15 @@ public class LedgerService implements LedgerReportingQuery {
     public record HistorySummary(Money income, Money expenses, Money applied, Money netBalance,
                                  Money accumulatedBalance, List<MonthlyTotal> monthlyTotals,
                                  List<PurposeTotal> purposeTotals) { }
-    public record Registration(LedgerEntry entry, boolean targetJustReached) { }
+    /** {@code pendingId} não nulo: o gasto ficou pendente de aprovação e não há lançamento. */
+    public record Registration(LedgerEntry entry, boolean targetJustReached, UUID pendingId) {
+        public Registration(LedgerEntry entry, boolean targetJustReached) {
+            this(entry, targetJustReached, null);
+        }
+
+        static Registration pending(UUID pendingId) {
+            return new Registration(null, false, pendingId);
+        }
+    }
     public record GoalProgress(Money plannedAmount, Money contributedAmount, Money remainingAmount, int percent) { }
 }

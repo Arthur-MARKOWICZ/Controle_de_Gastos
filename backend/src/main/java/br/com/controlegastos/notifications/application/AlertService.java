@@ -77,6 +77,15 @@ public class AlertService {
         log.info("shared_expense_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
     }
 
+    /** Avisa o dono de um gasto pendente de aprovação; sem valor, descrição nem solicitante (ADR-0041). */
+    @Transactional
+    public void onExpensePendingApproval(UUID ownerId, UUID envelopeId, String envelopeName,
+                                         String envelopePurpose, YearMonth month, Instant now) {
+        InAppAlert alert = alerts.save(InAppAlert.expensePendingApproval(ownerId, envelopeId, envelopeName, month, now));
+        events.publishEvent(new AlertRaised(ownerId, AlertType.EXPENSE_PENDING_APPROVAL, envelopePurpose));
+        log.info("expense_pending_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
+    }
+
     @Transactional(readOnly = true)
     public List<InAppAlert> listActive() {
         return alerts.findActiveByOwner(authentication.currentUserId());

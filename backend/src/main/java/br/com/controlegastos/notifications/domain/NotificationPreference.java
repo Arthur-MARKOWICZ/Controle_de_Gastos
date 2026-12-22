@@ -79,7 +79,7 @@ public class NotificationPreference {
     public boolean allows(AlertType type) {
         return switch (type) {
             case NEGATIVE_BALANCE -> negativeBalance;
-            case SHARED_EXPENSE -> sharedExpense;
+            case SHARED_EXPENSE, EXPENSE_PENDING_APPROVAL -> sharedExpense;
         };
     }
 

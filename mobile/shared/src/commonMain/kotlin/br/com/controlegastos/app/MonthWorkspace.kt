@@ -277,6 +277,7 @@ internal fun LazyListScope.envelopeSection(
     onOpenEntries: (EnvelopeView) -> Unit,
     onResetGoal: (EnvelopeView) -> Unit = {},
     onParticipants: (EnvelopeView) -> Unit = {},
+    onShared: (EnvelopeView) -> Unit = {},
     onRecurring: (EnvelopeView) -> Unit = {},
     spendingPaceById: Map<String, LimitSpendingPaceRow> = emptyMap(),
 ) {
@@ -292,6 +293,7 @@ internal fun LazyListScope.envelopeSection(
             onRegister = { onRegister(envelope) },
             onOpenEntries = { onOpenEntries(envelope) },
             onParticipants = if (envelope.isOwner) ({ onParticipants(envelope) }) else null,
+            onShared = if (!envelope.isOwner) ({ onShared(envelope) }) else null,
             onRecurring = if (envelope.isOwner) ({ onRecurring(envelope) }) else null,
             onEdit = if (envelope.isOwner) ({ onEdit(envelope) }) else null,
             onArchive = if (envelope.isOwner) ({ onArchive(envelope) }) else null,

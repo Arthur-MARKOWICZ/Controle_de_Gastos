@@ -76,6 +76,20 @@ public class Envelope {
     @Column(name = "system_kind", length = 20)
     private SystemKind systemKind;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "split_mode", nullable = false, length = 24)
+    private SplitMode splitMode = SplitMode.EQUAL;
+
+    @Convert(converter = br.com.controlegastos.shared.money.MoneyJpaConverter.class)
+    @Column(name = "approval_threshold", precision = Money.PRECISION, scale = Money.SCALE)
+    private Money approvalThreshold;
+
+    @Column(name = "owner_income_use_consent_at")
+    private Instant ownerIncomeUseConsentAt;
+
+    @Column(name = "owner_income_display_consent_at")
+    private Instant ownerIncomeDisplayConsentAt;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -177,6 +191,40 @@ public class Envelope {
 
     public long version() {
         return version;
+    }
+
+    public SplitMode splitMode() {
+        return splitMode;
+    }
+
+    /** Limite de aprovação de gasto de participante; nulo = sem aprovação. */
+    public Money approvalThreshold() {
+        return approvalThreshold;
+    }
+
+    public Instant ownerIncomeUseConsentAt() {
+        return ownerIncomeUseConsentAt;
+    }
+
+    public Instant ownerIncomeDisplayConsentAt() {
+        return ownerIncomeDisplayConsentAt;
+    }
+
+    public void changeSharingRules(SplitMode mode, Money threshold) {
+        this.splitMode = Objects.requireNonNull(mode, "O modo de divisão é obrigatório");
+        if (threshold != null && (threshold.isNegative() || threshold.equals(Money.zero()))) {
+            throw new IllegalArgumentException("O limite de aprovação deve ser positivo");
+        }
+        this.approvalThreshold = threshold;
+    }
+
+    /** Consentimento de renda do proprietário (que não tem linha de participante); exibir exige usar. */
+    public void changeOwnerIncomeConsent(boolean useInSplit, boolean showAmount, Instant now) {
+        if (showAmount && !useInSplit) {
+            throw new IllegalArgumentException("Exibir a renda exige consentir o uso na divisão");
+        }
+        this.ownerIncomeUseConsentAt = useInSplit ? Objects.requireNonNullElse(ownerIncomeUseConsentAt, now) : null;
+        this.ownerIncomeDisplayConsentAt = showAmount ? Objects.requireNonNullElse(ownerIncomeDisplayConsentAt, now) : null;
     }
 
     public boolean isArchived() {

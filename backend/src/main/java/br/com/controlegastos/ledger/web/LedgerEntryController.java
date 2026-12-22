@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,9 +52,13 @@ public class LedgerEntryController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(schema = @Schema(implementation = RegisterEntryBody.class)))
-    EntryResponse create(@PathVariable UUID id, @RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Lançamento criado",
+            content = @Content(schema = @Schema(implementation = EntryResponse.class)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202",
+            description = "Gasto de participante pendente de aprovação do proprietário (ADR-0041)",
+            content = @Content(schema = @Schema(implementation = PendingExpenseResponse.class)))
+    ResponseEntity<Object> create(@PathVariable UUID id, @RequestBody JsonNode body) {
         LedgerKind kind = kindField(body, "kind");
         Money amount = MoneyJson.required(body, "amount");
         LocalDate occurredAt = dateField(body, "occurredAt");
@@ -61,7 +66,11 @@ public class LedgerEntryController {
                 ? body.get("description").asString()
                 : null;
         LedgerService.Registration registration = ledger.register(id, kind, amount, occurredAt, description);
-        return EntryResponse.from(registration.entry(), registration.targetJustReached());
+        if (registration.pendingId() != null) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(new PendingExpenseResponse(registration.pendingId(), "PENDING"));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(EntryResponse.from(registration.entry(), registration.targetJustReached()));
     }
 
     private YearMonth parseMonth(String month) {
@@ -95,6 +104,7 @@ public class LedgerEntryController {
                     e.occurredAt().toString(), e.description(), e.authorId(), e.createdAt(), targetJustReached);
         }
     }
+    record PendingExpenseResponse(UUID id, @Schema(allowableValues = "PENDING") String status) {}
     record EntryPageResponse(List<EntryResponse> items, int page, int size, boolean hasNext) {
         static EntryPageResponse from(Page<LedgerEntry> page) {
             return new EntryPageResponse(page.getContent().stream().map(entry -> EntryResponse.from(entry, false)).toList(),

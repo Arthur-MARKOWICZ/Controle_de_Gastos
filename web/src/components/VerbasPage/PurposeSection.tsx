@@ -19,6 +19,7 @@ type Props = {
   paceById?: Record<string, LimitSpendingPaceRowDTO>;
   onRegisterExpense: (e: EnvelopeDTO) => void;
   onManageParticipants: (e: EnvelopeDTO) => void;
+  onManageSharing?: (e: EnvelopeDTO) => void;
   onManageRecurring?: (e: EnvelopeDTO) => void;
   onArchive: (e: EnvelopeDTO) => void;
   onToggleWealthAllocation: (e: EnvelopeDTO) => void;
@@ -32,6 +33,7 @@ export function PurposeSection({
   paceById = {},
   onRegisterExpense,
   onManageParticipants,
+  onManageSharing,
   onManageRecurring,
   onArchive,
   onToggleWealthAllocation,
@@ -79,6 +81,7 @@ export function PurposeSection({
               pace={purpose === "LIMIT" ? paceById[env.id] ?? null : null}
               onRegisterExpense={onRegisterExpense}
               onManageParticipants={onManageParticipants}
+              onManageSharing={onManageSharing}
               onManageRecurring={onManageRecurring}
               onArchive={onArchive}
               onToggleWealthAllocation={onToggleWealthAllocation}

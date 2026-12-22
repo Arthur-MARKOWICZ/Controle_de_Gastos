@@ -31,6 +31,8 @@ import { createApiClient } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import { AppShell } from "../AppShell/AppShell";
 import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
+import { DependentEnvelopeView } from "../DependentEnvelopeView/DependentEnvelopeView";
+import { SharedEnvelopeManagement } from "../SharedEnvelopeManagement/SharedEnvelopeManagement";
 import { PendingOccurrences } from "../PendingOccurrences/PendingOccurrences";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 import { PersistentAlerts } from "../PersistentAlerts/PersistentAlerts";
@@ -64,7 +66,7 @@ function prioritizeEnvelopes(envelopes: EnvelopeDTO[]): EnvelopeDTO[] {
 export function Dashboard({ email, onLogout }: { email: string; onLogout(): void }) {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { client } = useAuth();
+  const { client, user } = useAuth();
   const { showToast } = useToast();
   const rawMonth = parseMonthParam(searchParams.get("month"));
   const month = rawMonth ?? currentMonthSaoPaulo();
@@ -107,6 +109,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   const [showQuickExpense, setShowQuickExpense] = useState(false);
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
+  const [sharingTarget, setSharingTarget] = useState<EnvelopeDTO | null>(null);
   const [recurringTarget, setRecurringTarget] = useState<EnvelopeDTO | null>(null);
   const [showGlossary, setShowGlossary] = useState(false);
   const [pendingArchive, setPendingArchive] = useState<EnvelopeDTO | null>(null);
@@ -366,6 +369,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                     pace={envelope.purpose === "LIMIT" ? paceById[envelope.id] ?? null : null}
                     onRegisterExpense={(target) => { clearFeedback(); setExpenseTarget(target); }}
                     onManageParticipants={(target) => { clearFeedback(); setParticipantsTarget(target); }}
+                    onManageSharing={(target) => setSharingTarget(target)}
                     onManageRecurring={(target) => { clearFeedback(); setRecurringTarget(target); }}
                     onArchive={(target) => { clearFeedback(); setPendingArchive(target); }}
                     onResetGoal={resetGoal}
@@ -495,6 +499,15 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
           )}
         </Dialog>
         <Dialog
+          open={!!sharingTarget}
+          onClose={() => setSharingTarget(null)}
+          title={sharingTarget ? `${sharingTarget.name}: compartilhamento` : "Compartilhamento"}
+        >
+          {sharingTarget && user && (sharingTarget.participantProfile === "DEPENDENT"
+            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} />
+            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id} />)}
+        </Dialog>
+        <Dialog
           open={!!participantsTarget}
           onClose={() => setParticipantsTarget(null)}
           title={participantsTarget ? `Participantes de ${participantsTarget.name}` : "Participantes"}
@@ -504,6 +517,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               client={api}
               envelopeId={participantsTarget.id}
               envelopeName={participantsTarget.name}
+              currentUserId={user?.id}
               onClose={() => setParticipantsTarget(null)}
             />
           )}

@@ -80,11 +80,16 @@ data class EnvelopeView(
     val version: Long = 0,
     /** Verba de sistema "Sem categoria": imutável e sem alerta de limite. */
     val system: Boolean = false,
+    /** Perfil de quem participa da verba (nulo para o proprietário). */
+    val participantProfile: ParticipantProfile? = null,
 ) {
     /** Saldo negativo que merece destaque de estouro; na verba de sistema ele é o normal. */
     val overspent: Boolean get() = isNegative && !system
     val purposeLabel: String get() = EnvelopePurpose.labelOf(purpose)
     val isOwner: Boolean get() = role == EnvelopeRole.OWNER
+
+    /** Dependente não vê saldo, metas nem progresso da verba (ADR-0041); a API já zera esses valores. */
+    val showsBalance: Boolean get() = participantProfile != ParticipantProfile.DEPENDENT
 }
 
 /**

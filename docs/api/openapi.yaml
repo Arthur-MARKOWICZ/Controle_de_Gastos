@@ -164,6 +164,126 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/envelopes/{envelopeId}/sharing-rules:
+    get:
+      tags:
+      - shared-envelope-controller
+      operationId: getRules
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RulesResponse"
+    put:
+      tags:
+      - shared-envelope-controller
+      operationId: putRules
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RulesResponse"
+  /api/v1/envelopes/{envelopeId}/participants/{userId}/profile:
+    put:
+      tags:
+      - sharing-controller
+      operationId: setProfile
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ParticipantResponse"
+  /api/v1/envelopes/{envelopeId}/participants/{userId}/income-consent:
+    put:
+      tags:
+      - shared-envelope-controller
+      operationId: consentOnBehalf
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+  /api/v1/envelopes/{envelopeId}/participants/me/income-consent:
+    put:
+      tags:
+      - shared-envelope-controller
+      operationId: putConsent
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConsentResponse"
   /api/v1/envelopes/uncategorized:
     put:
       tags:
@@ -587,11 +707,18 @@ paths:
         required: true
       responses:
         "201":
-          description: Created
+          description: Lançamento criado
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/EntryResponse"
+        "202":
+          description: Gasto de participante pendente de aprovação do proprietário
+            (ADR-0041)
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PendingExpenseResponse"
   /api/v1/envelopes/{id}/archive:
     post:
       tags:
@@ -607,6 +734,31 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/envelopes/{envelopeId}/settlement/payments:
+    post:
+      tags:
+      - shared-envelope-controller
+      operationId: postPayment
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentBody"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
   /api/v1/envelopes/{envelopeId}/participants:
     get:
       tags:
@@ -650,6 +802,56 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ParticipantResponse"
+  /api/v1/envelopes/{envelopeId}/approvals/{id}/reject:
+    post:
+      tags:
+      - shared-envelope-controller
+      operationId: rejectExpense
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApprovalResponse"
+  /api/v1/envelopes/{envelopeId}/approvals/{id}/approve:
+    post:
+      tags:
+      - shared-envelope-controller
+      operationId: approveExpense
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApprovalResponse"
   /api/v1/auth/register:
     post:
       tags:
@@ -1426,6 +1628,78 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/HistorySummaryResponse"
+  /api/v1/envelopes/{envelopeId}/split:
+    get:
+      tags:
+      - shared-envelope-controller
+      operationId: getSplit
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SplitResponse"
+  /api/v1/envelopes/{envelopeId}/settlement:
+    get:
+      tags:
+      - shared-envelope-controller
+      operationId: getSettlement
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SettlementResponse"
+  /api/v1/envelopes/{envelopeId}/approvals:
+    get:
+      tags:
+      - shared-envelope-controller
+      operationId: listApprovals
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApprovalListResponse"
   /api/v1/auth/oauth/{provider}/start:
     get:
       tags:
@@ -1736,6 +2010,43 @@ components:
         version:
           type: integer
           format: int64
+    RulesResponse:
+      type: object
+      properties:
+        splitMode:
+          type: string
+          enum:
+          - EQUAL
+          - INCOME_PROPORTIONAL
+        approvalThreshold:
+          type:
+          - string
+          - "null"
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+    ParticipantResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+        profile:
+          type: string
+        approvalLimit:
+          type: string
+        monthlyAllowance:
+          type: string
+    ConsentResponse:
+      type: object
+      properties:
+        useInSplit:
+          type: boolean
+        showAmount:
+          type: boolean
     AnnualExpenseDTO:
       type: object
       properties:
@@ -1792,6 +2103,13 @@ components:
           format: int64
         system:
           type: boolean
+        participantProfile:
+          type:
+          - string
+          - "null"
+          enum:
+          - MEMBER
+          - DEPENDENT
     GoalProgressDTO:
       type: object
       properties:
@@ -1927,16 +2245,25 @@ components:
         id:
           type: string
           format: uuid
-        amount:
+        envelopeId:
           type: string
-        currency:
+          format: uuid
+        kind:
+          type: string
+        amount:
+          $ref: "#/components/schemas/MoneyDTO"
+        occurredAt:
           type: string
         description:
           type: string
-        date:
+        authorId:
           type: string
-        competence:
+          format: uuid
+        createdAt:
           type: string
+          format: date-time
+        targetJustReached:
+          type: boolean
     CreateEnvelopeBody:
       type: object
       properties:
@@ -1993,17 +2320,82 @@ components:
       - amount
       - kind
       - occurredAt
-    ParticipantResponse:
+    PendingExpenseResponse:
       type: object
       properties:
-        userId:
+        id:
           type: string
           format: uuid
-        email:
+        status:
           type: string
-        addedAt:
+          enum:
+          - PENDING
+    PaymentBody:
+      type: object
+      properties:
+        payerId:
           type: string
-          format: date-time
+          format: uuid
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        from:
+          type:
+          - string
+          - "null"
+          format: date
+          description: "Início do período; padrão: mês corrente"
+        to:
+          type:
+          - string
+          - "null"
+          format: date
+          description: "Fim do período; padrão: mês corrente"
+      required:
+      - amount
+      - payerId
+    PaymentResponse:
+      type: object
+      properties:
+        payerId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+    ApprovalResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        requesterId:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/MoneyDto"
+        description:
+          type:
+          - string
+          - "null"
+        occurredAt:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+    MoneyDto:
+      type: object
+      properties:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
     RegisterRequest:
       type: object
       properties:
@@ -2679,6 +3071,68 @@ components:
           format: int32
         hasNext:
           type: boolean
+    ShareResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        share:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        income:
+          type:
+          - string
+          - "null"
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+    SplitResponse:
+      type: object
+      properties:
+        percentage:
+          type:
+          - string
+          - "null"
+        shares:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShareResponse"
+    BalanceResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        paid:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        fairShare:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        balance:
+          type: string
+    SettlementResponse:
+      type: object
+      properties:
+        balances:
+          type: array
+          items:
+            $ref: "#/components/schemas/BalanceResponse"
+        transfers:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferResponse"
+    TransferResponse:
+      type: object
+      properties:
+        from:
+          type: string
+          format: uuid
+        to:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
     ParticipantListResponse:
       type: object
       properties:
@@ -2686,6 +3140,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ParticipantResponse"
+    ApprovalListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovalResponse"
     LoginMethodsResponse:
       type: object
       properties:

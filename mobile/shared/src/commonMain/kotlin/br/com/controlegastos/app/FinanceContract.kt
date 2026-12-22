@@ -10,6 +10,8 @@ sealed interface DashboardState {
 data class RegisterEntryResult(
     val message: String,
     val entryId: String,
+    /** Falso quando o gasto só foi enviado para aprovação: ainda não há lançamento para desfazer. */
+    val undoable: Boolean = true,
 )
 
 /**
@@ -112,6 +114,9 @@ class FinanceDashboardController(
         val targetId = uncategorized?.id ?: envelopeId
         val name = uncategorized?.name ?: envelopeName ?: envelopeNamed(envelopeId)
         val created = ledger.createEntry(targetId, entry)
+        if (created.pendingApproval) {
+            return RegisterEntryResult("Gasto enviado para aprovação do responsável pela verba.", created.id, undoable = false)
+        }
         refresh()
         if (created.targetJustReached) {
             return RegisterEntryResult("Meta de $name alcançada.", created.id)

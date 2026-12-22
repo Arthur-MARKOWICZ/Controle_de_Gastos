@@ -3,6 +3,8 @@ package br.com.controlegastos.sharing.application;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
+import br.com.controlegastos.envelopes.domain.ParticipantProfile;
+import br.com.controlegastos.shared.money.Money;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.identity.application.UserDirectory;
 import java.time.Clock;
@@ -44,23 +46,38 @@ public class SharingService {
             throw new SharingInviteException("Não é possível convidar o proprietário da verba");
         }
         if (envelopes.isParticipant(envelopeId, invitee.id())) {
-            return new ParticipantView(invitee.id(), invitee.email(), clock.instant());
+            return envelopes.findParticipant(envelopeId, invitee.id())
+                    .map(existing -> view(existing, invitee.email()))
+                    .orElseGet(() -> new ParticipantView(invitee.id(), invitee.email(), clock.instant(),
+                            ParticipantProfile.MEMBER, null, null));
         }
         Instant now = clock.instant();
         EnvelopeParticipant saved = envelopes.addParticipant(envelopeId, invitee.id(), ownerId, now);
         log.info("envelope_participant_added envelopeId={} participantId={} ownerId={}",
                 envelopeId, invitee.id(), ownerId);
-        return new ParticipantView(saved.userId(), invitee.email(), saved.addedAt());
+        return view(saved, invitee.email());
+    }
+
+    @Transactional
+    public ParticipantView setProfile(UUID envelopeId, UUID userId, ParticipantProfile profile,
+                                      Money approvalLimit, Money monthlyAllowance) {
+        EnvelopeParticipant updated = envelopes.changeParticipantProfile(
+                envelopeId, userId, profile, approvalLimit, monthlyAllowance);
+        log.info("envelope_participant_profile_changed envelopeId={} participantId={} profile={}",
+                envelopeId, userId, profile);
+        return view(updated, users.emailOf(userId).orElse("desconhecido"));
+    }
+
+    private static ParticipantView view(EnvelopeParticipant participant, String email) {
+        return new ParticipantView(participant.userId(), email, participant.addedAt(), participant.profile(),
+                participant.approvalLimit(), participant.monthlyAllowance());
     }
 
     @Transactional(readOnly = true)
     public List<ParticipantView> list(UUID envelopeId) {
         envelopes.requireOwned(envelopeId);
         return envelopes.listParticipants(envelopeId).stream()
-                .map(participant -> new ParticipantView(
-                        participant.userId(),
-                        users.emailOf(participant.userId()).orElse("desconhecido"),
-                        participant.addedAt()))
+                .map(participant -> view(participant, users.emailOf(participant.userId()).orElse("desconhecido")))
                 .toList();
     }
 
@@ -72,6 +89,7 @@ public class SharingService {
                 envelopeId, participantId, authentication.currentUserId());
     }
 
-    public record ParticipantView(UUID userId, String email, Instant addedAt) {
+    public record ParticipantView(UUID userId, String email, Instant addedAt, ParticipantProfile profile,
+                                  Money approvalLimit, Money monthlyAllowance) {
     }
 }

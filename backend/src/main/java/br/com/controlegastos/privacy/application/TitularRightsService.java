@@ -62,6 +62,7 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM user_note WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM pending_expense WHERE requester_id = ?", userId);
         jdbc.update("DELETE FROM envelope_participant WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM income_revision WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM monthly_income WHERE owner_id = ?", userId);

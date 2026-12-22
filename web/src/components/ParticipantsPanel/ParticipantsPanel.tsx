@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { ApiClient, ParticipantDTO } from "../../lib/api";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
+import { SharedEnvelopeManagement } from "../SharedEnvelopeManagement/SharedEnvelopeManagement";
 import styles from "./ParticipantsPanel.module.css";
 
 type Props = {
@@ -11,13 +12,16 @@ type Props = {
   envelopeId: string;
   envelopeName: string;
   onClose(): void;
+  /** Quando informado, habilita regras, divisão, acerto e aprovações (ADR-0041). */
+  currentUserId?: string;
 };
 
-export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose }: Props) {
+export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, currentUserId }: Props) {
   const [items, setItems] = useState<ParticipantDTO[]>([]);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const load = useCallback(() => {
     setError(null);
@@ -99,11 +103,19 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose }:
           <Button type="submit" disabled={busy || !email.trim()}>
             {busy ? "Aguarde…" : "Convidar"}
           </Button>
+          {currentUserId && (
+            <Button type="button" variant="secondary" onClick={() => setShowAdvanced((open) => !open)}>
+              {showAdvanced ? "Ocultar regras e acerto" : "Regras, divisão e acerto"}
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Fechar
           </Button>
         </div>
       </form>
+      {currentUserId && showAdvanced && (
+        <SharedEnvelopeManagement client={client} envelopeId={envelopeId} isOwner currentUserId={currentUserId} />
+      )}
     </div>
   );
 }
