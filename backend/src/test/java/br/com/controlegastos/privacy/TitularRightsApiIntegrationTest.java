@@ -349,4 +349,28 @@ class TitularRightsApiIntegrationTest {
                                 "maturityDate", maturity))))
                 .andExpect(status().isCreated());
     }
+
+    @Test
+    @DisplayName("exportação inclui o prazo da meta e a eliminação da conta o remove")
+    void prazoExportadoEEliminado() throws Exception {
+        String token = tokenFor("titular-prazo@example.com");
+        UUID ownerId = userId("titular-prazo@example.com");
+        mockMvc.perform(post("/api/v1/envelopes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Viagem", "purpose", "SAVINGS_TARGET", "baseAmount", money("0.00"),
+                                "targetAmount", money("6000.00"), "targetMonth", "2027-05"))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.envelopes[0].targetMonth").value("2027-05"));
+
+        erase(token, Map.of("password", PASSWORD)).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM envelope WHERE owner_id = ? AND target_month IS NOT NULL", Integer.class, ownerId))
+                .isZero();
+    }
 }

@@ -3,6 +3,7 @@ package br.com.controlegastos.ledger.web;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.SavingsDeadline;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.ledger.application.ExpenseSuggestionService;
@@ -11,7 +12,9 @@ import br.com.controlegastos.shared.money.Money;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -31,11 +34,13 @@ public class LedgerController {
     private final IncomeQuery incomes;
     private final AuthenticationService authentication;
     private final PendingApprovalCounter pendingApprovals;
+    private final Clock clock;
 
     LedgerController(EnvelopeService envelopes, LedgerService ledger,
                      ExpenseSuggestionService suggestions,
                      IncomeQuery incomes, AuthenticationService authentication,
-                     PendingApprovalCounter pendingApprovals) {
+                     PendingApprovalCounter pendingApprovals, Clock clock) {
+        this.clock = clock;
         this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.ledger = ledger;
@@ -61,6 +66,7 @@ public class LedgerController {
         YearMonth ym = month == null ? YearMonth.now(EnvelopeService.BUSINESS_ZONE) : parseMonth(month);
         UUID userId = authentication.currentUserId();
         var visible = envelopes.listVisible();
+        LocalDate today = LocalDate.now(clock.withZone(EnvelopeService.BUSINESS_ZONE));
         List<SummaryEnvelope> envelopeViews = visible.stream().map(e -> {
             // Dependente não vê saldo nem metas (ADR-0041): valores zerados, metas omitidas.
             boolean hide = !envelopes.canSeeBalance(e, userId);
@@ -81,7 +87,8 @@ public class LedgerController {
                     available.isNegative(), role, e.wealthAllocation(), e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
                     profile == null ? null : profile.name(),
                     envelopes.isShared(e, userId),
-                    role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0);
+                    role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0,
+                    hide ? null : deadlineOf(e, today));
         }).toList();
 
         Money allocated = visible.stream()
@@ -113,6 +120,16 @@ public class LedgerController {
         );
     }
 
+    /** O prazo é sempre calculado com o saldo de hoje, não com o do mês consultado. */
+    private DeadlineDTO deadlineOf(Envelope e, LocalDate today) {
+        if (e.targetMonth() == null) return null;
+        SavingsDeadline deadline = SavingsDeadline.of(e.targetMonth(), e.targetAmount(),
+                ledger.availableFor(e, YearMonth.from(today)), today);
+        Money monthly = deadline.monthlyRequired();
+        return new DeadlineDTO(deadline.targetMonth().toString(), deadline.status().name(), deadline.monthsLeft(),
+                monthly == null ? null : new MoneyDTO(monthly.toPlainString(), monthly.currency()));
+    }
+
     private YearMonth parseMonth(String month) {
         try { return YearMonth.parse(month); } catch (DateTimeParseException e) { throw new IllegalArgumentException("Mês inválido"); }
     }
@@ -131,7 +148,10 @@ public class LedgerController {
     record IncomeDTO(String amount, String currency, String effectiveFrom, Instant changedAt) {}
     record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system,
                             @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
-                            boolean shared, int pendingApprovalCount) {}
+                            boolean shared, int pendingApprovalCount,
+                            DeadlineDTO deadline) {}
+    record DeadlineDTO(String targetMonth, @Schema(allowableValues = {"OPEN", "REACHED", "OVERDUE"}) String status,
+                       int monthsLeft, MoneyDTO monthlyRequired) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}
     record ExpenseSuggestionItem(UUID envelopeId, String name, MoneyJson.Dto suggestedAmount) {}
     record ExpenseSuggestionsResponse(String asOf, List<ExpenseSuggestionItem> items) {}

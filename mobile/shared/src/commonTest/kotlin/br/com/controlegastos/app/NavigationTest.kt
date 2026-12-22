@@ -103,4 +103,12 @@ class NavigationTest {
         assertEquals(4, TOP_LEVEL_ROUTES.size)
         assertEquals(Route.More, opened.pop().current)
     }
+
+    @Test
+    fun `simulation is stacked over goals with its own title`() {
+        val stack = listOf<Route>(Route.More).push(Route.Goals).push(Route.Simulation)
+
+        assertEquals("Simulação", stack.current.title)
+        assertEquals(Route.Goals, stack.pop().current)
+    }
 }

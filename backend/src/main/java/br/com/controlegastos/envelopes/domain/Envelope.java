@@ -43,6 +43,9 @@ public class Envelope {
     @Column(name = "target_amount", precision = Money.PRECISION, scale = Money.SCALE)
     private Money targetAmount;
 
+    @Column(name = "target_month")
+    private LocalDate targetMonth;
+
     @Column(name = "target_reached_at")
     private Instant targetReachedAt;
 
@@ -158,6 +161,20 @@ public class Envelope {
 
     public Money targetAmount() {
         return targetAmount;
+    }
+
+    /** Prazo da meta de acumulação; nulo sem prazo. */
+    public YearMonth targetMonth() {
+        return targetMonth == null ? null : YearMonth.from(targetMonth);
+    }
+
+    /** Define ({@code month}) ou remove (nulo) o prazo; prazo novo ou alterado não pode estar no passado. */
+    public void changeTargetMonth(YearMonth month, YearMonth currentMonth) {
+        if (!isSavingsTarget()) throw new IllegalArgumentException("Somente meta de acumulação pode ter prazo");
+        if (month != null && !month.equals(targetMonth()) && month.isBefore(currentMonth)) {
+            throw new IllegalArgumentException("O prazo deve ser o mês corrente ou posterior");
+        }
+        this.targetMonth = month == null ? null : month.atDay(1);
     }
 
     public Instant targetReachedAt() {
@@ -351,6 +368,7 @@ public class Envelope {
             }
             this.targetAmount = null;
             this.targetReachedAt = null;
+            this.targetMonth = null;
         }
         if (requiredPurpose != EnvelopePurpose.GOAL) this.goalResetMonth = null;
         this.annualAmount = null;

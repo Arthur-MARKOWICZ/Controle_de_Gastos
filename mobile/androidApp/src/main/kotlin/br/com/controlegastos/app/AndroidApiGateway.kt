@@ -15,7 +15,7 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
     SharedEnvelopeGateway {
 
     // ---------------------------------------------------------------- sessão
@@ -907,6 +907,52 @@ class AndroidApiGateway(
         pnl = money(json.getJSONObject("pnl")),
     )
 
+    // ---------------------------------------------------------------- projeção
+
+    override suspend fun project(
+        cuts: List<ProjectionAdjustment>,
+        extraContributions: List<ProjectionAdjustment>,
+    ): ProjectionView {
+        fun array(list: List<ProjectionAdjustment>) = JSONArray(
+            list.map { JSONObject().put("envelopeId", it.envelopeId).put("amount", it.amount.toApiAmount()) },
+        )
+        val json = client.requestJson(
+            "POST", "/api/v1/projections",
+            jsonBody = JSONObject().put("cuts", array(cuts))
+                .put("extraContributions", array(extraContributions)).toString(),
+            failure = "Não foi possível calcular a projeção",
+        )
+        return ProjectionView(
+            savedAmount = Money.fromApiAmount(json.getString("savedAmount")),
+            baseline = readScenario(json.getJSONObject("baseline")),
+            scenario = readScenario(json.getJSONObject("scenario")),
+        )
+    }
+
+    private fun readScenario(json: JSONObject) = ScenarioView(
+        monthlySurplus = Money.fromApiAmount(json.getString("monthlySurplus")),
+        freeAfterContributions = Money.fromApiAmount(json.getString("freeAfterContributions")),
+        balance12 = Money.fromApiAmount(json.getString("balance12")),
+        balance24 = Money.fromApiAmount(json.getString("balance24")),
+        goals = json.getJSONArray("goals").mapObjects { goal ->
+            GoalProjectionView(
+                envelopeId = goal.getString("envelopeId"),
+                name = goal.getString("name"),
+                monthlyContribution = Money.fromApiAmount(goal.getString("monthlyContribution")),
+                balance12 = Money.fromApiAmount(goal.getString("balance12")),
+                balance24 = Money.fromApiAmount(goal.getString("balance24")),
+                reachMonth = goal.optStringOrNull("reachMonth")?.let(YearMonth::parse),
+            )
+        },
+    )
+
+    private fun readDeadline(json: JSONObject) = SavingsDeadlineView(
+        targetMonth = YearMonth.parse(json.getString("targetMonth")),
+        status = DeadlineStatus.valueOf(json.getString("status")),
+        monthsLeft = json.getInt("monthsLeft"),
+        monthlyRequired = json.optJSONObject("monthlyRequired")?.let(::money),
+    )
+
     // ---------------------------------------------------------------- leitura
 
     private fun readEnvelope(json: JSONObject) = EnvelopeView(
@@ -942,6 +988,7 @@ class AndroidApiGateway(
         participantProfile = ParticipantProfile.fromApiOrNull(json.optString("participantProfile")),
         shared = json.optBoolean("shared", false),
         pendingApprovalCount = json.optInt("pendingApprovalCount", 0),
+        deadline = json.optJSONObject("deadline")?.let(::readDeadline),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(
@@ -1005,11 +1052,12 @@ private fun NewEnvelope.toJson(): String = JSONObject()
         } else {
             put("baseAmount", moneyJson(baseAmount))
             targetAmount?.let { put("targetAmount", moneyJson(it)) }
+            targetMonth?.let { put("targetMonth", it) }
         }
     }
     .toString()
 
-private fun EnvelopeEdit.toJson(): String = JSONObject()
+internal fun EnvelopeEdit.toJson(): String = JSONObject()
     .put("version", version)
     .apply {
         name?.let { put("name", it) }
@@ -1020,6 +1068,7 @@ private fun EnvelopeEdit.toJson(): String = JSONObject()
         dueDay?.let { put("dueDay", it) }
         fundingMode?.let { put("fundingMode", it.api) }
         wealthAllocation?.let { put("wealthAllocation", it) }
+        targetMonth?.let { put("targetMonth", it) }
     }
     .toString()
 
