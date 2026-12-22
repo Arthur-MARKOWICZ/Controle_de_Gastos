@@ -15,7 +15,8 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway {
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
+    SharedEnvelopeGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -225,12 +226,19 @@ class AndroidApiGateway(
             failure = "Não foi possível carregar os lançamentos",
         ).getJSONArray("items").mapObjects(::readEntry)
 
-    override suspend fun createEntry(envelopeId: String, entry: NewLedgerEntry): LedgerEntryView = readEntry(
-        client.requestJson(
-            "POST", "/api/v1/envelopes/$envelopeId/entries", jsonBody = entry.toJson(),
-            failure = "Não foi possível registrar o lançamento",
-        ),
-    )
+    override suspend fun createEntry(envelopeId: String, entry: NewLedgerEntry): LedgerEntryView {
+        val response = client.request("POST", "/api/v1/envelopes/$envelopeId/entries", jsonBody = entry.toJson())
+            .orThrow("Não foi possível registrar o lançamento")
+        val body = JSONObject(response.body)
+        // 202: gasto pendente de aprovação do proprietário (ADR-0041); ainda não há lançamento.
+        if (response.status == 202) {
+            return LedgerEntryView(
+                id = body.getString("id"), envelopeId = envelopeId, kind = entry.kind, amount = entry.amount,
+                occurredAt = entry.occurredAt, description = entry.description, pendingApproval = true,
+            )
+        }
+        return readEntry(body)
+    }
 
     override suspend fun loadExpenseSuggestions(): ExpenseSuggestions {
         val body = client.requestJson(
@@ -504,6 +512,139 @@ class AndroidApiGateway(
     override suspend fun removeParticipant(envelopeId: String, userId: String) {
         client.request("DELETE", "/api/v1/envelopes/$envelopeId/participants/$userId")
             .orThrow("Não foi possível remover o participante")
+    }
+
+    // ------------------------------------------- compartilhamento avançado
+
+    private val sharedBase = "/api/v1/envelopes"
+
+    override suspend fun getSharingRules(envelopeId: String): SharingRulesView = readRules(
+        client.requestJson("GET", "$sharedBase/$envelopeId/sharing-rules", failure = "Não foi possível carregar as regras"),
+    )
+
+    override suspend fun updateSharingRules(envelopeId: String, rules: SharingRulesView): SharingRulesView = readRules(
+        client.requestJson(
+            "PUT", "$sharedBase/$envelopeId/sharing-rules",
+            jsonBody = JSONObject()
+                .put("splitMode", rules.splitMode.api)
+                .put("approvalThreshold", rules.approvalThreshold?.toApiAmount() ?: JSONObject.NULL)
+                .toString(),
+            failure = "Não foi possível salvar as regras",
+        ),
+    )
+
+    override suspend fun setParticipantProfile(
+        envelopeId: String,
+        userId: String,
+        profile: ParticipantProfile,
+        approvalLimit: Money?,
+        monthlyAllowance: Money?,
+    ) {
+        client.requestJson(
+            "PUT", "$sharedBase/$envelopeId/participants/$userId/profile",
+            jsonBody = JSONObject()
+                .put("profile", profile.api)
+                .put("approvalLimit", approvalLimit?.toApiAmount() ?: JSONObject.NULL)
+                .put("monthlyAllowance", monthlyAllowance?.toApiAmount() ?: JSONObject.NULL)
+                .toString(),
+            failure = "Não foi possível salvar o perfil",
+        )
+    }
+
+    override suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView {
+        val body = client.requestJson(
+            "GET", "$sharedBase/$envelopeId/participants/me/income-consent",
+            failure = "Não foi possível carregar o consentimento",
+        )
+        return IncomeConsentView(body.getBoolean("useInSplit"), body.getBoolean("showAmount"))
+    }
+
+    override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView {
+        val body = client.requestJson(
+            "PUT", "$sharedBase/$envelopeId/participants/me/income-consent",
+            jsonBody = JSONObject().put("useInSplit", useInSplit).put("showAmount", showAmount).toString(),
+            failure = "Não foi possível salvar o consentimento",
+        )
+        return IncomeConsentView(body.getBoolean("useInSplit"), body.getBoolean("showAmount"))
+    }
+
+    override suspend fun getSplit(envelopeId: String, month: String): SplitView {
+        val response = client.request("GET", "$sharedBase/$envelopeId/split", query = mapOf("month" to month))
+        throwIfConsentMissing(response)
+        val body = JSONObject(response.orThrow("Não foi possível carregar a divisão").body)
+        return SplitView(
+            percentage = body.optStringOrNull("percentage"),
+            shares = body.getJSONArray("shares").mapObjects { share ->
+                SplitShareView(
+                    userId = share.getString("userId"),
+                    share = Money.fromApiAmount(share.getString("share")),
+                    income = share.optStringOrNull("income")?.let(Money::fromApiAmount),
+                )
+            },
+        )
+    }
+
+    override suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView {
+        val response = client.request("GET", "$sharedBase/$envelopeId/settlement", query = mapOf("from" to from, "to" to to))
+        throwIfConsentMissing(response)
+        val body = JSONObject(response.orThrow("Não foi possível carregar o acerto").body)
+        return SettlementView(
+            balances = body.getJSONArray("balances").mapObjects {
+                BalanceView(
+                    it.getString("userId"),
+                    Money.fromApiAmount(it.getString("paid")),
+                    Money.fromApiAmount(it.getString("fairShare")),
+                    Money.fromApiAmount(it.getString("balance")),
+                )
+            },
+            transfers = body.getJSONArray("transfers").mapObjects {
+                TransferView(it.getString("from"), it.getString("to"), Money.fromApiAmount(it.getString("amount")))
+            },
+        )
+    }
+
+    override suspend fun registerSettlementPayment(envelopeId: String, payerId: String, amount: Money) {
+        client.request(
+            "POST", "$sharedBase/$envelopeId/settlement/payments",
+            jsonBody = JSONObject().put("payerId", payerId).put("amount", amount.toApiAmount()).toString(),
+        ).orThrow("Não foi possível registrar o recebimento")
+    }
+
+    override suspend fun listApprovals(envelopeId: String): List<PendingExpenseView> =
+        client.requestJson("GET", "$sharedBase/$envelopeId/approvals", failure = "Não foi possível carregar as aprovações")
+            .getJSONArray("items").mapObjects { item ->
+                PendingExpenseView(
+                    id = item.getString("id"),
+                    requesterId = item.getString("requesterId"),
+                    amount = money(item.getJSONObject("amount")),
+                    description = item.optStringOrNull("description"),
+                    occurredAt = item.getString("occurredAt"),
+                    status = PendingStatus.entries.firstOrNull { it.name == item.optString("status") } ?: PendingStatus.PENDING,
+                )
+            }
+
+    override suspend fun approveExpense(envelopeId: String, approvalId: String) {
+        client.request("POST", "$sharedBase/$envelopeId/approvals/$approvalId/approve", jsonBody = "{}")
+            .orThrow("Não foi possível aprovar o gasto")
+    }
+
+    override suspend fun rejectExpense(envelopeId: String, approvalId: String) {
+        client.request("POST", "$sharedBase/$envelopeId/approvals/$approvalId/reject", jsonBody = "{}")
+            .orThrow("Não foi possível rejeitar o gasto")
+    }
+
+    override suspend fun listOwnEntries(envelopeId: String): List<LedgerEntryView> = listEntries(envelopeId, null)
+
+    private fun readRules(json: JSONObject) = SharingRulesView(
+        splitMode = SplitMode.fromApi(json.optString("splitMode")),
+        approvalThreshold = json.optStringOrNull("approvalThreshold")?.let(Money::fromApiAmount),
+    )
+
+    /** `409 INCOME_CONSENT_MISSING` vira [IncomeConsentMissing] com só os ids de quem falta. */
+    private fun throwIfConsentMissing(response: ApiResponse) {
+        if (response.status != 409 || response.problemCode() != "INCOME_CONSENT_MISSING") return
+        val ids = JSONObject(response.body).optJSONArray("missingUserIds")
+        throw IncomeConsentMissing(List(ids?.length() ?: 0) { ids!!.getString(it) })
     }
 
     // ----------------------------------------------------------- recorrências
@@ -798,6 +939,9 @@ class AndroidApiGateway(
         archivedAt = json.optStringOrNull("archivedAt"),
         version = json.optLong("version", 0),
         system = json.optBoolean("system", false),
+        participantProfile = ParticipantProfile.fromApiOrNull(json.optString("participantProfile")),
+        shared = json.optBoolean("shared", false),
+        pendingApprovalCount = json.optInt("pendingApprovalCount", 0),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(
@@ -835,6 +979,9 @@ class AndroidApiGateway(
         userId = json.getString("userId"),
         email = json.getString("email"),
         addedAt = json.getString("addedAt"),
+        profile = ParticipantProfile.fromApiOrNull(json.optString("profile")) ?: ParticipantProfile.MEMBER,
+        approvalLimit = json.optStringOrNull("approvalLimit")?.let(Money::fromApiAmount),
+        monthlyAllowance = json.optStringOrNull("monthlyAllowance")?.let(Money::fromApiAmount),
     )
 
     private fun monthQuery(month: YearMonth?) = mapOf("month" to month?.toApiMonth())

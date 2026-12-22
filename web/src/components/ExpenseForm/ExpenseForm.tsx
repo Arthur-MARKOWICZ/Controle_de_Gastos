@@ -38,6 +38,7 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
   const [amountMask, setAmountMask] = useState("");
   const [occurredAt, setOccurredAt] = useState(todaySaoPaulo());
   const [description, setDescription] = useState("");
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"amount" | "description", string>>>({});
@@ -62,6 +63,7 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
     setBusy(true);
     try {
       const entry = await api.createEntry(envelope.id, { kind, amount: { amount: plain, currency: "BRL" }, occurredAt, description: description.trim() || null });
+      if ("status" in entry) { setAwaitingApproval(true); return; }
       onSuccess({ entryId: entry.id, targetJustReached: entry.targetJustReached ?? false, balanceAfter });
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {
@@ -72,6 +74,15 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
         setError("Erro inesperado. Revise os dados e tente registrar de novo.");
       }
     } finally { setBusy(false); }
+  }
+
+  if (awaitingApproval) {
+    return (
+      <div className={styles.form}>
+        <Notice tone="info">Gasto enviado para aprovação do responsável pela verba. Ele só entra no saldo depois de aprovado.</Notice>
+        <Button type="button" onClick={onCancel}>Fechar</Button>
+      </div>
+    );
   }
 
   return (

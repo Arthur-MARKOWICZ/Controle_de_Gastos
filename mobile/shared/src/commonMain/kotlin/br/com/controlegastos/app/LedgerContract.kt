@@ -33,6 +33,8 @@ data class LedgerEntryView(
     val description: String?,
     val targetJustReached: Boolean = false,
     val deletedAt: String? = null,
+    /** `202`: o gasto ficou pendente de aprovação do proprietário e ainda não está no ledger (ADR-0041). */
+    val pendingApproval: Boolean = false,
 )
 
 data class HistoryItemView(

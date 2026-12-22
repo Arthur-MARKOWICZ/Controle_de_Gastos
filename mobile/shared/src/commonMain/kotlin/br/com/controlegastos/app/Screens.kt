@@ -44,6 +44,7 @@ private sealed interface MonthDialog {
     data class Archive(val envelope: EnvelopeView) : MonthDialog
     data class ResetGoal(val envelope: EnvelopeView) : MonthDialog
     data class Participants(val envelope: EnvelopeView) : MonthDialog
+    data class Shared(val envelope: EnvelopeView) : MonthDialog
     data class Recurring(val envelope: EnvelopeView) : MonthDialog
     data class AdjustOccurrence(val item: PendingOccurrenceView) : MonthDialog
     data class DiscardOccurrence(val item: PendingOccurrenceView) : MonthDialog
@@ -73,6 +74,8 @@ internal fun MonthWorkspaceScreen(
     controller: FinanceDashboardController,
     sharing: SharingGateway,
     today: String,
+    sharedEnvelope: SharedEnvelopeGateway = UnavailableGateway,
+    currentUserId: String = "",
     recurring: RecurringGateway = UnavailableGateway,
     extraIncome: ExtraIncomeGateway = UnavailableGateway,
     homeNote: HomeNoteController? = null,
@@ -232,6 +235,7 @@ internal fun MonthWorkspaceScreen(
                     onArchive = { dialog = MonthDialog.Archive(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                     spendingPaceById = spendingPaceById,
                 )
@@ -244,6 +248,7 @@ internal fun MonthWorkspaceScreen(
                     onArchive = { dialog = MonthDialog.Archive(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                 )
                 item {
@@ -265,6 +270,7 @@ internal fun MonthWorkspaceScreen(
                     onResetGoal = { dialog = MonthDialog.ResetGoal(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                 )
                 envelopeSection(
@@ -276,6 +282,7 @@ internal fun MonthWorkspaceScreen(
                     onArchive = { dialog = MonthDialog.Archive(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                 )
                 item {
@@ -302,6 +309,7 @@ internal fun MonthWorkspaceScreen(
                     onArchive = { dialog = MonthDialog.Archive(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                 )
                 item {
@@ -357,6 +365,7 @@ internal fun MonthWorkspaceScreen(
                     onResetGoal = { dialog = MonthDialog.ResetGoal(it) },
                     onOpenEntries = onOpenEntries,
                     onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
                     onRecurring = { dialog = MonthDialog.Recurring(it) },
                     spendingPaceById = spendingPaceById,
                 )
@@ -442,6 +451,18 @@ internal fun MonthWorkspaceScreen(
             envelope = open.envelope,
             sharing = sharing,
             onNotify = onNotify,
+            onOpenShared = { dialog = MonthDialog.Shared(open.envelope) },
+            onDismiss = { dialog = null },
+        )
+        is MonthDialog.Shared -> SharedEnvelopeDialog(
+            envelope = open.envelope,
+            gateway = sharedEnvelope,
+            sharing = sharing,
+            currentUserId = currentUserId,
+            month = controller.month.toApiMonth(),
+            from = controller.month.firstDay(),
+            to = controller.month.lastDay(),
+            onRegisterExpense = { dialog = entrySheetFor(open.envelope) },
             onDismiss = { dialog = null },
         )
         is MonthDialog.Recurring -> RecurringEntriesDialog(
@@ -508,6 +529,7 @@ internal fun ParticipantsDialog(
     sharing: SharingGateway,
     onNotify: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenShared: () -> Unit = {},
 ) {
     var items by remember(envelope.id) { mutableStateOf<List<ParticipantView>>(emptyList()) }
     var email by remember { mutableStateOf("") }
@@ -541,6 +563,11 @@ internal fun ParticipantsDialog(
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
                                 Text(participant.email, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    participant.profile.label,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 TextButton(
                                     onClick = {
                                         if (busy) return@TextButton
@@ -601,8 +628,13 @@ internal fun ParticipantsDialog(
             ) { Text(if (busy) "Aguarde…" else "Convidar") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.height(TouchTarget)) {
-                Text("Fechar")
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onOpenShared, enabled = !busy, modifier = Modifier.height(TouchTarget)) {
+                    Text("Regras e acerto")
+                }
+                TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.height(TouchTarget)) {
+                    Text("Fechar")
+                }
             }
         },
     )

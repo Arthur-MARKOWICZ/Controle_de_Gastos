@@ -1,6 +1,7 @@
 package br.com.controlegastos.envelopes.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
@@ -33,8 +34,11 @@ public class EnvelopeController {
 
     private final EnvelopeService envelopes;
     private final AuthenticationService authentication;
+    private final PendingApprovalCounter pendingApprovals;
 
-    EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication) {
+    EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication,
+                       PendingApprovalCounter pendingApprovals) {
+        this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.authentication = authentication;
     }
@@ -208,21 +212,26 @@ public class EnvelopeController {
         // Contrato documentado: em GET /envelopes*, available/isNegative/goalProgress NÃO são saldo
         // autoritativo (available espelha baseAmount; isNegative sempre false; goalProgress nulo).
         // Fonte de saldo real com carry/ledger: GET /api/v1/ledger/summary.
-        Money available = e.baseAmount();
-        boolean isNegative = false;
         UUID currentUser = authentication.currentUserId();
         String role = e.ownerId().equals(currentUser) ? "OWNER" : "PARTICIPANT";
+        var profile = envelopes.participantProfileOf(e, currentUser);
+        // Dependente não vê valores da verba (ADR-0041): valores zerados e metas omitidas.
+        boolean hideBalance = !envelopes.canSeeBalance(e, currentUser);
+        Money base = hideBalance ? Money.zero() : e.baseAmount();
         return new EnvelopeResponse(
                 e.id(), e.ownerId(), e.name(), e.purpose().name(),
-                new MoneyDTO(e.baseAmount().toPlainString(), e.baseAmount().currency()),
-                e.targetAmount() == null ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
-                e.targetReachedAt(),
-                e.annualAmount() == null ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
+                new MoneyDTO(base.toPlainString(), base.currency()),
+                e.targetAmount() == null || hideBalance ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
+                hideBalance ? null : e.targetReachedAt(),
+                e.annualAmount() == null || hideBalance ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
                         e.annualDueDate().getMonthValue(), e.annualDueDate().getDayOfMonth(), e.annualFundingMode().name()),
                 null,
-                new MoneyDTO(available.toPlainString(), available.currency()),
-                isNegative, role, e.wealthAllocation(),
-                e.createdAt(), e.archivedAt(), e.version(), e.isSystem()
+                new MoneyDTO(base.toPlainString(), base.currency()),
+                false, role, e.wealthAllocation(),
+                e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
+                profile == null ? null : profile.name(),
+                envelopes.isShared(e, currentUser),
+                role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0
         );
     }
 
@@ -246,5 +255,7 @@ public class EnvelopeController {
     record EnvelopeResponse(UUID id, UUID ownerId, String name, String purpose,
                             MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available,
                             boolean isNegative, String role, boolean wealthAllocation,
-                            Instant createdAt, Instant archivedAt, long version, boolean system) {}
+                            Instant createdAt, Instant archivedAt, long version, boolean system,
+                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
+                            boolean shared, int pendingApprovalCount) {}
 }

@@ -317,7 +317,7 @@ private fun SignedInApp(
         scope.launch {
             val result = snackbar.showSnackbar(
                 message = registered.message,
-                actionLabel = "Desfazer",
+                actionLabel = if (registered.undoable) "Desfazer" else null,
             )
             if (result == SnackbarResult.ActionPerformed) {
                 runCatching { financeController.deleteEntry(registered.entryId) }
@@ -391,6 +391,8 @@ private fun SignedInApp(
                         route = current,
                         controller = financeController,
                         sharing = gateways.sharing,
+                        sharedEnvelope = gateways.sharedEnvelope,
+                        currentUserId = user.id,
                         recurring = gateways.recurring,
                         extraIncome = gateways.extraIncome,
                         homeNote = homeNote,

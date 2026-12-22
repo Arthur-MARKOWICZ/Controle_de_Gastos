@@ -31,6 +31,10 @@ já é resultado confirmado. Seguimos com o corte vertical para uso pessoal/pilo
    registra só `EXPENSE`; estranho não vê a verba.
 4. **Sem push** neste corte; alertas de saldo negativo (#35) seguem para o owner.
 
+> **Complemento (ADR-0041):** os papéis acima passam a ter o perfil `MEMBER`
+> (comportamento descrito aqui) e o perfil `DEPENDENT`, além de regras de divisão,
+> acerto de contas e aprovação de gastos. Nada acima foi contradito.
+
 ## Alternativas consideradas
 
 ### Convite com token e e-mail (como reset de senha)

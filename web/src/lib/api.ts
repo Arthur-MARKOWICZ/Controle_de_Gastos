@@ -18,6 +18,12 @@ export type EnvelopeDTO = {
   available: MoneyDTO;
   isNegative: boolean;
   role: "OWNER" | "PARTICIPANT";
+  /** Perfil do participante (nulo para o proprietário); `DEPENDENT` só registra gastos. */
+  participantProfile?: "MEMBER" | "DEPENDENT" | null;
+  /** Verba com participantes (ou da qual o usuário participa). */
+  shared?: boolean;
+  /** Gastos aguardando aprovação; só o proprietário vê um valor diferente de zero. */
+  pendingApprovalCount?: number;
   wealthAllocation: boolean;
   createdAt: string;
   archivedAt: string | null;
@@ -107,7 +113,37 @@ export type UserNoteDTO = { text: string; updatedAt: string | null };
 
 export type WebPushSubscriptionDTO = { endpoint: string; keys: { p256dh: string; auth: string } };
 
-export type ParticipantDTO = { userId: string; email: string; addedAt: string };
+export type ParticipantProfile = "MEMBER" | "DEPENDENT";
+export type ParticipantDTO = {
+  userId: string;
+  email: string;
+  addedAt: string;
+  profile?: ParticipantProfile;
+  approvalLimit?: string | null;
+  monthlyAllowance?: string | null;
+};
+
+// Verbas compartilhadas avançadas (ADR-0041): valores decimais são strings de duas casas.
+export type SplitMode = "EQUAL" | "INCOME_PROPORTIONAL";
+export type SharingRulesDTO = { splitMode: SplitMode; approvalThreshold: string | null };
+export type SharingRulesRequest = { splitMode: string; approvalThreshold: string | null };
+export type ProfileRequest = { profile: string; approvalLimit: string | null; monthlyAllowance: string | null };
+export type IncomeConsentDTO = { useInSplit: boolean; showAmount: boolean };
+export type SplitDTO = { percentage: string | null; shares: { userId: string; share: string; income?: string | null }[] };
+export type SettlementDTO = {
+  balances: { userId: string; paid: string; fairShare: string; balance: string }[];
+  transfers: { from: string; to: string; amount: string }[];
+};
+export type PendingExpenseDTO = {
+  id: string;
+  requesterId: string;
+  amount: MoneyDTO;
+  description: string | null;
+  occurredAt: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+};
+/** Resposta `202` do registro de gasto que ficou pendente de aprovação. */
+export type PendingEntryDTO = { id: string; status: "PENDING" };
 export type ParticipantListDTO = { items: ParticipantDTO[] };
 
 export type LedgerEntryRevisionDTO = {
@@ -396,17 +432,20 @@ export class ApiError extends Error {
   public readonly requiredMinimum?: string;
   public readonly shortfall?: string;
   public readonly excess?: string;
+  /** Só em `INCOME_CONSENT_MISSING`: quem ainda não consentiu o uso da renda. */
+  public readonly missingUserIds?: string[];
   constructor(
     public readonly status: number,
     public readonly code: string,
     public readonly detail: string,
     public readonly title: string,
-    extra?: { requiredMinimum?: string; shortfall?: string; excess?: string; currency?: string },
+    extra?: { requiredMinimum?: string; shortfall?: string; excess?: string; currency?: string; missingUserIds?: string[] },
   ) {
     super(detail || title);
     this.requiredMinimum = extra?.requiredMinimum;
     this.shortfall = extra?.shortfall;
     this.excess = extra?.excess;
+    this.missingUserIds = extra?.missingUserIds;
   }
 }
 
@@ -427,12 +466,14 @@ async function parseProblem(response: Response): Promise<ApiError> {
       shortfall?: string;
       excess?: string;
       currency?: string;
+      missingUserIds?: string[];
     };
     return new ApiError(response.status, p.code ?? "unknown", p.detail ?? "", p.title ?? "", {
       requiredMinimum: p.requiredMinimum,
       shortfall: p.shortfall,
       excess: p.excess,
       currency: p.currency,
+      missingUserIds: p.missingUserIds,
     });
   }
   return new ApiError(response.status, "unknown", `Erro ${response.status}`, "Erro");
@@ -489,14 +530,14 @@ export function createApiClient(authClient: AuthClient) {
         .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/entries${qs}`)
         .then((r) => handleResponse<{ items: LedgerEntryDTO[]; page: number; size: number; hasNext: boolean }>(r));
     },
-    createEntry(envelopeId: string, dto: CreateEntryRequest): Promise<LedgerEntryDTO> {
+    createEntry(envelopeId: string, dto: CreateEntryRequest): Promise<LedgerEntryDTO | PendingEntryDTO> {
       return authClient
         .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/entries`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(dto),
         })
-        .then(handleResponse<LedgerEntryDTO>);
+        .then(handleResponse<LedgerEntryDTO | PendingEntryDTO>);
     },
     getLedgerSummary(month?: string): Promise<LedgerSummaryDTO> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
@@ -627,6 +668,76 @@ export function createApiClient(authClient: AuthClient) {
           { method: "DELETE" },
         )
         .then(handleResponse<void>);
+    },
+    getSharingRules(envelopeId: string): Promise<SharingRulesDTO> {
+      return authClient.request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/sharing-rules`)
+        .then(handleResponse<SharingRulesDTO>);
+    },
+    updateSharingRules(envelopeId: string, body: SharingRulesRequest): Promise<SharingRulesDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/sharing-rules`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<SharingRulesDTO>);
+    },
+    setParticipantProfile(envelopeId: string, userId: string, body: ProfileRequest): Promise<ParticipantDTO> {
+      return authClient
+        .request(
+          `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/${encodeURIComponent(userId)}/profile`,
+          { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+        )
+        .then(handleResponse<ParticipantDTO>);
+    },
+    getIncomeConsent(envelopeId: string): Promise<IncomeConsentDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/me/income-consent`)
+        .then(handleResponse<IncomeConsentDTO>);
+    },
+    updateIncomeConsent(envelopeId: string, body: IncomeConsentDTO): Promise<IncomeConsentDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/me/income-consent`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<IncomeConsentDTO>);
+    },
+    getSplit(envelopeId: string, month: string): Promise<SplitDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/split?month=${encodeURIComponent(month)}`)
+        .then(handleResponse<SplitDTO>);
+    },
+    getSettlement(envelopeId: string, from: string, to: string): Promise<SettlementDTO> {
+      return authClient
+        .request(
+          `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/settlement?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        )
+        .then(handleResponse<SettlementDTO>);
+    },
+    registerSettlementPayment(envelopeId: string, body: { payerId: string; amount: string }): Promise<unknown> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/settlement/payments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<unknown>);
+    },
+    listApprovals(envelopeId: string): Promise<{ items: PendingExpenseDTO[] }> {
+      return authClient.request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/approvals`)
+        .then(handleResponse<{ items: PendingExpenseDTO[] }>);
+    },
+    approveExpense(envelopeId: string, id: string): Promise<PendingExpenseDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/approvals/${encodeURIComponent(id)}/approve`, { method: "POST" })
+        .then(handleResponse<PendingExpenseDTO>);
+    },
+    rejectExpense(envelopeId: string, id: string): Promise<PendingExpenseDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/approvals/${encodeURIComponent(id)}/reject`, { method: "POST" })
+        .then(handleResponse<PendingExpenseDTO>);
     },
     listExtraIncome(month: string): Promise<ExtraIncomeListDTO> {
       return authClient

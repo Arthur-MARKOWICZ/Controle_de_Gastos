@@ -131,7 +131,7 @@ class TitularRightsServiceTest {
         service.eraseCurrentTitular("senha");
 
         ArgumentCaptor<Object> param = ArgumentCaptor.forClass(Object.class);
-        verify(jdbc, org.mockito.Mockito.times(9)).update(anyString(), param.capture());
+        verify(jdbc, org.mockito.Mockito.times(10)).update(anyString(), param.capture());
         assertThat(param.getAllValues()).containsOnly(me);
     }
 

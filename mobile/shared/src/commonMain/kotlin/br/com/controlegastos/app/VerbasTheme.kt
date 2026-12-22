@@ -204,7 +204,7 @@ fun purposeTone(purpose: String): Color {
 }
 
 @Composable
-fun VerbasTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+fun VerbasTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         shapes = VerbasShapes,

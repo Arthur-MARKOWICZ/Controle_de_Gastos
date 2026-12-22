@@ -41,6 +41,46 @@ describe("ParticipantsPanel", () => {
     });
   });
 
+  it("mostra o perfil de cada participante ao lado do e-mail", async () => {
+    const client = clientWith({
+      listParticipants: vi.fn().mockResolvedValue({
+        items: [{ ...existing, profile: "MEMBER" }, { ...invited, profile: "DEPENDENT" }],
+      }),
+    });
+    renderPanel(client);
+
+    expect(await screen.findByText("Membro")).toBeDefined();
+    expect(screen.getByText("Dependente")).toBeDefined();
+  });
+
+  it("o botão de regras alterna aria-expanded, rola até a seção e foca o título", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const client = clientWith({
+      getSharingRules: vi.fn().mockResolvedValue({ splitMode: "EQUAL", approvalThreshold: null }),
+      getIncomeConsent: vi.fn().mockResolvedValue({ useInSplit: false, showAmount: false }),
+      getSplit: vi.fn().mockResolvedValue({ percentage: null, shares: [] }),
+      getSettlement: vi.fn().mockResolvedValue({ balances: [], transfers: [] }),
+      listApprovals: vi.fn().mockResolvedValue({ items: [] }),
+    });
+    render(<ParticipantsPanel client={client} envelopeId="e1" envelopeName="Mercado" currentUserId="me" onClose={vi.fn()} />);
+    await screen.findByText("ja@example.com");
+    const toggle = screen.getByRole("button", { name: "Regras, divisão e acerto" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(scrollIntoView).toHaveBeenCalled();
+    const heading = screen.getByRole("heading", { name: "Regras, divisão e acerto" });
+    expect(document.activeElement).toBe(heading);
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("heading", { name: "Regras, divisão e acerto" })).toBeNull();
+  });
+
   it("remove o participante da lista depois da confirmação da API", async () => {
     const client = clientWith();
     renderPanel(client);

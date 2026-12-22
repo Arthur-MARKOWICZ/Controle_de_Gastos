@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient, ParticipantDTO } from "../../lib/api";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
+import { SharedEnvelopeManagement } from "../SharedEnvelopeManagement/SharedEnvelopeManagement";
 import styles from "./ParticipantsPanel.module.css";
 
 type Props = {
@@ -11,13 +12,24 @@ type Props = {
   envelopeId: string;
   envelopeName: string;
   onClose(): void;
+  /** Quando informado, habilita regras, divisão, acerto e aprovações (ADR-0041). */
+  currentUserId?: string;
 };
 
-export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose }: Props) {
+export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, currentUserId }: Props) {
   const [items, setItems] = useState<ParticipantDTO[]>([]);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const advancedRef = useRef<HTMLElement>(null);
+
+  // A seção abre abaixo da dobra do drawer: leva a vista e o foco até ela.
+  useEffect(() => {
+    if (!showAdvanced) return;
+    advancedRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    advancedRef.current?.querySelector<HTMLElement>("h3")?.focus();
+  }, [showAdvanced]);
 
   const load = useCallback(() => {
     setError(null);
@@ -76,7 +88,10 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose }:
         )}
         {items.map((item) => (
           <li key={item.userId} className={styles.item}>
-            <span>{item.email}</span>
+            <span>
+              {item.email}
+              {item.profile && <> · <span className={styles.profile}>{item.profile === "DEPENDENT" ? "Dependente" : "Membro"}</span></>}
+            </span>
             <Button variant="text" disabled={busy} onClick={() => void remove(item.userId)}>
               Remover
             </Button>
@@ -99,11 +114,23 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose }:
           <Button type="submit" disabled={busy || !email.trim()}>
             {busy ? "Aguarde…" : "Convidar"}
           </Button>
+          {currentUserId && (
+            <Button type="button" variant="secondary" aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((open) => !open)}>
+              Regras, divisão e acerto
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Fechar
           </Button>
         </div>
       </form>
+      {currentUserId && showAdvanced && (
+        <section ref={advancedRef} className={styles.panel} aria-labelledby="advanced-title">
+          <h3 id="advanced-title" tabIndex={-1} className={styles.advancedTitle}>Regras, divisão e acerto</h3>
+          <SharedEnvelopeManagement client={client} envelopeId={envelopeId} isOwner currentUserId={currentUserId} />
+        </section>
+      )}
     </div>
   );
 }

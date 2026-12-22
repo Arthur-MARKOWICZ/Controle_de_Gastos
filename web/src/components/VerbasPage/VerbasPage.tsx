@@ -27,6 +27,8 @@ import { useAuth } from "../../auth/auth-context";
 import { AppShell } from "../AppShell/AppShell";
 import { PersistentAlerts } from "../PersistentAlerts/PersistentAlerts";
 import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
+import { DependentEnvelopeView } from "../DependentEnvelopeView/DependentEnvelopeView";
+import { SharedEnvelopeManagement } from "../SharedEnvelopeManagement/SharedEnvelopeManagement";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 
 type PurposeFilter = "ALL" | "LIMIT" | "FIXED";
@@ -38,7 +40,7 @@ const ARCHIVE_MESSAGE =
 export function VerbasPage({ email, onLogout }: { email: string; onLogout(): void }) {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { client } = useAuth();
+  const { client, user } = useAuth();
   const { showToast } = useToast();
 
   const rawMonth = parseMonthParam(searchParams.get("month"));
@@ -67,6 +69,8 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const [showGlossary, setShowGlossary] = useState(false);
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
+  const [sharingTarget, setSharingTarget] = useState<EnvelopeDTO | null>(null);
+  const [approvalsTarget, setApprovalsTarget] = useState<EnvelopeDTO | null>(null);
   const [recurringTarget, setRecurringTarget] = useState<EnvelopeDTO | null>(null);
   const [pendingArchive, setPendingArchive] = useState<EnvelopeDTO | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -306,6 +310,8 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   paceById={paceById}
                   onRegisterExpense={(target) => { setFeedback(null); setExpenseTarget(target); }}
                   onManageParticipants={(target) => { setFeedback(null); setParticipantsTarget(target); }}
+                    onManageSharing={(target) => setSharingTarget(target)}
+                    onReviewApprovals={(target) => setApprovalsTarget(target)}
                   onManageRecurring={(target) => { setFeedback(null); setRecurringTarget(target); }}
                   onArchive={(target) => { setFeedback(null); setPendingArchive(target); }}
                   onToggleWealthAllocation={(target) => { setFeedback(null); void toggleWealthAllocation(target); }}
@@ -372,6 +378,24 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
           )}
         </Dialog>
         <Dialog
+          open={!!approvalsTarget}
+          onClose={() => setApprovalsTarget(null)}
+          title={approvalsTarget ? `${approvalsTarget.name}: aprovações` : "Aprovações"}
+        >
+          {approvalsTarget && user && (
+            <SharedEnvelopeManagement client={api} envelopeId={approvalsTarget.id} isOwner currentUserId={user.id} view="approvals" />
+          )}
+        </Dialog>
+        <Dialog
+          open={!!sharingTarget}
+          onClose={() => setSharingTarget(null)}
+          title={sharingTarget ? `${sharingTarget.name}: compartilhamento` : "Compartilhamento"}
+        >
+          {sharingTarget && user && (sharingTarget.participantProfile === "DEPENDENT"
+            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} />
+            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id} />)}
+        </Dialog>
+        <Dialog
           open={!!participantsTarget}
           onClose={() => setParticipantsTarget(null)}
           title={participantsTarget ? `Participantes de ${participantsTarget.name}` : "Participantes"}
@@ -381,6 +405,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               client={api}
               envelopeId={participantsTarget.id}
               envelopeName={participantsTarget.name}
+              currentUserId={user?.id}
               onClose={() => setParticipantsTarget(null)}
             />
           )}

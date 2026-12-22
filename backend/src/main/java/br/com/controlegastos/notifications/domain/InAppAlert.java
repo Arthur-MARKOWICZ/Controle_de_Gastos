@@ -77,6 +77,12 @@ public class InAppAlert {
                 AlertType.SHARED_EXPENSE, month.atDay(1), now);
     }
 
+    public static InAppAlert expensePendingApproval(UUID ownerId, UUID envelopeId, String envelopeName,
+                                                    YearMonth month, Instant now) {
+        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName,
+                AlertType.EXPENSE_PENDING_APPROVAL, month.atDay(1), now);
+    }
+
     public void dismiss(Instant now) {
         if (!isActive()) {
             return;

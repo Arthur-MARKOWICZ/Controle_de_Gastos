@@ -20,6 +20,7 @@ data class VerbasGateways(
     val monthClosing: MonthClosingGateway = UnavailableGateway,
     val extraIncome: ExtraIncomeGateway = UnavailableGateway,
     val userNote: UserNoteGateway = UnavailableGateway,
+    val sharedEnvelope: SharedEnvelopeGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -39,7 +40,8 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 /** Usado pelo iOS, que ainda não tem cliente HTTP (ADR-004). */
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
-    NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway {
+    NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
+    SharedEnvelopeGateway {
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = error(UNAVAILABLE)
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)
@@ -59,6 +61,27 @@ object UnavailableGateway :
     override suspend fun listParticipants(envelopeId: String): List<ParticipantView> = error(UNAVAILABLE)
     override suspend fun inviteParticipant(envelopeId: String, email: String): ParticipantView = error(UNAVAILABLE)
     override suspend fun removeParticipant(envelopeId: String, userId: String) = error(UNAVAILABLE)
+
+    override suspend fun getSharingRules(envelopeId: String): SharingRulesView = error(UNAVAILABLE)
+    override suspend fun updateSharingRules(envelopeId: String, rules: SharingRulesView): SharingRulesView =
+        error(UNAVAILABLE)
+    override suspend fun setParticipantProfile(
+        envelopeId: String,
+        userId: String,
+        profile: ParticipantProfile,
+        approvalLimit: Money?,
+        monthlyAllowance: Money?,
+    ) = error(UNAVAILABLE)
+    override suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView = error(UNAVAILABLE)
+    override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView =
+        error(UNAVAILABLE)
+    override suspend fun getSplit(envelopeId: String, month: String): SplitView = error(UNAVAILABLE)
+    override suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView = error(UNAVAILABLE)
+    override suspend fun registerSettlementPayment(envelopeId: String, payerId: String, amount: Money) =
+        error(UNAVAILABLE)
+    override suspend fun listApprovals(envelopeId: String): List<PendingExpenseView> = error(UNAVAILABLE)
+    override suspend fun approveExpense(envelopeId: String, approvalId: String) = error(UNAVAILABLE)
+    override suspend fun rejectExpense(envelopeId: String, approvalId: String) = error(UNAVAILABLE)
 
     override suspend fun listRecurring(envelopeId: String): List<RecurringEntryView> = error(UNAVAILABLE)
     override suspend fun createRecurring(envelopeId: String, input: RecurringEntryInput): RecurringEntryView =

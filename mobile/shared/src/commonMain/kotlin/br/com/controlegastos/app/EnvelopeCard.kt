@@ -79,6 +79,10 @@ internal fun EnvelopeCard(
     onOpenEntries: (() -> Unit)? = null,
     onParticipants: (() -> Unit)? = null,
     onRecurring: (() -> Unit)? = null,
+    /** Participante abre consentimento, divisão e acerto (ou, sendo dependente, os próprios gastos). */
+    onShared: (() -> Unit)? = null,
+    /** Proprietário abre a fila de gastos aguardando aprovação. */
+    onApprovals: (() -> Unit)? = null,
 ) {
     val progress = progressOf(envelope)
     val ringColor = if (envelope.overspent) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose)
@@ -122,14 +126,23 @@ internal fun EnvelopeCard(
                         )
                     }
                 }
-                Text(
-                    headlineAmount(envelope),
-                    fontWeight = FontWeight.Bold,
-                    color = if (envelope.overspent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
+                if (envelope.showsBalance) {
+                    Text(
+                        headlineAmount(envelope),
+                        fontWeight = FontWeight.Bold,
+                        color = if (envelope.overspent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
+            if (!envelope.showsBalance) {
+                Text(
+                    "Você registra gastos nesta verba e acompanha os seus lançamentos.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (envelope.showsBalance) LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(4.dp).semantics {
                     contentDescription = if (envelope.overspent) {
@@ -142,7 +155,20 @@ internal fun EnvelopeCard(
                 trackColor = trackColor,
             )
             Spacer(Modifier.height(8.dp))
-            EnvelopeStatus(envelope, pace)
+            if (envelope.isOwner && envelope.shared) {
+                Text(
+                    "Compartilhada",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (envelope.pendingApprovalCount > 0 && onApprovals != null) {
+                    androidx.compose.material3.TextButton(onClick = onApprovals, modifier = Modifier.heightIn(min = TouchTarget)) {
+                        Text("${envelope.pendingApprovalCount} aguardando aprovação")
+                    }
+                }
+            }
+            if (envelope.showsBalance) EnvelopeStatus(envelope, pace)
             EnvelopeCardActionBar(
                 envelope = envelope,
                 onRegister = onRegister,
@@ -152,6 +178,7 @@ internal fun EnvelopeCard(
                 onOpenEntries = onOpenEntries,
                 onParticipants = onParticipants,
                 onRecurring = onRecurring,
+                onShared = onShared,
             )
         }
     }
@@ -167,6 +194,7 @@ private fun EnvelopeCardActionBar(
     onOpenEntries: (() -> Unit)?,
     onParticipants: (() -> Unit)?,
     onRecurring: (() -> Unit)?,
+    onShared: (() -> Unit)?,
 ) {
     val actions = envelopeCardActions(envelope)
     val handlers = mapOf(
@@ -178,7 +206,7 @@ private fun EnvelopeCardActionBar(
         EnvelopeAction.ARCHIVE to onArchive,
     )
     val menu = actions.menu.mapNotNull { action -> handlers[action]?.let { action to it } }
-    if (onRegister == null && menu.isEmpty()) return
+    if (onRegister == null && onShared == null && menu.isEmpty()) return
 
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -191,6 +219,11 @@ private fun EnvelopeCardActionBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        onShared?.let {
+            androidx.compose.material3.TextButton(onClick = it, modifier = Modifier.heightIn(min = TouchTarget)) {
+                Text(if (envelope.participantProfile == ParticipantProfile.DEPENDENT) "Meus gastos" else "Divisão e acerto")
+            }
+        }
         if (menu.isNotEmpty()) {
             var expanded by remember { mutableStateOf(false) }
             Box {

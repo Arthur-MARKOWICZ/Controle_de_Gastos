@@ -67,6 +67,16 @@ class SharingAndIncomeHistoryUiTest {
     }
 
     @Test
+    fun `lista o perfil de cada participante ao lado do e-mail`() = runComposeUiTest {
+        val gateway = FakeSharing(participants = listOf(ana, bruno.copy(profile = ParticipantProfile.DEPENDENT)))
+        setContent { VerbasTheme(darkTheme = false) { ParticipantsDialog(casa, gateway, {}, {}) } }
+        waitForIdle()
+
+        onNodeWithText("Membro").assertExists()
+        onNodeWithText("Dependente").assertExists()
+    }
+
+    @Test
     fun `e-mail so com espacos nao habilita o convite`() = runComposeUiTest {
         val gateway = FakeSharing()
         setContent { VerbasTheme(darkTheme = false) { ParticipantsDialog(casa, gateway, {}, {}) } }

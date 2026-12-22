@@ -1,5 +1,6 @@
 package br.com.controlegastos.sharing.web;
 
+import br.com.controlegastos.envelopes.domain.ParticipantProfile;
 import br.com.controlegastos.sharing.application.SharingService;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -45,6 +47,17 @@ class SharingController {
         sharing.remove(envelopeId, userId);
     }
 
+    @PutMapping("/{userId}/profile")
+    ParticipantResponse setProfile(@PathVariable UUID envelopeId, @PathVariable UUID userId,
+                                   @RequestBody JsonNode body) {
+        if (body == null || !body.isObject() || !body.has("profile") || !body.get("profile").isString()) {
+            throw new IllegalArgumentException("Informe o perfil");
+        }
+        ParticipantProfile profile = ParticipantProfile.valueOf(body.get("profile").asString());
+        return ParticipantResponse.from(sharing.setProfile(envelopeId, userId, profile,
+                SharingJson.optionalDecimal(body, "approvalLimit"), SharingJson.optionalDecimal(body, "monthlyAllowance")));
+    }
+
     private static String emailFrom(JsonNode body) {
         if (body == null || !body.isObject() || !body.has("email") || !body.get("email").isString()) {
             throw new IllegalArgumentException("Informe o e-mail do convidado");
@@ -55,9 +68,12 @@ class SharingController {
     record ParticipantListResponse(List<ParticipantResponse> items) {
     }
 
-    record ParticipantResponse(UUID userId, String email, Instant addedAt) {
+    record ParticipantResponse(UUID userId, String email, Instant addedAt, String profile, String approvalLimit,
+                               String monthlyAllowance) {
         static ParticipantResponse from(SharingService.ParticipantView view) {
-            return new ParticipantResponse(view.userId(), view.email(), view.addedAt());
+            return new ParticipantResponse(view.userId(), view.email(), view.addedAt(), view.profile().name(),
+                    view.approvalLimit() == null ? null : view.approvalLimit().toPlainString(),
+                    view.monthlyAllowance() == null ? null : view.monthlyAllowance().toPlainString());
         }
     }
 }

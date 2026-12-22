@@ -84,6 +84,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/envelopes/{envelopeId}/sharing-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRules"];
+        put: operations["putRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/participants/{userId}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/participants/{userId}/income-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["consentOnBehalf"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/participants/me/income-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConsent"];
+        put: operations["putConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/envelopes/uncategorized": {
         parameters: {
             query?: never;
@@ -372,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/envelopes/{envelopeId}/settlement/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/envelopes/{envelopeId}/participants": {
         parameters: {
             query?: never;
@@ -382,6 +462,38 @@ export interface paths {
         get: operations["list_6"];
         put?: never;
         post: operations["invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/approvals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rejectExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/approvals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveExpense"];
         delete?: never;
         options?: never;
         head?: never;
@@ -980,6 +1092,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/envelopes/{envelopeId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSplit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSettlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/envelopes/{envelopeId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/{provider}/start": {
         parameters: {
             query?: never;
@@ -1248,6 +1408,25 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        RulesResponse: {
+            /** @enum {string} */
+            splitMode?: "EQUAL" | "INCOME_PROPORTIONAL";
+            approvalThreshold?: string | null;
+        };
+        ParticipantResponse: {
+            /** Format: uuid */
+            userId?: string;
+            email?: string;
+            /** Format: date-time */
+            addedAt?: string;
+            profile?: string;
+            approvalLimit?: string;
+            monthlyAllowance?: string;
+        };
+        ConsentResponse: {
+            useInSplit?: boolean;
+            showAmount?: boolean;
+        };
         AnnualExpenseDTO: {
             annualAmount?: components["schemas"]["MoneyDTO"];
             /** Format: int32 */
@@ -1280,6 +1459,11 @@ export interface components {
             /** Format: int64 */
             version?: number;
             system?: boolean;
+            /** @enum {string|null} */
+            participantProfile?: "MEMBER" | "DEPENDENT" | null;
+            shared?: boolean;
+            /** Format: int32 */
+            pendingApprovalCount?: number;
         };
         GoalProgressDTO: {
             plannedAmount?: components["schemas"]["MoneyDTO"];
@@ -1351,11 +1535,17 @@ export interface components {
         EntryResponse: {
             /** Format: uuid */
             id?: string;
-            amount?: string;
-            currency?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            kind?: string;
+            amount?: components["schemas"]["MoneyDTO"];
+            occurredAt?: string;
             description?: string;
-            date?: string;
-            competence?: string;
+            /** Format: uuid */
+            authorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            targetJustReached?: boolean;
         };
         CreateEnvelopeBody: {
             name: string;
@@ -1380,12 +1570,47 @@ export interface components {
             occurredAt: string;
             description?: string | null;
         };
-        ParticipantResponse: {
+        PendingExpenseResponse: {
             /** Format: uuid */
-            userId?: string;
-            email?: string;
-            /** Format: date-time */
-            addedAt?: string;
+            id?: string;
+            /** @enum {string} */
+            status?: "PENDING";
+        };
+        PaymentBody: {
+            /** Format: uuid */
+            payerId: string;
+            amount: string;
+            /**
+             * Format: date
+             * @description Início do período; padrão: mês corrente
+             */
+            from?: string | null;
+            /**
+             * Format: date
+             * @description Fim do período; padrão: mês corrente
+             */
+            to?: string | null;
+        };
+        PaymentResponse: {
+            /** Format: uuid */
+            payerId?: string;
+            amount?: string;
+        };
+        ApprovalResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            requesterId?: string;
+            amount?: components["schemas"]["MoneyDto"];
+            description?: string | null;
+            occurredAt?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED";
+        };
+        MoneyDto: {
+            amount?: string;
+            /** @enum {string} */
+            currency?: "BRL";
         };
         RegisterRequest: {
             /** Format: email */
@@ -1726,8 +1951,39 @@ export interface components {
             size?: number;
             hasNext?: boolean;
         };
+        ShareResponse: {
+            /** Format: uuid */
+            userId?: string;
+            share?: string;
+            income?: string | null;
+        };
+        SplitResponse: {
+            percentage?: string | null;
+            shares?: components["schemas"]["ShareResponse"][];
+        };
+        BalanceResponse: {
+            /** Format: uuid */
+            userId?: string;
+            paid?: string;
+            fairShare?: string;
+            balance?: string;
+        };
+        SettlementResponse: {
+            balances?: components["schemas"]["BalanceResponse"][];
+            transfers?: components["schemas"]["TransferResponse"][];
+        };
+        TransferResponse: {
+            /** Format: uuid */
+            from?: string;
+            /** Format: uuid */
+            to?: string;
+            amount?: string;
+        };
         ParticipantListResponse: {
             items?: components["schemas"]["ParticipantResponse"][];
+        };
+        ApprovalListResponse: {
+            items?: components["schemas"]["ApprovalResponse"][];
         };
         LoginMethodsResponse: {
             hasPassword?: boolean;
@@ -1973,6 +2229,150 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RulesResponse"];
+                };
+            };
+        };
+    };
+    putRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RulesResponse"];
+                };
+            };
+        };
+    };
+    setProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ParticipantResponse"];
+                };
+            };
+        };
+    };
+    consentOnBehalf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentResponse"];
+                };
+            };
+        };
+    };
+    putConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentResponse"];
+                };
             };
         };
     };
@@ -2492,13 +2892,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description Lançamento criado */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "*/*": components["schemas"]["EntryResponse"];
+                };
+            };
+            /** @description Gasto de participante pendente de aprovação do proprietário (ADR-0041) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PendingExpenseResponse"];
                 };
             };
         };
@@ -2520,6 +2929,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    postPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentResponse"];
+                };
             };
         };
     };
@@ -2567,6 +3002,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ParticipantResponse"];
+                };
+            };
+        };
+    };
+    rejectExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApprovalResponse"];
+                };
+            };
+        };
+    };
+    approveExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApprovalResponse"];
                 };
             };
         };
@@ -3457,6 +3938,77 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["HistorySummaryResponse"];
+                };
+            };
+        };
+    };
+    getSplit: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SplitResponse"];
+                };
+            };
+        };
+    };
+    getSettlement: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SettlementResponse"];
+                };
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApprovalListResponse"];
                 };
             };
         };

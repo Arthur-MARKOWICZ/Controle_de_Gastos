@@ -5,6 +5,9 @@ data class ParticipantView(
     val userId: String,
     val email: String,
     val addedAt: String,
+    val profile: ParticipantProfile = ParticipantProfile.MEMBER,
+    val approvalLimit: Money? = null,
+    val monthlyAllowance: Money? = null,
 )
 
 interface SharingGateway {

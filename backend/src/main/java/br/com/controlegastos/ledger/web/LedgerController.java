@@ -1,6 +1,7 @@
 package br.com.controlegastos.ledger.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
@@ -29,10 +30,13 @@ public class LedgerController {
     private final ExpenseSuggestionService suggestions;
     private final IncomeQuery incomes;
     private final AuthenticationService authentication;
+    private final PendingApprovalCounter pendingApprovals;
 
     LedgerController(EnvelopeService envelopes, LedgerService ledger,
                      ExpenseSuggestionService suggestions,
-                     IncomeQuery incomes, AuthenticationService authentication) {
+                     IncomeQuery incomes, AuthenticationService authentication,
+                     PendingApprovalCounter pendingApprovals) {
+        this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.ledger = ledger;
         this.suggestions = suggestions;
@@ -58,22 +62,30 @@ public class LedgerController {
         UUID userId = authentication.currentUserId();
         var visible = envelopes.listVisible();
         List<SummaryEnvelope> envelopeViews = visible.stream().map(e -> {
-            Money available = ledger.availableFor(e, ym);
-            GoalProgressDTO goalProgress = e.purpose() == br.com.controlegastos.envelopes.domain.EnvelopePurpose.GOAL
+            // Dependente não vê saldo nem metas (ADR-0041): valores zerados, metas omitidas.
+            boolean hide = !envelopes.canSeeBalance(e, userId);
+            Money available = hide ? Money.zero() : ledger.availableFor(e, ym);
+            GoalProgressDTO goalProgress = !hide && e.purpose() == br.com.controlegastos.envelopes.domain.EnvelopePurpose.GOAL
                     ? GoalProgressDTO.from(ledger.goalProgressFor(e, ym)) : null;
             String role = e.ownerId().equals(userId) ? "OWNER" : "PARTICIPANT";
+            Money base = hide ? Money.zero() : e.baseAmount();
+            var profile = envelopes.participantProfileOf(e, userId);
             return new SummaryEnvelope(e.id(), e.ownerId(), e.name(), e.purpose().name(),
-                    new MoneyDTO(e.baseAmount().toPlainString(), e.baseAmount().currency()),
-                    e.targetAmount() == null ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
-                    e.targetReachedAt(),
-                    e.annualAmount() == null ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
+                    new MoneyDTO(base.toPlainString(), base.currency()),
+                    e.targetAmount() == null || hide ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
+                    hide ? null : e.targetReachedAt(),
+                    e.annualAmount() == null || hide ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
                             e.annualDueDate().getMonthValue(), e.annualDueDate().getDayOfMonth(), e.annualFundingMode().name()),
                     goalProgress,
                     new MoneyDTO(available.toPlainString(), available.currency()),
-                    available.isNegative(), role, e.wealthAllocation(), e.createdAt(), e.archivedAt(), e.version(), e.isSystem());
+                    available.isNegative(), role, e.wealthAllocation(), e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
+                    profile == null ? null : profile.name(),
+                    envelopes.isShared(e, userId),
+                    role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0);
         }).toList();
 
         Money allocated = visible.stream()
+                .filter(envelope -> envelopes.canSeeBalance(envelope, userId))
                 .map(envelope -> ledger.provisionFor(envelope, ym))
                 .reduce(Money.zero(), Money::add);
 
@@ -117,7 +129,9 @@ public class LedgerController {
         }
     }
     record IncomeDTO(String amount, String currency, String effectiveFrom, Instant changedAt) {}
-    record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system) {}
+    record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system,
+                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
+                            boolean shared, int pendingApprovalCount) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}
     record ExpenseSuggestionItem(UUID envelopeId, String name, MoneyJson.Dto suggestedAmount) {}
     record ExpenseSuggestionsResponse(String asOf, List<ExpenseSuggestionItem> items) {}

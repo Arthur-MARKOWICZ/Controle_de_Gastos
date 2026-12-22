@@ -94,6 +94,7 @@ function QuickExpenseForm({
   const [amountMask, setAmountMask] = useState("");
   const [occurredAt, setOccurredAt] = useState(today);
   const [description, setDescription] = useState("");
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"envelope" | "amount" | "description", string>>>({});
@@ -188,6 +189,7 @@ function QuickExpenseForm({
         occurredAt,
         description: description.trim() || null,
       });
+      if ("status" in entry) { setAwaitingApproval(true); return; }
       onSuccess({
         entryId: entry.id,
         envelopeId: selected.id,
@@ -219,6 +221,15 @@ function QuickExpenseForm({
     return (
       <div className={styles.empty}>
         <p>Nenhuma verba ativa neste mês. Crie uma verba antes de lançar um gasto.</p>
+        <Button variant="secondary" onClick={onClose}>Fechar</Button>
+      </div>
+    );
+  }
+
+  if (awaitingApproval) {
+    return (
+      <div className={styles.empty}>
+        <p>Gasto enviado para aprovação do responsável pela verba. Ele só entra no saldo depois de aprovado.</p>
         <Button variant="secondary" onClick={onClose}>Fechar</Button>
       </div>
     );

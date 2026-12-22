@@ -44,6 +44,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
           AND (:filterKind = false OR e.kind = :kind)
           AND (:filterMonth = false OR e.occurredAt >= :monthStart)
           AND (:filterMonth = false OR e.occurredAt <= :monthEnd)
+          AND (:filterAuthor = false OR e.authorId = :authorId)
         ORDER BY e.occurredAt DESC, e.createdAt DESC
         """)
     Page<LedgerEntry> findFiltered(
@@ -53,6 +54,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             @Param("filterMonth") boolean filterMonth,
             @Param("monthStart") LocalDate monthStart,
             @Param("monthEnd") LocalDate monthEnd,
+            @Param("filterAuthor") boolean filterAuthor,
+            @Param("authorId") UUID authorId,
             Pageable pageable);
 
     default Page<LedgerEntry> findFiltered(
@@ -60,6 +63,17 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             LedgerKind kind,
             LocalDate monthStart,
             LocalDate monthEnd,
+            Pageable pageable) {
+        return findFiltered(envelopeId, kind, monthStart, monthEnd, null, pageable);
+    }
+
+    /** {@code onlyAuthorId} não nulo restringe aos lançamentos desse autor (perfil dependente). */
+    default Page<LedgerEntry> findFiltered(
+            UUID envelopeId,
+            LedgerKind kind,
+            LocalDate monthStart,
+            LocalDate monthEnd,
+            UUID onlyAuthorId,
             Pageable pageable) {
         boolean filterKind = kind != null;
         boolean filterMonth = monthStart != null && monthEnd != null;
@@ -70,6 +84,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
                 filterMonth,
                 filterMonth ? monthStart : LocalDate.EPOCH,
                 filterMonth ? monthEnd : LocalDate.EPOCH,
+                onlyAuthorId != null,
+                onlyAuthorId != null ? onlyAuthorId : new UUID(0, 0),
                 pageable);
     }
 
@@ -92,6 +108,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             e.ownerId = :userId OR EXISTS (
               SELECT 1 FROM EnvelopeParticipant participant
               WHERE participant.envelopeId = e.envelopeId AND participant.userId = :userId
+                AND (participant.profile <> br.com.controlegastos.envelopes.domain.ParticipantProfile.DEPENDENT
+                     OR e.authorId = :userId)
             )
           )
           AND (
@@ -131,6 +149,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             e.ownerId = :userId OR EXISTS (
               SELECT 1 FROM EnvelopeParticipant participant
               WHERE participant.envelopeId = e.envelopeId AND participant.userId = :userId
+                AND (participant.profile <> br.com.controlegastos.envelopes.domain.ParticipantProfile.DEPENDENT
+                     OR e.authorId = :userId)
             )
           )
           AND (:filterText = false OR LOWER(e.description) LIKE :pattern ESCAPE '\\')
@@ -173,6 +193,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             e.owner_id = :userId OR EXISTS (
               SELECT 1 FROM envelope_participant participant
               WHERE participant.envelope_id = e.envelope_id AND participant.user_id = :userId
+                AND (participant.profile <> 'DEPENDENT' OR e.author_id = :userId)
             )
           )
           AND (:filterText = false OR lower(e.description) LIKE :pattern ESCAPE '\\')
@@ -207,6 +228,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             e.ownerId = :userId OR EXISTS (
               SELECT 1 FROM EnvelopeParticipant participant
               WHERE participant.envelopeId = e.envelopeId AND participant.userId = :userId
+                AND (participant.profile <> br.com.controlegastos.envelopes.domain.ParticipantProfile.DEPENDENT
+                     OR e.authorId = :userId)
             )
           )
         ORDER BY e.occurredAt ASC, e.createdAt ASC
@@ -224,6 +247,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             e.ownerId = :userId OR EXISTS (
               SELECT 1 FROM EnvelopeParticipant participant
               WHERE participant.envelopeId = e.envelopeId AND participant.userId = :userId
+                AND (participant.profile <> br.com.controlegastos.envelopes.domain.ParticipantProfile.DEPENDENT
+                     OR e.authorId = :userId)
             )
           )
         ORDER BY e.occurredAt ASC, e.createdAt ASC
@@ -248,4 +273,26 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             @Param("authorId") UUID authorId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    /** Gastos ativos do período por autor (acerto de contas); sem exclusões nem pendentes. */
+    @Query(value = """
+        SELECT e.author_id, SUM(e.amount) FROM ledger_entry e
+        WHERE e.envelope_id = :envelopeId AND e.kind = 'EXPENSE' AND e.deleted_at IS NULL
+          AND e.occurred_at BETWEEN :from AND :to
+        GROUP BY e.author_id
+        """, nativeQuery = true)
+    java.util.List<Object[]> sumExpensesByAuthor(
+            @Param("envelopeId") UUID envelopeId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** Gastos ativos de um autor no período, fora os ids informados (mesada ignora gastos já aprovados). */
+    @Query(value = """
+        SELECT COALESCE(SUM(e.amount), 0) FROM ledger_entry e
+        WHERE e.envelope_id = :envelopeId AND e.author_id = :authorId AND e.kind = 'EXPENSE'
+          AND e.deleted_at IS NULL AND e.occurred_at BETWEEN :from AND :to
+          AND e.id NOT IN (:excluded)
+        """, nativeQuery = true)
+    java.math.BigDecimal sumExpensesByAuthorExcluding(
+            @Param("envelopeId") UUID envelopeId, @Param("authorId") UUID authorId,
+            @Param("from") LocalDate from, @Param("to") LocalDate to,
+            @Param("excluded") java.util.Collection<UUID> excluded);
 }
