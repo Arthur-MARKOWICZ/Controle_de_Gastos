@@ -399,6 +399,7 @@ private fun SignedInApp(
                         today = today,
                         onOpenEntries = { go(Route.EnvelopeEntries(it.id, it.name)) },
                         onOpenHistory = { backStack = backStack.selectTopLevel(Route.History) },
+                        onOpenSimulation = { go(Route.Simulation) },
                         onNotify = ::notify,
                         onEntryRegistered = ::notifyEntryRegistered,
                         onSessionExpired = onSessionExpired,
@@ -410,6 +411,11 @@ private fun SignedInApp(
                             forcedEnvelopeId = null
                         },
                         panelSyncToken = panelSyncToken,
+                    )
+                    Route.Simulation -> SimulationScreen(
+                        envelopes = financeController.dashboard?.envelopes.orEmpty(),
+                        gateway = gateways.projection,
+                        onSessionExpired = onSessionExpired,
                     )
                     Route.History -> HistoryScreen(
                         controller = historyController,

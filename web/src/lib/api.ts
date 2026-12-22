@@ -25,16 +25,47 @@ export type EnvelopeDTO = {
   /** Gastos aguardando aprovação; só o proprietário vê um valor diferente de zero. */
   pendingApprovalCount?: number;
   wealthAllocation: boolean;
+  /** Verba de sistema ("Sem categoria"). */
+  system?: boolean;
   createdAt: string;
   archivedAt: string | null;
   version: number;
+  /** Prazo da meta de acumulação, calculado pela API; ausente sem prazo. */
+  deadline?: SavingsDeadlineDTO | null;
 };
+
+export type SavingsDeadlineDTO = {
+  targetMonth: string;
+  status: "OPEN" | "REACHED" | "OVERDUE";
+  monthsLeft: number;
+  monthlyRequired: MoneyDTO | null;
+};
+
+export type ProjectionAdjustment = { envelopeId: string; amount: string };
+export type ProjectionRequest = { cuts?: ProjectionAdjustment[]; extraContributions?: ProjectionAdjustment[] };
+export type ProjectionScenarioDTO = {
+  monthlySurplus: string;
+  freeAfterContributions: string;
+  balance12: string;
+  balance24: string;
+  goals: {
+    envelopeId: string;
+    name: string;
+    monthlyContribution: string;
+    balance12: string;
+    balance24: string;
+    reachMonth: string | null;
+  }[];
+};
+export type ProjectionDTO = { savedAmount: string; baseline: ProjectionScenarioDTO; scenario: ProjectionScenarioDTO };
 
 export type CreateEnvelopeRequest = {
   name: string;
   purpose: EnvelopePurpose;
   baseAmount: MoneyDTO;
   targetAmount?: MoneyDTO;
+  /** `YYYY-MM`; no PATCH, `""` remove o prazo. */
+  targetMonth?: string;
   annualAmount?: MoneyDTO;
   dueMonth?: number;
   dueDay?: number;
@@ -48,6 +79,8 @@ export type UpdateEnvelopeRequest = {
   baseAmount?: MoneyDTO;
   purpose?: EnvelopePurpose;
   targetAmount?: MoneyDTO;
+  /** `YYYY-MM`; no PATCH, `""` remove o prazo. */
+  targetMonth?: string;
   annualAmount?: MoneyDTO;
   dueMonth?: number;
   dueDay?: number;
@@ -564,6 +597,15 @@ export function createApiClient(authClient: AuthClient) {
           body: JSON.stringify(body),
         })
         .then(handleResponse<void>);
+    },
+    projectBalance(dto: ProjectionRequest): Promise<ProjectionDTO> {
+      return authClient
+        .request("/api/v1/projections", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(dto),
+        })
+        .then(handleResponse<ProjectionDTO>);
     },
     getExpenseSuggestions(): Promise<ExpenseSuggestionsDTO> {
       return authClient

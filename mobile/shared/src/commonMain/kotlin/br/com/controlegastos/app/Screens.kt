@@ -1,5 +1,6 @@
 package br.com.controlegastos.app
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -81,6 +82,7 @@ internal fun MonthWorkspaceScreen(
     homeNote: HomeNoteController? = null,
     onOpenEntries: (EnvelopeView) -> Unit,
     onOpenHistory: () -> Unit = {},
+    onOpenSimulation: () -> Unit = {},
     onNotify: (String) -> Unit,
     onEntryRegistered: (RegisterEntryResult) -> Unit = { onNotify(it.message) },
     onSessionExpired: () -> Unit = {},
@@ -260,6 +262,12 @@ internal fun MonthWorkspaceScreen(
 
             Route.Goals -> {
                 item { SectionHeader("OBJETIVOS", "Metas", "Acompanhe o quanto já foi guardado.") }
+                item {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenSimulation,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+                    ) { Text("Simular cenários") }
+                }
                 envelopeSection(
                     title = "Metas de aporte",
                     envelopes = dashboard.envelopes.filter { it.purpose == EnvelopePurpose.GOAL.api },

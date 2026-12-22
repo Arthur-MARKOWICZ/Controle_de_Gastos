@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/web-push/subscriptions/remove": {
         parameters: {
             query?: never;
@@ -1435,6 +1451,14 @@ export interface components {
             dueDay?: number;
             fundingMode?: string;
         };
+        DeadlineDTO: {
+            targetMonth?: string;
+            /** @enum {string} */
+            status?: "OPEN" | "REACHED" | "OVERDUE";
+            /** Format: int32 */
+            monthsLeft?: number;
+            monthlyRequired?: components["schemas"]["MoneyDTO"];
+        };
         EnvelopeResponse: {
             /** Format: uuid */
             id?: string;
@@ -1464,6 +1488,7 @@ export interface components {
             shared?: boolean;
             /** Format: int32 */
             pendingApprovalCount?: number;
+            deadline?: components["schemas"]["DeadlineDTO"];
         };
         GoalProgressDTO: {
             plannedAmount?: components["schemas"]["MoneyDTO"];
@@ -1483,6 +1508,36 @@ export interface components {
             status?: string;
             /** Format: uuid */
             ledgerEntryId?: string;
+        };
+        AdjustmentBody: {
+            /** Format: uuid */
+            envelopeId: string;
+            amount: string;
+        };
+        ProjectionBody: {
+            cuts?: components["schemas"]["AdjustmentBody"][];
+            extraContributions?: components["schemas"]["AdjustmentBody"][];
+        };
+        GoalProjectionDTO: {
+            /** Format: uuid */
+            envelopeId?: string;
+            name?: string;
+            monthlyContribution?: string;
+            balance12?: string;
+            balance24?: string;
+            reachMonth?: string | null;
+        };
+        ProjectionResponse: {
+            savedAmount?: string;
+            baseline?: components["schemas"]["ScenarioDTO"];
+            scenario?: components["schemas"]["ScenarioDTO"];
+        };
+        ScenarioDTO: {
+            monthlySurplus?: string;
+            freeAfterContributions?: string;
+            balance12?: string;
+            balance24?: string;
+            goals?: components["schemas"]["GoalProjectionDTO"][];
         };
         RemoveRequest: {
             endpoint?: string;
@@ -1561,6 +1616,7 @@ export interface components {
             /** @enum {string} */
             fundingMode?: "MONTHLY" | "ONE_TIME";
             wealthAllocation?: boolean;
+            targetMonth?: string;
         };
         RegisterEntryBody: {
             /** @enum {string} */
@@ -1710,6 +1766,7 @@ export interface components {
             /** @enum {string} */
             fundingMode?: "MONTHLY" | "ONE_TIME";
             wealthAllocation?: boolean;
+            targetMonth?: string;
         };
         CurrentUserResponse: {
             /** Format: uuid */
@@ -2438,6 +2495,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ConfirmationResponse"];
+                };
+            };
+        };
+    };
+    project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectionBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectionResponse"];
                 };
             };
         };

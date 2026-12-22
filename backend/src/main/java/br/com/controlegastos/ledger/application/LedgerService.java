@@ -2,6 +2,7 @@ package br.com.controlegastos.ledger.application;
 
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
+import br.com.controlegastos.envelopes.application.AvailableBalanceQuery;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseInstallment;
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class LedgerService implements LedgerReportingQuery {
+public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuery {
 
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
 
@@ -147,6 +148,7 @@ public class LedgerService implements LedgerReportingQuery {
     }
 
     @Transactional(readOnly = true)
+    @Override
     public Money availableFor(Envelope envelope, YearMonth month) {
         return availableAt(envelope, month.atEndOfMonth());
     }

@@ -169,6 +169,14 @@ internal fun EnvelopeCard(
                 }
             }
             if (envelope.showsBalance) EnvelopeStatus(envelope, pace)
+            if (envelope.showsBalance) envelope.deadline?.let {
+                Text(
+                    deadlineLine(it),
+                    color = if (it.status == DeadlineStatus.OVERDUE) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             EnvelopeCardActionBar(
                 envelope = envelope,
                 onRegister = onRegister,
@@ -181,6 +189,16 @@ internal fun EnvelopeCard(
                 onShared = onShared,
             )
         }
+    }
+}
+
+private fun deadlineLine(deadline: SavingsDeadlineView): String {
+    val until = deadline.targetMonth.label().lowercase()
+    val monthly = deadline.monthlyRequired
+    return when {
+        deadline.status == DeadlineStatus.OVERDUE -> "Prazo vencido em $until"
+        deadline.status == DeadlineStatus.OPEN && monthly != null -> "Faltam ${monthly.toBrl()} por mês até $until"
+        else -> "Prazo: $until"
     }
 }
 

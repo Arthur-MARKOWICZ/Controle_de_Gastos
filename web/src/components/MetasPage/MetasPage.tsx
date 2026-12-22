@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, type EnvelopeDTO } from "../../lib/api";
+import { ApiError, createApiClient, type EnvelopeDTO } from "../../lib/api";
+import { currentMonthSaoPaulo } from "../../lib/dates";
 import { formatBRLInputMask, maskToPlain } from "../../lib/money";
 import { Dialog } from "../ui/Dialog";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -16,6 +17,7 @@ import { EnvelopeForm } from "../EnvelopeForm/EnvelopeForm";
 import { ExpenseForm, type ExpenseResult } from "../ExpenseForm/ExpenseForm";
 import { EnvelopeCard } from "../EnvelopeCard/EnvelopeCard";
 import { AppShell } from "../AppShell/AppShell";
+import { BalanceSimulation } from "../BalanceSimulation/BalanceSimulation";
 import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 import styles from "../VerbasPage/Verbas.module.css";
@@ -37,6 +39,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
   const [feedback, setFeedback] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const contributionKind = contribution?.role === "OWNER" ? "CONTRIBUTION" : "EXPENSE";
+  const envelopes = useMemo(() => summary?.envelopes ?? [], [summary]);
   const goals = useMemo(() => (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "GOAL"), [summary]);
   const targets = useMemo(() => (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "SAVINGS_TARGET"), [summary]);
 
@@ -202,6 +205,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
           />
         </div>
       )}
+      {!loading && !error && <BalanceSimulation envelopes={envelopes} />}
       <Dialog open={newGoal} onClose={() => setNewGoal(false)} title="Nova meta">
         <EnvelopeForm
           initialPurpose="SAVINGS_TARGET"
@@ -349,6 +353,9 @@ function TargetForm({
 }) {
   const { client } = useAuth();
   const [amount, setAmount] = useState(formatBRLInputMask(envelope.targetAmount?.amount ?? ""));
+  const initialMonth = envelope.deadline?.targetMonth ?? "";
+  const [month, setMonth] = useState(initialMonth);
+  const currentMonth = currentMonthSaoPaulo();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent) {
@@ -363,10 +370,12 @@ function TargetForm({
       await createApiClient(client).updateEnvelope(envelope.id, {
         version: envelope.version,
         targetAmount: { amount: plain, currency: "BRL" },
+        // Só vai quando muda: reenviar um prazo vencido não é necessário e "" remove.
+        ...(month === initialMonth ? {} : { targetMonth: month }),
       });
       onSuccess();
-    } catch {
-      setError("Não foi possível atualizar o alvo.");
+    } catch (e) {
+      setError(e instanceof ApiError && e.detail ? e.detail : "Não foi possível atualizar o alvo.");
     } finally {
       setBusy(false);
     }
@@ -380,6 +389,15 @@ function TargetForm({
           value={amount}
           onChange={(event) => setAmount(formatBRLInputMask(event.target.value))}
           required
+        />
+      </Field>
+      <Field id="target-month" label="Prazo (opcional)" hint="Mês e ano (AAAA-MM). Deixe vazio para ficar sem prazo.">
+        <input
+          type="month"
+          // Um prazo já vencido não pode travar a edição do alvo.
+          min={initialMonth && initialMonth < currentMonth ? undefined : currentMonth}
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
         />
       </Field>
       <div className={styles.dialogFormActions}>

@@ -141,7 +141,8 @@ public class TitularRightsService {
     private List<Map<String, Object>> exportEnvelopes(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, name, purpose, base_amount::text AS base_amount, created_at, archived_at
+                SELECT id, name, purpose, base_amount::text AS base_amount,
+                       to_char(target_month, 'YYYY-MM') AS target_month, created_at, archived_at
                 FROM envelope
                 WHERE owner_id = ?
                 ORDER BY created_at
@@ -152,6 +153,7 @@ public class TitularRightsService {
                     row.put("name", rs.getString("name"));
                     row.put("purpose", rs.getString("purpose"));
                     row.put("baseAmount", rs.getString("base_amount"));
+                    row.put("targetMonth", rs.getString("target_month"));
                     row.put("currency", "BRL");
                     row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
                     row.put("archivedAt", rs.getTimestamp("archived_at") == null

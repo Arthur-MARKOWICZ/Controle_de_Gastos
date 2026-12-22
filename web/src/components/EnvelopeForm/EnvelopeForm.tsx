@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAuth } from "../../auth/auth-context";
 import { createApiClient, ApiError } from "../../lib/api";
 import { formatBRL, formatBRLInputMask, maskToPlain, subtractBRL } from "../../lib/money";
+import { currentMonthSaoPaulo } from "../../lib/dates";
 import { focusField } from "../../lib/form-errors";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -54,6 +55,7 @@ export function EnvelopeForm({
   const [purpose, setPurpose] = useState<EnvelopePurpose>(startingPurpose);
   const [amountMask, setAmountMask] = useState("");
   const [targetMask, setTargetMask] = useState("");
+  const [targetMonth, setTargetMonth] = useState("");
   const [dueMonth, setDueMonth] = useState("1");
   const [dueDay, setDueDay] = useState("10");
   const [fundingMode, setFundingMode] = useState<"MONTHLY" | "ONE_TIME">("MONTHLY");
@@ -104,6 +106,7 @@ export function EnvelopeForm({
       await api.createEnvelope({ name: name.trim(), purpose, baseAmount: { amount: plain, currency: "BRL" },
         wealthAllocation,
         ...(purpose === "SAVINGS_TARGET" ? { targetAmount: { amount: targetPlain, currency: "BRL" } } : {}),
+        ...(purpose === "SAVINGS_TARGET" && targetMonth ? { targetMonth } : {}),
         ...(purpose === "ANNUAL_EXPENSE" ? { annualAmount: { amount: targetPlain, currency: "BRL" }, dueMonth: Number(dueMonth), dueDay: Number(dueDay), fundingMode } : {}) });
       onSuccess();
     } catch (err) {
@@ -142,6 +145,7 @@ export function EnvelopeForm({
         </p>
       )}
       {purpose === "SAVINGS_TARGET" ? (
+        <>
         <Field
           id="envelope-target"
           label="Valor total da meta (BRL)"
@@ -156,6 +160,10 @@ export function EnvelopeForm({
             required
           />
         </Field>
+        <Field id="envelope-target-month" label="Prazo (opcional)" hint="Mês e ano (AAAA-MM) em que pretende alcançar o alvo.">
+          <input type="month" min={currentMonthSaoPaulo()} value={targetMonth} onChange={e => setTargetMonth(e.target.value)} />
+        </Field>
+        </>
       ) : purpose === "ANNUAL_EXPENSE" ? (
         <>
           <Field id="envelope-annual-amount" label="Valor anual (BRL)" error={fieldErrors.target ?? fieldErrors.amount}>

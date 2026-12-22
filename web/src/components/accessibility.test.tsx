@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AuthClient } from "../auth/auth-client";
 import { AgentsPage } from "./AgentsPage/AgentsPage";
 import { AuthScreen } from "./AuthScreen/AuthScreen";
+import { BalanceSimulation } from "./BalanceSimulation/BalanceSimulation";
 import { Dashboard } from "./Dashboard/Dashboard";
 import { HistoryPage } from "./HistoryPage/HistoryPage";
 import { ReportsPage } from "./ReportsPage/ReportsPage";
@@ -145,6 +146,11 @@ vi.mock("../lib/api", async (importOriginal) => {
       getEnvelopes: vi.fn().mockResolvedValue([envelope]),
       getExpenseSuggestions: vi.fn().mockResolvedValue({ asOf: "2026-11-27T12:00:00-03:00", items: [] }),
       downloadReport: vi.fn(),
+      projectBalance: vi.fn().mockResolvedValue({
+        savedAmount: "3000.00",
+        baseline: { monthlySurplus: "1416.66", freeAfterContributions: "1416.66", balance12: "19999.92", balance24: "36999.84", goals: [] },
+        scenario: { monthlySurplus: "1416.66", freeAfterContributions: "1416.66", balance12: "19999.92", balance24: "36999.84", goals: [] },
+      }),
       listAlerts: vi.fn().mockResolvedValue({ items: [] }),
       dismissAlert: vi.fn().mockResolvedValue(undefined),
       listPendingOccurrences: vi.fn().mockResolvedValue({ current: [], overdue: [] }),
@@ -236,6 +242,12 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
     renderInTheme(<AgentsPage client={agents} email="ana@example.com" initialCode="ABCD-2345" onLogout={vi.fn()} />, theme);
     await waitFor(() => expect(document.body.textContent).toContain("Cursor em notebook"));
     await waitFor(() => expect(document.body.textContent).toContain("Agentes conectados (1)"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais na simulação de cenários", async () => {
+    renderInTheme(<BalanceSimulation envelopes={[{ ...envelope, purpose: "LIMIT", role: "OWNER" } as never]} />, theme);
+    await waitFor(() => expect(document.body.textContent).toContain("19.999,92"));
     await expectNoAxeViolations();
   });
 });

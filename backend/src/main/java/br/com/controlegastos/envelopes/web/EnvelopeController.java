@@ -1,19 +1,24 @@
 package br.com.controlegastos.envelopes.web;
 
+import br.com.controlegastos.envelopes.application.AvailableBalanceQuery;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
+import br.com.controlegastos.envelopes.domain.SavingsDeadline;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.shared.money.Money;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,9 +40,14 @@ public class EnvelopeController {
     private final EnvelopeService envelopes;
     private final AuthenticationService authentication;
     private final PendingApprovalCounter pendingApprovals;
+    private final AvailableBalanceQuery balances;
+    private final Clock clock;
 
     EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication,
-                       PendingApprovalCounter pendingApprovals) {
+                       PendingApprovalCounter pendingApprovals, AvailableBalanceQuery balances,
+                       Clock clock) {
+        this.balances = balances;
+        this.clock = clock;
         this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.authentication = authentication;
@@ -71,10 +81,15 @@ public class EnvelopeController {
         Money baseAmount = purpose == EnvelopePurpose.ANNUAL_EXPENSE ? Money.zero() : moneyField(body, "baseAmount");
         Money targetAmount = body.has("targetAmount") ? moneyField(body, "targetAmount") : null;
         boolean wealthAllocation = optionalBooleanField(body, "wealthAllocation", false);
+        Optional<YearMonth> targetMonth = targetMonthField(body);
+        if (targetMonth != null && purpose != EnvelopePurpose.SAVINGS_TARGET) {
+            throw new IllegalArgumentException("Somente meta de acumulação pode ter prazo");
+        }
         Envelope created = purpose == EnvelopePurpose.ANNUAL_EXPENSE
                 ? envelopes.createAnnualExpense(name, moneyField(body, "annualAmount"), dueDateField(body),
                         fundingModeField(body), wealthAllocation)
-                : envelopes.create(name, purpose, baseAmount, targetAmount, wealthAllocation);
+                : envelopes.create(name, purpose, baseAmount, targetAmount, wealthAllocation,
+                        targetMonth == null ? null : targetMonth.orElse(null));
         YearMonth current = YearMonth.now(EnvelopeService.BUSINESS_ZONE);
         return toResponse(created, current);
     }
@@ -94,18 +109,23 @@ public class EnvelopeController {
         MonthDay dueDate = body.has("dueMonth") || body.has("dueDay") ? dueDateField(body) : null;
         AnnualExpenseFundingMode fundingMode = body.has("fundingMode") ? fundingModeField(body) : null;
         Boolean wealthAllocation = body.has("wealthAllocation") ? booleanField(body, "wealthAllocation") : null;
+        Optional<YearMonth> targetMonth = targetMonthField(body);
         // Validate no extra fields
         var fieldIt = body.properties().iterator();
         while (fieldIt.hasNext()) {
             String f = fieldIt.next().getKey();
             if (!List.of("name", "purpose", "baseAmount", "targetAmount", "annualAmount", "dueMonth", "dueDay",
-                    "fundingMode", "wealthAllocation", "version").contains(f)) {
+                    "fundingMode", "wealthAllocation", "targetMonth", "version").contains(f)) {
                 throw new IllegalArgumentException("Campo não permitido: " + f);
             }
         }
+        boolean annual = annualAmount != null || dueDate != null || fundingMode != null;
+        if (annual && targetMonth != null) {
+            throw new IllegalArgumentException("Somente meta de acumulação pode ter prazo");
+        }
         Envelope updated = annualAmount != null || dueDate != null || fundingMode != null
                 ? envelopes.updateAnnualExpense(id, version, name, annualAmount, dueDate, fundingMode, wealthAllocation)
-                : envelopes.update(id, version, name, purpose, baseAmount, targetAmount, wealthAllocation);
+                : envelopes.update(id, version, name, purpose, baseAmount, targetAmount, wealthAllocation, targetMonth);
         YearMonth current = YearMonth.now(EnvelopeService.BUSINESS_ZONE);
         return toResponse(updated, current);
     }
@@ -127,6 +147,25 @@ public class EnvelopeController {
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("O mês deve usar o formato YYYY-MM");
         }
+    }
+
+    /** Nulo: campo ausente; vazio: {@code ""} (remover). */
+    private Optional<YearMonth> targetMonthField(JsonNode body) {
+        if (!body.has("targetMonth")) return null;
+        String raw = textField(body, "targetMonth");
+        if (raw.isEmpty()) return Optional.empty();
+        if (!raw.matches("\\d{4}-\\d{2}")) throw new IllegalArgumentException("O mês deve usar o formato YYYY-MM");
+        return Optional.of(parseMonth(raw));
+    }
+
+    private DeadlineDTO deadlineOf(Envelope e) {
+        if (e.targetMonth() == null) return null;
+        LocalDate today = LocalDate.now(clock.withZone(EnvelopeService.BUSINESS_ZONE));
+        SavingsDeadline deadline = SavingsDeadline.of(e.targetMonth(), e.targetAmount(),
+                balances.availableFor(e, YearMonth.from(today)), today);
+        Money monthly = deadline.monthlyRequired();
+        return new DeadlineDTO(deadline.targetMonth().toString(), deadline.status().name(), deadline.monthsLeft(),
+                monthly == null ? null : new MoneyDTO(monthly.toPlainString(), monthly.currency()));
     }
 
     private String textField(JsonNode body, String field) {
@@ -231,7 +270,8 @@ public class EnvelopeController {
                 e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
                 profile == null ? null : profile.name(),
                 envelopes.isShared(e, currentUser),
-                role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0
+                role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0,
+                hideBalance ? null : deadlineOf(e)
         );
     }
 
@@ -240,13 +280,15 @@ public class EnvelopeController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopePurpose purpose,
             MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
-            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation) {}
+            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation,
+            @Schema(pattern = "^(\\d{4}-\\d{2})?$") String targetMonth) {}
 
     record UpdateEnvelopeBody(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long version,
             String name, EnvelopePurpose purpose,
             MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
-            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation) {}
+            Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation,
+            @Schema(pattern = "^(\\d{4}-\\d{2})?$") String targetMonth) {}
 
     record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
@@ -257,5 +299,8 @@ public class EnvelopeController {
                             boolean isNegative, String role, boolean wealthAllocation,
                             Instant createdAt, Instant archivedAt, long version, boolean system,
                             @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
-                            boolean shared, int pendingApprovalCount) {}
+                            boolean shared, int pendingApprovalCount,
+                            DeadlineDTO deadline) {}
+    record DeadlineDTO(String targetMonth, @Schema(allowableValues = {"OPEN", "REACHED", "OVERDUE"}) String status,
+                       int monthsLeft, MoneyDTO monthlyRequired) {}
 }
