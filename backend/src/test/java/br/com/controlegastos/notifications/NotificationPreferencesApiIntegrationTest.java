@@ -238,4 +238,30 @@ class NotificationPreferencesApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(login.getResponse().getContentAsByteArray()).get("accessToken").asString();
     }
+
+    @Test
+    @DisplayName("tipos novos começam desligados, são exportados e um cliente antigo não os apaga")
+    void subscriptionPreferencesSurviveOldClients() throws Exception {
+        String token = token("pref-assinaturas@example.com");
+        mockMvc.perform(get(PREFERENCES).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.priceIncrease").value(false))
+                .andExpect(jsonPath("$.billDue").value(false));
+
+        mockMvc.perform(put(PREFERENCES).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "dailyReminder", false, "negativeBalance", false, "sharedExpense", false,
+                                "reminderTime", "20:00", "billDue", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priceIncrease").value(false))
+                .andExpect(jsonPath("$.billDue").value(true));
+        save(token, true, false, false, "21:00")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dailyReminder").value(true))
+                .andExpect(jsonPath("$.billDue").value(true));
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.notificationPreferences.priceIncrease").value(false))
+                .andExpect(jsonPath("$.notificationPreferences.billDue").value(true));
+    }
 }

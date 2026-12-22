@@ -34,9 +34,9 @@ const phosphorImports = sources
   .filter((name) => name !== "");
 
 describe("8.4 ícones do primeiro corte", () => {
-  it("usa só os cinco ícones do corte", () => {
+  it("usa só os ícones previstos", () => {
     expect(new Set(phosphorImports)).toEqual(
-      new Set(["House", "Wallet", "Plus", "WarningCircle"]),
+      new Set(["House", "Wallet", "Repeat", "Plus", "WarningCircle"]),
     );
   });
 
@@ -66,7 +66,7 @@ describe("8.4 ícones do primeiro corte", () => {
 
   it("todo ícone desenhado é decorativo para o leitor de tela", () => {
     const usos = sources.flatMap(({ code }) =>
-      Array.from(code.matchAll(/<(House|Wallet|Plus|WarningCircle)\b[^>]*>/g)).map((m) => m[0]),
+      Array.from(code.matchAll(/<(House|Wallet|Repeat|Plus|WarningCircle)\b[^>]*>/g)).map((m) => m[0]),
     );
     expect(usos.length).toBeGreaterThan(0);
     for (const uso of usos) expect(uso).toMatch(/aria-hidden/);

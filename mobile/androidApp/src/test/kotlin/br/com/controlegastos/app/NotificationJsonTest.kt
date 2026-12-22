@@ -36,10 +36,13 @@ class NotificationJsonTest {
     }
 
     @Test
-    fun `salvar envia so os quatro campos do contrato`() {
+    fun `salvar envia so os seis campos do contrato`() {
         val json = JSONObject(notificationPreferencesJson(NotificationPreferencesView(true, true, true, "20:00")))
 
-        assertEquals(setOf("dailyReminder", "negativeBalance", "sharedExpense", "reminderTime"), json.keys().asSequence().toSet())
+        assertEquals(
+            setOf("dailyReminder", "negativeBalance", "sharedExpense", "reminderTime", "priceIncrease", "billDue"),
+            json.keys().asSequence().toSet(),
+        )
     }
 
     @Test
@@ -76,5 +79,22 @@ class NotificationJsonTest {
     @Test
     fun `resposta de hoje sem o campo falha com JSONException`() {
         assertFailsWith<JSONException> { readHasExpense(JSONObject("""{"date": "2026-11-24"}""")) }
+    }
+
+    @Test
+    fun `le e grava os tipos novos, desligados quando a API nao os envia`() {
+        val body = JSONObject(
+            """{"dailyReminder": false, "negativeBalance": false, "sharedExpense": false, "reminderTime": "20:00",
+                "priceIncrease": true, "billDue": true}""",
+        )
+        val preferences = readNotificationPreferences(body)
+
+        assertTrue(preferences.priceIncrease)
+        assertTrue(preferences.billDue)
+        assertTrue(JSONObject(notificationPreferencesJson(preferences)).getBoolean("billDue"))
+        val old = readNotificationPreferences(
+            JSONObject("""{"dailyReminder": false, "negativeBalance": false, "sharedExpense": false, "reminderTime": "20:00"}"""),
+        )
+        assertFalse(old.priceIncrease || old.billDue)
     }
 }

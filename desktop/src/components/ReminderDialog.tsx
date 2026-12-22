@@ -7,6 +7,11 @@ import styles from "./ReminderDialog.module.css";
 const pad = (value: number) => String(value).padStart(2, "0");
 const TIMES = Array.from({ length: 96 }, (_, i) => `${pad(Math.floor(i / 4))}:${pad((i % 4) * 15)}`);
 
+const ALERT_TYPES = [
+  ["priceIncrease", "Reajuste de assinatura"],
+  ["billDue", "Conta a vencer"],
+] as const;
+
 type Props = {
   onClose: () => void;
   /** Preferências salvas na API, para o app reagendar o lembrete. */
@@ -114,6 +119,19 @@ export function ReminderDialog({ onClose, onSaved }: Props) {
               </select>
             </label>
             <p className={styles.hint}>Horário de Brasília, o mesmo da web e do celular.</p>
+
+            {ALERT_TYPES.map(([field, label]) => (
+              <label className={styles.toggle} key={field}>
+                <input
+                  type="checkbox"
+                  checked={preferences[field]}
+                  disabled={pending}
+                  onChange={(event) => void save({ ...preferences, [field]: event.target.checked })}
+                />
+                {label}
+              </label>
+            ))}
+            <p className={styles.hint}>Estes dois avisos aparecem na Visão geral.</p>
 
             {denied ? (
               <p className={styles.warning}>

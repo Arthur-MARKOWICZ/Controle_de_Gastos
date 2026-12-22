@@ -314,6 +314,38 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/subscriptions/suggestions/dismiss:
+    post:
+      tags:
+      - subscription-controller
+      operationId: dismissSuggestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/subscriptions/suggestions/accept:
+    post:
+      tags:
+      - subscription-controller
+      operationId: acceptSuggestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RecurringEntryResponse"
   /api/v1/recurring-occurrences/{occurrenceId}/discard:
     post:
       tags:
@@ -1294,6 +1326,48 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/TimelinePageResponse"
+  /api/v1/subscriptions:
+    get:
+      tags:
+      - subscription-controller
+      operationId: subscriptions
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SubscriptionListResponse"
+  /api/v1/subscriptions/suggestions:
+    get:
+      tags:
+      - subscription-controller
+      operationId: subscriptionSuggestions
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SubscriptionSuggestionListResponse"
+  /api/v1/subscriptions/calendar:
+    get:
+      tags:
+      - subscription-controller
+      operationId: billCalendar
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BillCalendarResponse"
   /api/v1/reports/limit-spending-pace:
     get:
       tags:
@@ -1984,6 +2058,10 @@ components:
           type: boolean
         reminderTime:
           type: string
+        priceIncrease:
+          type: boolean
+        billDue:
+          type: boolean
     PreferencesResponse:
       type: object
       properties:
@@ -1995,6 +2073,10 @@ components:
           type: boolean
         reminderTime:
           type: string
+        priceIncrease:
+          type: boolean
+        billDue:
+          type: boolean
     JsonNode: {}
     IncomeResponse:
       type: object
@@ -2827,6 +2909,93 @@ components:
           $ref: "#/components/schemas/Dto"
         balance:
           $ref: "#/components/schemas/Dto"
+    SubscriptionItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        envelopeId:
+          type: string
+          format: uuid
+        envelopeName:
+          type: string
+        description:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Dto"
+        dayOfMonth:
+          type: integer
+          format: int32
+        active:
+          type: boolean
+        nextDueDate:
+          type: string
+        priceIncrease:
+          $ref: "#/components/schemas/SubscriptionPriceIncrease"
+    SubscriptionListResponse:
+      type: object
+      properties:
+        monthlyTotal:
+          $ref: "#/components/schemas/Dto"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubscriptionItem"
+    SubscriptionPriceIncrease:
+      type: object
+      properties:
+        previousAmount:
+          $ref: "#/components/schemas/Dto"
+        newAmount:
+          $ref: "#/components/schemas/Dto"
+    SubscriptionSuggestion:
+      type: object
+      properties:
+        envelopeId:
+          type: string
+          format: uuid
+        envelopeName:
+          type: string
+        description:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Dto"
+        dayOfMonth:
+          type: integer
+          format: int32
+    SubscriptionSuggestionListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubscriptionSuggestion"
+    BillCalendarResponse:
+      type: object
+      properties:
+        month:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillItem"
+    BillItem:
+      type: object
+      properties:
+        date:
+          type: string
+        title:
+          type: string
+        envelopeId:
+          type: string
+          format: uuid
+        envelopeName:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Dto"
+        status:
+          type: string
     LimitSpendingPaceRow:
       type: object
       properties:

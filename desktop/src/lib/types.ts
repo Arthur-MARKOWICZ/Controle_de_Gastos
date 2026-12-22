@@ -65,7 +65,38 @@ export type NotificationPreferences = {
   dailyReminder: boolean;
   negativeBalance: boolean;
   sharedExpense: boolean;
+  priceIncrease: boolean;
+  billDue: boolean;
   reminderTime: string;
+};
+
+/** Assinaturas e contas do mês (ADR-0043). */
+export type Subscription = {
+  id: string;
+  envelopeId: string;
+  envelopeName: string;
+  description: string | null;
+  amount: MoneyDTO;
+  dayOfMonth: number;
+  active: boolean;
+  nextDueDate: string | null;
+  priceIncrease: { previousAmount: MoneyDTO; newAmount: MoneyDTO } | null;
+};
+export type SubscriptionList = { monthlyTotal: MoneyDTO; items: Subscription[] };
+export type SubscriptionSuggestion = {
+  envelopeId: string;
+  envelopeName: string;
+  description: string;
+  amount: MoneyDTO;
+  dayOfMonth: number;
+};
+export type Bill = {
+  date: string;
+  title: string;
+  envelopeId: string;
+  envelopeName: string;
+  amount: MoneyDTO;
+  status: "PAID" | "PENDING" | "SKIPPED" | "SCHEDULED";
 };
 
 export type Alert = {

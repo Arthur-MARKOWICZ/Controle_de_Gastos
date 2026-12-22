@@ -68,6 +68,9 @@ internal fun MoreScreen(
                     NavigationRow("Gastos anuais", "Provisões que vencem uma vez por ano") {
                         onOpen(Route.AnnualExpenses)
                     }
+                    NavigationRow("Assinaturas", "Custo mensal e contas a vencer") {
+                        onOpen(Route.Subscriptions)
+                    }
                     NavigationRow("Relatórios", "Exportar o período em planilha") { onOpen(Route.Reports) }
                 }
             }
@@ -191,6 +194,18 @@ internal fun DailyReminderCard(reminder: ReminderSettingsController) {
                 }
                 Switch(checked = state.enabled, onCheckedChange = null)
             }
+            AlertToggle(
+                "Reajuste de assinatura",
+                "Quando você confirma uma assinatura por um valor maior.",
+                state.preferences?.priceIncrease == true,
+                state.preferences != null && !state.busy,
+            ) { enabled -> run { reminder.setPriceIncrease(enabled) } }
+            AlertToggle(
+                "Conta a vencer",
+                "Na véspera de uma recorrência de despesa ou gasto anual.",
+                state.preferences?.billDue == true,
+                state.preferences != null && !state.busy,
+            ) { enabled -> run { reminder.setBillDue(enabled) } }
             Box {
                 TextButton(
                     onClick = { choosingTime = true },
@@ -291,5 +306,19 @@ internal fun IncomeHistoryScreen(gateway: IncomeGateway) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AlertToggle(title: String, hint: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

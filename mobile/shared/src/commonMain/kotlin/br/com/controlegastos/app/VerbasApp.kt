@@ -448,6 +448,7 @@ private fun SignedInApp(
                             onSignOut()
                         },
                     )
+                    Route.Subscriptions -> SubscriptionsScreen(gateways.subscriptions, currentMonth)
                     Route.Reports -> ReportsScreen(
                         gateway = gateways.reports,
                         currentMonth = currentMonth,

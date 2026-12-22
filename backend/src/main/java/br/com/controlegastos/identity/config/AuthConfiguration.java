@@ -1,5 +1,6 @@
 package br.com.controlegastos.identity.config;
 
+import br.com.controlegastos.identity.application.PremiumAccess;
 import br.com.controlegastos.identity.infrastructure.TotpSecretCipher;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -33,6 +34,12 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 @Configuration
 class AuthConfiguration {
+
+    /** Sem plano pago ainda: a issue de monetização troca só esta implementação (ADR-0043). */
+    @Bean
+    PremiumAccess premiumAccess() {
+        return userId -> true;
+    }
 
     private final byte[] generatedJwtSecret = generatedSecret();
     private final byte[] generatedTotpEncryptionKey = generatedSecret();

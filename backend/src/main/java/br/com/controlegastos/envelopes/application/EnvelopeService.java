@@ -120,6 +120,18 @@ public class EnvelopeService {
         return envelopes.findVisibleByUserId(userId);
     }
 
+    /** Sem sessão: verbas de gasto anual de todas as contas, para o job de vencimento. */
+    @Transactional(readOnly = true)
+    public List<Envelope> listAllActiveAnnualExpenses() {
+        return envelopes.findByPurposeAndArchivedAtIsNull(EnvelopePurpose.ANNUAL_EXPENSE);
+    }
+
+    /** Sem sessão: verbas das recorrências que vencem, para o job de vencimento. */
+    @Transactional(readOnly = true)
+    public List<Envelope> listByIds(java.util.Collection<UUID> ids) {
+        return envelopes.findAllById(ids);
+    }
+
     @Transactional(readOnly = true)
     public List<Envelope> listVisibleIncludingArchived() {
         return envelopes.findVisibleIncludingArchivedByUserId(authentication.currentUserId());

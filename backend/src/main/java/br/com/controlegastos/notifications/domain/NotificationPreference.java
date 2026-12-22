@@ -32,6 +32,12 @@ public class NotificationPreference {
     @Column(name = "shared_expense", nullable = false)
     private boolean sharedExpense;
 
+    @Column(name = "price_increase", nullable = false)
+    private boolean priceIncrease;
+
+    @Column(name = "bill_due", nullable = false)
+    private boolean billDue;
+
     @Column(name = "reminder_time", nullable = false)
     private LocalTime reminderTime;
 
@@ -64,6 +70,12 @@ public class NotificationPreference {
         this.updatedAt = Objects.requireNonNull(now);
     }
 
+    /** Nulo mantém o valor atual: cliente antigo não conhece estes tipos. */
+    public void updateSubscriptionAlerts(Boolean priceIncrease, Boolean billDue) {
+        if (priceIncrease != null) this.priceIncrease = priceIncrease;
+        if (billDue != null) this.billDue = billDue;
+    }
+
     /**
      * Ao ativar ou mudar o horário depois do horário de hoje, o dia atual conta como
      * já lembrado: o primeiro lembrete sai no próximo horário, não na rodada seguinte.
@@ -80,6 +92,8 @@ public class NotificationPreference {
         return switch (type) {
             case NEGATIVE_BALANCE -> negativeBalance;
             case SHARED_EXPENSE, EXPENSE_PENDING_APPROVAL -> sharedExpense;
+            case PRICE_INCREASE -> priceIncrease;
+            case BILL_DUE -> billDue;
         };
     }
 
@@ -97,6 +111,14 @@ public class NotificationPreference {
 
     public boolean sharedExpense() {
         return sharedExpense;
+    }
+
+    public boolean priceIncrease() {
+        return priceIncrease;
+    }
+
+    public boolean billDue() {
+        return billDue;
     }
 
     public LocalTime reminderTime() {

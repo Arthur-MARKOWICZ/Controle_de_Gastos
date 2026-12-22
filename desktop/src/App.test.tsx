@@ -67,13 +67,13 @@ describe("5.3 restauração de sessão no arranque", () => {
 });
 
 describe("6.1 chrome e navegação da janela autenticada", () => {
-  it("a navegação lista Visão geral e Verbas e anuncia a tela atual", async () => {
+  it("a navegação lista os destinos e anuncia a tela atual", async () => {
     montar();
     await screen.findByRole("heading", { name: "Visão geral" });
 
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     const destinos = Array.from(nav.querySelectorAll("button")).map((b) => b.textContent);
-    expect(destinos).toEqual(["Visão geral", "Verbas"]);
+    expect(destinos).toEqual(["Visão geral", "Verbas", "Assinaturas"]);
 
     expect(screen.getByRole("button", { name: "Visão geral" })).toHaveAttribute(
       "aria-current",

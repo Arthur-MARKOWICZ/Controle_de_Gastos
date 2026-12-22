@@ -42,6 +42,8 @@ describe("service worker", () => {
     [{ category: "SHARED_EXPENSE", purpose: "GOAL", path: "/" }, "Novo gasto em verba compartilhada do tipo Meta"],
     [{ category: "NEGATIVE_BALANCE", purpose: "SAVINGS_TARGET", path: "/" }, "Você tem um alerta de verba do tipo Meta de poupança"],
     [{ category: "DAILY_REMINDER", path: "/" }, "Nenhum lançamento hoje"],
+    [{ category: "PRICE_INCREASE", purpose: "LIMIT", path: "/" }, expect.stringMatching(/reajuste/i)],
+    [{ category: "BILL_DUE", purpose: "ANNUAL_EXPENSE", path: "/" }, expect.stringMatching(/conta a vencer/i)],
   ])("monta o texto localmente a partir de %o", async (payload, body) => {
     const { listeners, showNotification } = loadWorker();
 

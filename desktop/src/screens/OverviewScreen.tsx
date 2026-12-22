@@ -183,16 +183,7 @@ export function OverviewScreen({
               <li className={styles.alert} key={alert.id}>
                 <WarningCircle className={styles.alertIcon} size={20} aria-hidden />
                 <span className={styles.alertText}>
-                  {alert.type === "SHARED_EXPENSE" ? (
-                    <>
-                      Novo gasto em verba compartilhada: {alert.envelopeName} ({alert.referenceMonth}).
-                    </>
-                  ) : (
-                    <>
-                      A verba {alert.envelopeName} está com saldo negativo em{" "}
-                      {alert.referenceMonth}.
-                    </>
-                  )}
+                  {alertText(alert)}
                 </span>
                 <button
                   className={styles.alertAction}
@@ -217,4 +208,18 @@ export function OverviewScreen({
       {toast}
     </div>
   );
+}
+
+function alertText({ type, envelopeName, referenceMonth }: Alert): string {
+  const where = `${envelopeName} (${referenceMonth})`;
+  switch (type) {
+    case "SHARED_EXPENSE":
+      return `Novo gasto em verba compartilhada: ${where}.`;
+    case "PRICE_INCREASE":
+      return `Reajuste em uma assinatura da verba ${where}.`;
+    case "BILL_DUE":
+      return `Conta a vencer na verba ${where}.`;
+    default:
+      return `A verba ${envelopeName} está com saldo negativo em ${referenceMonth}.`;
+  }
 }

@@ -5,6 +5,7 @@ import br.com.controlegastos.notifications.domain.AlertType;
 import br.com.controlegastos.notifications.domain.InAppAlert;
 import br.com.controlegastos.notifications.infrastructure.InAppAlertRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
@@ -84,6 +85,28 @@ public class AlertService {
         InAppAlert alert = alerts.save(InAppAlert.expensePendingApproval(ownerId, envelopeId, envelopeName, month, now));
         events.publishEvent(new AlertRaised(ownerId, AlertType.EXPENSE_PENDING_APPROVAL, envelopePurpose));
         log.info("expense_pending_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
+    }
+
+    /** Sem valor nem descrição; o opt-in é verificado por quem chama (ADR-0043). */
+    @Transactional
+    public void onPriceIncrease(UUID ownerId, UUID envelopeId, String envelopeName, String envelopePurpose,
+                                YearMonth month, Instant now) {
+        InAppAlert alert = alerts.save(InAppAlert.priceIncrease(ownerId, envelopeId, envelopeName, month, now));
+        events.publishEvent(new AlertRaised(ownerId, AlertType.PRICE_INCREASE, envelopePurpose));
+        log.info("price_increase_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
+    }
+
+    /** Um por conta a pagar e vencimento (ADR-0043). */
+    @Transactional
+    public void onBillDue(UUID ownerId, UUID sourceId, LocalDate dueDate, UUID envelopeId, String envelopeName,
+                          String envelopePurpose, Instant now) {
+        UUID alertId = UUID.randomUUID();
+        if (alerts.insertBillDue(alertId, ownerId, envelopeId, envelopeName, dueDate.withDayOfMonth(1), now,
+                sourceId, dueDate) == 0) {
+            return;
+        }
+        events.publishEvent(new AlertRaised(ownerId, AlertType.BILL_DUE, envelopePurpose));
+        log.info("bill_due_alert_created alertId={} envelopeId={} ownerId={}", alertId, envelopeId, ownerId);
     }
 
     @Transactional(readOnly = true)

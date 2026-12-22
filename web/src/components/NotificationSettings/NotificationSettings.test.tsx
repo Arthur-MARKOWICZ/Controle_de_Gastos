@@ -10,6 +10,8 @@ const DEFAULTS: NotificationPreferencesDTO = {
   dailyReminder: false,
   negativeBalance: false,
   sharedExpense: false,
+  priceIncrease: false,
+  billDue: false,
   reminderTime: "20:00",
 };
 
@@ -48,6 +50,22 @@ describe("NotificationSettings", () => {
     expect((screen.getByRole("checkbox", { name: /verba compartilhada/i }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText(/Horário do lembrete/i) as HTMLSelectElement).value).toBe("20:00");
     expect(screen.getByText(/não mostram nomes de verbas nem valores/i)).toBeTruthy();
+  });
+
+  it.each([
+    [/reajuste/i, "priceIncrease"],
+    [/conta a vencer/i, "billDue"],
+  ] as const)("o tipo %s começa desligado e pode ser ligado e desligado", async (name, field) => {
+    const { api } = setup();
+    const toggle = (await screen.findByRole("checkbox", { name })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.updateNotificationPreferences).toHaveBeenLastCalledWith({ ...DEFAULTS, [field]: true }));
+    await waitFor(() => expect((screen.getByRole("checkbox", { name }) as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+
+    await waitFor(() => expect(api.updateNotificationPreferences).toHaveBeenLastCalledWith(DEFAULTS));
   });
 
   it("ativa o lembrete e escolhe o horário, salvando na API", async () => {

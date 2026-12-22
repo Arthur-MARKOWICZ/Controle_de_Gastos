@@ -14,6 +14,12 @@ A API SHALL devolver, para um mês `AAAA-MM`, as contas das verbas próprias nã
 - **WHEN** a pessoa consulta o calendário do mês atual
 - **THEN** elas aparecem como `PAID`, `PENDING` e `SCHEDULED`
 
+#### Scenario: Pagamento excluído
+- **GIVEN** uma ocorrência confirmada cujo lançamento foi depois excluído
+- **WHEN** a pessoa consulta o calendário do mês
+- **THEN** a conta aparece como `SKIPPED`, com o valor sugerido, e não entra na comparação de reajuste
+- **AND** se a recorrência também foi excluída, a conta não aparece
+
 #### Scenario: Mês futuro
 - **GIVEN** uma recorrência ativa no dia 31 e um gasto anual com vencimento em fevereiro
 - **WHEN** a pessoa consulta 2027-02

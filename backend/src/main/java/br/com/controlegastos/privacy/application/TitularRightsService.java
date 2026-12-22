@@ -37,6 +37,7 @@ public class TitularRightsService {
         payload.put("ledgerEntryRevisions", exportLedgerRevisions(userId));
         payload.put("recurringEntries", exportRecurringEntries(userId));
         payload.put("recurringOccurrences", exportRecurringOccurrences(userId));
+        payload.put("subscriptionSuggestionDismissals", exportSubscriptionDismissals(userId));
         payload.put("notificationPreferences", exportNotificationPreferences(userId));
         payload.put("webPushSubscriptions", exportWebPushSubscriptions(userId));
         payload.put("stockLots", exportStockLots(userId));
@@ -193,10 +194,30 @@ public class TitularRightsService {
                 userId);
     }
 
+    /** Sugestões de assinatura ignoradas (ADR-0043); a exclusão vem em cascata com a verba. */
+    private List<Map<String, Object>> exportSubscriptionDismissals(UUID userId) {
+        return jdbc.query(
+                """
+                SELECT d.envelope_id, d.description_key, d.created_at
+                FROM subscription_suggestion_dismissal d
+                JOIN envelope e ON e.id = d.envelope_id
+                WHERE e.owner_id = ?
+                ORDER BY d.created_at
+                """,
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("envelopeId", rs.getObject("envelope_id", UUID.class).toString());
+                    row.put("descriptionKey", rs.getString("description_key"));
+                    row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
+                    return row;
+                },
+                userId);
+    }
+
     private Map<String, Object> exportNotificationPreferences(UUID userId) {
         List<Map<String, Object>> rows = jdbc.query(
                 """
-                SELECT daily_reminder, negative_balance, shared_expense,
+                SELECT daily_reminder, negative_balance, shared_expense, price_increase, bill_due,
                        to_char(reminder_time, 'HH24:MI') AS reminder_time, last_reminder_date, updated_at
                 FROM notification_preference
                 WHERE user_id = ?
@@ -206,6 +227,8 @@ public class TitularRightsService {
                     row.put("dailyReminder", rs.getBoolean("daily_reminder"));
                     row.put("negativeBalance", rs.getBoolean("negative_balance"));
                     row.put("sharedExpense", rs.getBoolean("shared_expense"));
+                    row.put("priceIncrease", rs.getBoolean("price_increase"));
+                    row.put("billDue", rs.getBoolean("bill_due"));
                     row.put("reminderTime", rs.getString("reminder_time"));
                     row.put("lastReminderDate", rs.getDate("last_reminder_date") == null
                             ? null

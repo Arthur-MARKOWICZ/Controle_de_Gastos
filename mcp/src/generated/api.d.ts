@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions/suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/suggestions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recurring-occurrences/{occurrenceId}/discard": {
         parameters: {
             query?: never;
@@ -836,6 +868,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["subscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["subscriptionSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/limit-spending-pace": {
         parameters: {
             query?: never;
@@ -1389,12 +1469,16 @@ export interface components {
             negativeBalance?: boolean;
             sharedExpense?: boolean;
             reminderTime?: string;
+            priceIncrease?: boolean;
+            billDue?: boolean;
         };
         PreferencesResponse: {
             dailyReminder?: boolean;
             negativeBalance?: boolean;
             sharedExpense?: boolean;
             reminderTime?: string;
+            priceIncrease?: boolean;
+            billDue?: boolean;
         };
         JsonNode: unknown;
         IncomeResponse: {
@@ -1806,6 +1890,53 @@ export interface components {
             income?: components["schemas"]["Dto"];
             expenses?: components["schemas"]["Dto"];
             balance?: components["schemas"]["Dto"];
+        };
+        SubscriptionItem: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            envelopeName?: string;
+            description?: string;
+            amount?: components["schemas"]["Dto"];
+            /** Format: int32 */
+            dayOfMonth?: number;
+            active?: boolean;
+            nextDueDate?: string;
+            priceIncrease?: components["schemas"]["SubscriptionPriceIncrease"];
+        };
+        SubscriptionListResponse: {
+            monthlyTotal?: components["schemas"]["Dto"];
+            items?: components["schemas"]["SubscriptionItem"][];
+        };
+        SubscriptionPriceIncrease: {
+            previousAmount?: components["schemas"]["Dto"];
+            newAmount?: components["schemas"]["Dto"];
+        };
+        SubscriptionSuggestion: {
+            /** Format: uuid */
+            envelopeId?: string;
+            envelopeName?: string;
+            description?: string;
+            amount?: components["schemas"]["Dto"];
+            /** Format: int32 */
+            dayOfMonth?: number;
+        };
+        SubscriptionSuggestionListResponse: {
+            items?: components["schemas"]["SubscriptionSuggestion"][];
+        };
+        BillCalendarResponse: {
+            month?: string;
+            items?: components["schemas"]["BillItem"][];
+        };
+        BillItem: {
+            date?: string;
+            title?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            envelopeName?: string;
+            amount?: components["schemas"]["Dto"];
+            status?: string;
         };
         LimitSpendingPaceRow: {
             /** Format: uuid */
@@ -2449,6 +2580,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EnvelopeResponse"];
+                };
+            };
+        };
+    };
+    dismissSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    acceptSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecurringEntryResponse"];
                 };
             };
         };
@@ -3637,6 +3814,68 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TimelinePageResponse"];
+                };
+            };
+        };
+    };
+    subscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubscriptionListResponse"];
+                };
+            };
+        };
+    };
+    subscriptionSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubscriptionSuggestionListResponse"];
+                };
+            };
+        };
+    };
+    billCalendar: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BillCalendarResponse"];
                 };
             };
         };

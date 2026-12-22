@@ -25,12 +25,17 @@ A API SHALL listar, para a pessoa autenticada, as recorrências `EXPENSE` não e
 - **THEN** a API responde 401
 
 ### Requirement: Detecção de cobranças repetidas
-A API SHALL sugerir assinatura quando gastos do próprio dono, na mesma verba própria e com a mesma descrição (ignorando caixa, acentos e espaços repetidos), aparecerem exatamente uma vez em cada um de pelo menos 3 meses seguidos, o último no mês atual ou no anterior, com dias a até 5 de distância e valores consecutivos variando no máximo 20%. Só os últimos 6 meses contam.
+A API SHALL sugerir assinatura quando gastos do próprio dono, na mesma verba própria e com a mesma descrição (ignorando caixa, acentos e espaços repetidos), aparecerem exatamente uma vez em cada um de pelo menos 3 meses seguidos, o último no mês atual ou no anterior, com no máximo 5 dias de distância entre quaisquer dias do grupo (contando a virada do mês como um ciclo de 31 dias) e valores consecutivos variando no máximo 20%. Só os últimos 6 meses contam.
 
 #### Scenario: Três meses seguidos geram sugestão
 - **GIVEN** gastos "Netflix" de "39.90" em 10/10, 11/11 e 10/12
 - **WHEN** a pessoa consulta as sugestões em 2026-12-22
 - **THEN** há uma sugestão "Netflix" de "39.90" no dia 10
+
+#### Scenario: Virada do mês
+- **GIVEN** gastos "Netflix" de "39.90" em 30/10, 30/11 e 02/12
+- **WHEN** a pessoa consulta as sugestões em 2026-12-22
+- **THEN** há uma sugestão "Netflix" no dia 2
 
 #### Scenario: Compra frequente não é assinatura
 - **GIVEN** três gastos "Mercado" em cada um dos últimos três meses

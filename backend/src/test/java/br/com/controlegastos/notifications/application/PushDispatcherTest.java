@@ -1,5 +1,7 @@
 package br.com.controlegastos.notifications.application;
 
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -198,5 +200,23 @@ class PushDispatcherTest {
         key[0] = 4;
         return WebPushSubscription.create(OWNER, endpoint, Base64.getUrlEncoder().withoutPadding().encodeToString(key),
                 Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]), NOW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AlertType.class, names = {"PRICE_INCREASE", "BILL_DUE"})
+    @DisplayName("os tipos novos vão por push com payload mínimo")
+    void subscriptionAlertsUseMinimalPayload(AlertType type) {
+        NotificationPreference preference = NotificationPreference.defaults(OWNER, NOW);
+        preference.updateSubscriptionAlerts(true, true);
+        when(preferences.findById(OWNER)).thenReturn(Optional.of(preference));
+        when(subscriptions.findByUserId(OWNER)).thenReturn(List.of(first));
+        when(sender.send(any(), anyString())).thenReturn(WebPushSender.Outcome.DELIVERED);
+
+        dispatcher().alert(OWNER, type, "LIMIT");
+
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(sender).send(any(), payload.capture());
+        assertThat(payload.getValue())
+                .isEqualTo("{\"category\":\"" + type.name() + "\",\"purpose\":\"LIMIT\",\"path\":\"/\"}");
     }
 }

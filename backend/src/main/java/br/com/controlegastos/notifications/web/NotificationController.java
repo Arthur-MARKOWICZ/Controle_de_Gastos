@@ -32,7 +32,8 @@ class NotificationController {
     PreferencesResponse update(@RequestBody PreferencesRequest request) {
         return PreferencesResponse.from(preferences.update(
                 required(request.dailyReminder()), required(request.negativeBalance()),
-                required(request.sharedExpense()), time(request.reminderTime())));
+                required(request.sharedExpense()), time(request.reminderTime()),
+                request.priceIncrease(), request.billDue()));
     }
 
     @GetMapping("/today")
@@ -60,14 +61,15 @@ class NotificationController {
     }
 
     record PreferencesRequest(Boolean dailyReminder, Boolean negativeBalance, Boolean sharedExpense,
-                              String reminderTime) {
+                              String reminderTime, Boolean priceIncrease, Boolean billDue) {
     }
 
     record PreferencesResponse(boolean dailyReminder, boolean negativeBalance, boolean sharedExpense,
-                               String reminderTime) {
+                               String reminderTime, boolean priceIncrease, boolean billDue) {
         static PreferencesResponse from(NotificationPreference preference) {
             return new PreferencesResponse(preference.dailyReminder(), preference.negativeBalance(),
-                    preference.sharedExpense(), preference.reminderTime().format(HOUR_MINUTE));
+                    preference.sharedExpense(), preference.reminderTime().format(HOUR_MINUTE),
+                    preference.priceIncrease(), preference.billDue());
         }
     }
 
