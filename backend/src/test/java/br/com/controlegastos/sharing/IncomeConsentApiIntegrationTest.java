@@ -40,6 +40,38 @@ class IncomeConsentApiIntegrationTest extends AbstractSharedEnvelopeApiTest {
     }
 
     @Test
+    @DisplayName("GET lê o consentimento atual do próprio usuário (participante e dono); padrão é desligado")
+    void leConsentimentoProprio() throws Exception {
+        String[] t = new String[2];
+        String env = shared("ic-get-dono@example.com", "ic-get-b@example.com", t);
+
+        getAs(t[1], envelopePath(env, "/participants/me/income-consent")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.useInSplit").value(false)).andExpect(jsonPath("$.showAmount").value(false));
+
+        consent(t[1], env, true, true).andExpect(status().isOk());
+        consent(t[0], env, true, false).andExpect(status().isOk());
+
+        getAs(t[1], envelopePath(env, "/participants/me/income-consent")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.useInSplit").value(true)).andExpect(jsonPath("$.showAmount").value(true));
+        getAs(t[0], envelopePath(env, "/participants/me/income-consent")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.useInSplit").value(true)).andExpect(jsonPath("$.showAmount").value(false));
+    }
+
+    @Test
+    @DisplayName("GET do consentimento: terceiro 403/404 e sem sessão 401")
+    void leConsentimentoTerceiroESemSessao() throws Exception {
+        String[] t = new String[2];
+        String env = shared("ic-gt-dono@example.com", "ic-gt-b@example.com", t);
+        String stranger = verifiedToken("ic-gt-estranho@example.com");
+
+        assertThat(getAs(stranger, envelopePath(env, "/participants/me/income-consent"))
+                .andReturn().getResponse().getStatus()).isIn(403, 404);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get(envelopePath(env, "/participants/me/income-consent")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("exibir sem usar é 400 INVALID_REQUEST")
     void exibirSemUsar() throws Exception {
         String[] t = new String[2];

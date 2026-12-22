@@ -82,6 +82,10 @@ data class EnvelopeView(
     val system: Boolean = false,
     /** Perfil de quem participa da verba (nulo para o proprietário). */
     val participantProfile: ParticipantProfile? = null,
+    /** Verba com participantes (ou da qual a pessoa participa). */
+    val shared: Boolean = false,
+    /** Gastos aguardando aprovação; só o proprietário recebe valor diferente de zero. */
+    val pendingApprovalCount: Int = 0,
 ) {
     /** Saldo negativo que merece destaque de estouro; na verba de sistema ele é o normal. */
     val overspent: Boolean get() = isNegative && !system

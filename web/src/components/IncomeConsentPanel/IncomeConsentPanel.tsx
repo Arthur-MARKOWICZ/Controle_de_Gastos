@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, type ApiClient, type IncomeConsentDTO } from "../../lib/api";
 import { Notice } from "../ui/Notice";
 import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.css";
@@ -12,6 +12,18 @@ export function IncomeConsentPanel({ client, envelopeId, initial }: Props) {
   const [consent, setConsent] = useState<IncomeConsentDTO>(initial ?? { useInSplit: false, showAmount: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // O estado salvo pertence ao próprio usuário (dono ou participante); sem ele a caixa mentiria "desmarcada".
+  useEffect(() => {
+    if (initial) return;
+    let active = true;
+    client.getIncomeConsent(envelopeId)
+      .then((saved) => active && setConsent(saved))
+      .catch(() => active && setError("Não foi possível carregar o consentimento."));
+    return () => {
+      active = false;
+    };
+  }, [client, envelopeId, initial]);
 
   async function change(next: IncomeConsentDTO) {
     const previous = consent;

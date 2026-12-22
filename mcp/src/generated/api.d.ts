@@ -139,7 +139,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getConsent"];
         put: operations["putConsent"];
         post?: never;
         delete?: never;
@@ -1461,6 +1461,9 @@ export interface components {
             system?: boolean;
             /** @enum {string|null} */
             participantProfile?: "MEMBER" | "DEPENDENT" | null;
+            shared?: boolean;
+            /** Format: int32 */
+            pendingApprovalCount?: number;
         };
         GoalProgressDTO: {
             plannedAmount?: components["schemas"]["MoneyDTO"];
@@ -2320,6 +2323,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                envelopeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentResponse"];
+                };
             };
         };
     };

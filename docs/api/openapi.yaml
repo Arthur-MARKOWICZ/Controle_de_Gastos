@@ -260,6 +260,24 @@ paths:
         "200":
           description: OK
   /api/v1/envelopes/{envelopeId}/participants/me/income-consent:
+    get:
+      tags:
+      - shared-envelope-controller
+      operationId: getConsent
+      parameters:
+      - name: envelopeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConsentResponse"
     put:
       tags:
       - shared-envelope-controller
@@ -2110,6 +2128,11 @@ components:
           enum:
           - MEMBER
           - DEPENDENT
+        shared:
+          type: boolean
+        pendingApprovalCount:
+          type: integer
+          format: int32
     GoalProgressDTO:
       type: object
       properties:

@@ -20,6 +20,10 @@ export type EnvelopeDTO = {
   role: "OWNER" | "PARTICIPANT";
   /** Perfil do participante (nulo para o proprietário); `DEPENDENT` só registra gastos. */
   participantProfile?: "MEMBER" | "DEPENDENT" | null;
+  /** Verba com participantes (ou da qual o usuário participa). */
+  shared?: boolean;
+  /** Gastos aguardando aprovação; só o proprietário vê um valor diferente de zero. */
+  pendingApprovalCount?: number;
   wealthAllocation: boolean;
   createdAt: string;
   archivedAt: string | null;
@@ -683,6 +687,11 @@ export function createApiClient(authClient: AuthClient) {
           { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
         )
         .then(handleResponse<ParticipantDTO>);
+    },
+    getIncomeConsent(envelopeId: string): Promise<IncomeConsentDTO> {
+      return authClient
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/participants/me/income-consent`)
+        .then(handleResponse<IncomeConsentDTO>);
     },
     updateIncomeConsent(envelopeId: string, body: IncomeConsentDTO): Promise<IncomeConsentDTO> {
       return authClient

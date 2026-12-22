@@ -563,6 +563,11 @@ internal fun ParticipantsDialog(
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
                                 Text(participant.email, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    participant.profile.label,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 TextButton(
                                     onClick = {
                                         if (busy) return@TextButton

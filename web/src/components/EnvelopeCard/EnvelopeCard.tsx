@@ -18,6 +18,8 @@ type Props = {
   onManageParticipants?: (envelope: EnvelopeDTO) => void;
   /** Participante abre consentimento, divisão, acerto e seus pendentes (ADR-0041). */
   onManageSharing?: (envelope: EnvelopeDTO) => void;
+  /** Proprietário abre a fila de gastos aguardando aprovação; sem ela, cai em Participantes. */
+  onReviewApprovals?: (envelope: EnvelopeDTO) => void;
   onManageRecurring?: (envelope: EnvelopeDTO) => void;
   onArchive?: (envelope: EnvelopeDTO) => void;
   onEditTarget?: (envelope: EnvelopeDTO) => void;
@@ -50,6 +52,7 @@ export function EnvelopeCard({
   onRegisterExpense,
   onManageParticipants,
   onManageSharing,
+  onReviewApprovals,
   onManageRecurring,
   onArchive,
   onEditTarget,
@@ -111,6 +114,8 @@ export function EnvelopeCard({
     envelope.role === "OWNER" && isContributionPurpose(envelope.purpose) ? "Aportar" : "Registrar gasto";
 
   const isOwner = envelope.role === "OWNER";
+  const pending = envelope.pendingApprovalCount ?? 0;
+  const openApprovals = onReviewApprovals ?? onManageParticipants;
   const menuItems: ActionMenuItem[] = [];
   if (onManageParticipants && isOwner) {
     menuItems.push({
@@ -274,8 +279,13 @@ export function EnvelopeCard({
       </p>
 
       <div className={styles.cardActions}>
-        {envelope.role === "PARTICIPANT" && (
+        {(envelope.role === "PARTICIPANT" || envelope.shared) && (
           <span className={`${styles.badge} ${styles.badgeShared}`}>Compartilhada</span>
+        )}
+        {isOwner && pending > 0 && openApprovals && (
+          <Button variant="text" onClick={() => openApprovals(envelope)}>
+            {pending} aguardando aprovação
+          </Button>
         )}
         {onRegisterExpense && (
           <Button

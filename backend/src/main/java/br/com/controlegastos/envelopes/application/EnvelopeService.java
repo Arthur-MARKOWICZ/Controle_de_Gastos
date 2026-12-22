@@ -229,6 +229,12 @@ public class EnvelopeService {
         return participants.existsByEnvelopeIdAndUserId(envelopeId, userId);
     }
 
+    /** Participante sempre vê a verba como compartilhada; o proprietário, só se já convidou alguém. */
+    @Transactional(readOnly = true)
+    public boolean isShared(Envelope envelope, UUID userId) {
+        return !envelope.ownerId().equals(userId) || participants.existsByEnvelopeId(envelope.id());
+    }
+
     @Transactional(readOnly = true)
     public List<EnvelopeParticipant> listParticipants(UUID envelopeId) {
         return participants.findByEnvelopeIdOrderByAddedAtAsc(envelopeId);
@@ -305,6 +311,21 @@ public class EnvelopeService {
     }
 
     /** Consentimento só do próprio titular (proprietário ou participante MEMBER). Datas guardam só quando foi dado. */
+    /** Leitura do consentimento do próprio titular (proprietário ou participante). */
+    @Transactional(readOnly = true)
+    public IncomeConsent ownIncomeConsent(UUID envelopeId) {
+        Envelope envelope = getVisible(envelopeId);
+        UUID userId = authentication.currentUserId();
+        if (envelope.ownerId().equals(userId)) {
+            return new IncomeConsent(envelope.ownerIncomeUseConsentAt() != null,
+                    envelope.ownerIncomeDisplayConsentAt() != null);
+        }
+        EnvelopeParticipant participant = findParticipant(envelopeId, userId)
+                .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
+        return new IncomeConsent(participant.incomeUseConsentAt() != null,
+                participant.incomeDisplayConsentAt() != null);
+    }
+
     @Transactional
     public IncomeConsent changeOwnIncomeConsent(UUID envelopeId, boolean useInSplit, boolean showAmount) {
         Envelope envelope = getVisible(envelopeId);

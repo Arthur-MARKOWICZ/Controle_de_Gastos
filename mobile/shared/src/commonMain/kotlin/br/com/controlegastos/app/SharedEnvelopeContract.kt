@@ -63,6 +63,7 @@ interface SharedEnvelopeGateway {
         approvalLimit: Money?,
         monthlyAllowance: Money?,
     )
+    suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView
     suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView
     suspend fun getSplit(envelopeId: String, month: String): SplitView
     suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView
@@ -137,6 +138,11 @@ class IncomeConsentController(
 ) {
     var consent: IncomeConsentView = initial
         private set
+
+    /** O estado salvo é do próprio usuário (proprietário ou participante); a tela não pode mostrar "desligado" por padrão. */
+    suspend fun load() {
+        consent = gateway.getIncomeConsent(envelopeId)
+    }
 
     suspend fun setUseInSplit(value: Boolean) {
         consent = gateway.updateIncomeConsent(envelopeId, value, value && consent.showAmount)

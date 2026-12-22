@@ -551,6 +551,14 @@ class AndroidApiGateway(
         )
     }
 
+    override suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView {
+        val body = client.requestJson(
+            "GET", "$sharedBase/$envelopeId/participants/me/income-consent",
+            failure = "Não foi possível carregar o consentimento",
+        )
+        return IncomeConsentView(body.getBoolean("useInSplit"), body.getBoolean("showAmount"))
+    }
+
     override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView {
         val body = client.requestJson(
             "PUT", "$sharedBase/$envelopeId/participants/me/income-consent",
@@ -927,6 +935,8 @@ class AndroidApiGateway(
         version = json.optLong("version", 0),
         system = json.optBoolean("system", false),
         participantProfile = ParticipantProfile.fromApiOrNull(json.optString("participantProfile")),
+        shared = json.optBoolean("shared", false),
+        pendingApprovalCount = json.optInt("pendingApprovalCount", 0),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(

@@ -43,6 +43,28 @@ describe("EnvelopeCard", () => {
     expect(screen.getByRole("button", { name: /Registrar gasto em Mesada/ })).toBeDefined();
   });
 
+  it("proprietário vê o selo Compartilhada e o contador de pendentes que abre as aprovações", () => {
+    cleanup();
+    const onReviewApprovals = vi.fn();
+    const envelope = {
+      id: "own", ownerId: "owner", name: "Casa", purpose: "LIMIT" as const,
+      baseAmount: { amount: "100.00", currency: "BRL" as const }, targetAmount: null, targetReachedAt: null,
+      available: { amount: "100.00", currency: "BRL" as const }, isNegative: false, role: "OWNER" as const,
+      shared: true, pendingApprovalCount: 2,
+      wealthAllocation: false, createdAt: "2026-09-01T00:00:00Z", archivedAt: null, version: 0,
+    };
+    const { unmount } = render(<ul><EnvelopeCard envelope={envelope} onReviewApprovals={onReviewApprovals} /></ul>);
+
+    expect(screen.getByText("Compartilhada")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /2 aguardando aprovação/ }));
+    expect(onReviewApprovals).toHaveBeenCalledWith(envelope);
+    unmount();
+
+    render(<ul><EnvelopeCard envelope={{ ...envelope, shared: false, pendingApprovalCount: 0 }} /></ul>);
+    expect(screen.queryByText("Compartilhada")).toBeNull();
+    expect(screen.queryByText(/aguardando aprovação/)).toBeNull();
+  });
+
   it("anuncia o saldo negativo por texto, sem depender só da cor", () => {
     render(<ul><EnvelopeCard envelope={{
       id: "limit", ownerId: "owner", name: "Mercado", purpose: "LIMIT",

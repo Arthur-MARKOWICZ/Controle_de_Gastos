@@ -16,6 +16,7 @@ class SharedEnvelopeManagementTest {
 
     private class FakeGateway : SharedEnvelopeGateway {
         var rules = SharingRulesView(SplitMode.EQUAL, null)
+        var currentConsent = IncomeConsentView(useInSplit = false, showAmount = false)
         var split: SplitView? = null
         var splitFailure: Throwable? = null
         var settlement = SettlementView(emptyList(), emptyList())
@@ -37,6 +38,7 @@ class SharedEnvelopeManagementTest {
         ) {
             savedProfiles += Triple(userId, profile, approvalLimit to monthlyAllowance)
         }
+        override suspend fun getIncomeConsent(envelopeId: String) = currentConsent
         override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView {
             consents += useInSplit to showAmount
             return IncomeConsentView(useInSplit, showAmount)
@@ -106,6 +108,16 @@ class SharedEnvelopeManagementTest {
         val controller = IncomeConsentController(FakeGateway(), "e-1")
 
         assertEquals(IncomeConsentView(useInSplit = false, showAmount = false), controller.consent)
+    }
+
+    @Test
+    fun `load shows the saved consent of the current user`() = runSuspend {
+        val gateway = FakeGateway().apply { currentConsent = IncomeConsentView(useInSplit = true, showAmount = true) }
+        val controller = IncomeConsentController(gateway, "e-1")
+
+        controller.load()
+
+        assertEquals(IncomeConsentView(useInSplit = true, showAmount = true), controller.consent)
     }
 
     @Test

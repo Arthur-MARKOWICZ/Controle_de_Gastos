@@ -19,6 +19,12 @@ Garante que a renda de um participante só seja usada na divisão ou exibida a o
 - **WHEN** A tenta alterar o consentimento de B
 - **THEN** a API não oferece esse caminho e B permanece sem consentimento
 
+#### Scenario: Leitura do próprio consentimento
+- **GIVEN** B (ou o proprietário) consentiu o uso e a exibição
+- **WHEN** consulta `GET /api/v1/envelopes/{id}/participants/me/income-consent`
+- **THEN** a API responde `200` com `useInSplit` e `showAmount` vigentes (ambos `false` se nunca consentiu)
+- **THEN** terceiro recebe `403`/`404` e sem sessão `401`
+
 #### Scenario: Exibir sem usar
 - **WHEN** B envia `useInSplit=false` e `showAmount=true`
 - **THEN** a API responde `400` com código `INVALID_REQUEST`

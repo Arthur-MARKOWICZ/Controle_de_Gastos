@@ -71,3 +71,11 @@ com mesada). Essas funções sustentam o plano pago (issue #143); a cobrança fi
   consentimentos); lançamentos aprovados mantêm o `author_id` (ADR-0023).
 - A cobrança do plano pago fica para outra issue; hoje as funções estão disponíveis a
   quem já usa compartilhamento.
+
+## Adendo: leitura do consentimento e indicadores do card
+
+- `GET /api/v1/envelopes/{id}/participants/me/income-consent` devolve o consentimento vigente do
+  próprio usuário (proprietário ou participante), para a interface não abrir sempre desmarcada.
+- As respostas de verbas e do resumo do ledger ganham `shared` e `pendingApprovalCount` (zero para
+  quem não é proprietário). A contagem vem de uma porta (`PendingApprovalCounter`) definida em
+  `envelopes` e implementada por `sharing`, sem criar dependência circular entre módulos.

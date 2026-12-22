@@ -70,6 +70,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
   const [sharingTarget, setSharingTarget] = useState<EnvelopeDTO | null>(null);
+  const [approvalsTarget, setApprovalsTarget] = useState<EnvelopeDTO | null>(null);
   const [recurringTarget, setRecurringTarget] = useState<EnvelopeDTO | null>(null);
   const [pendingArchive, setPendingArchive] = useState<EnvelopeDTO | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -310,6 +311,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   onRegisterExpense={(target) => { setFeedback(null); setExpenseTarget(target); }}
                   onManageParticipants={(target) => { setFeedback(null); setParticipantsTarget(target); }}
                     onManageSharing={(target) => setSharingTarget(target)}
+                    onReviewApprovals={(target) => setApprovalsTarget(target)}
                   onManageRecurring={(target) => { setFeedback(null); setRecurringTarget(target); }}
                   onArchive={(target) => { setFeedback(null); setPendingArchive(target); }}
                   onToggleWealthAllocation={(target) => { setFeedback(null); void toggleWealthAllocation(target); }}
@@ -373,6 +375,15 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
         >
           {recurringTarget && (
             <RecurringEntriesPanel client={api} envelope={recurringTarget} onClose={() => setRecurringTarget(null)} />
+          )}
+        </Dialog>
+        <Dialog
+          open={!!approvalsTarget}
+          onClose={() => setApprovalsTarget(null)}
+          title={approvalsTarget ? `${approvalsTarget.name}: aprovações` : "Aprovações"}
+        >
+          {approvalsTarget && user && (
+            <SharedEnvelopeManagement client={api} envelopeId={approvalsTarget.id} isOwner currentUserId={user.id} view="approvals" />
           )}
         </Dialog>
         <Dialog

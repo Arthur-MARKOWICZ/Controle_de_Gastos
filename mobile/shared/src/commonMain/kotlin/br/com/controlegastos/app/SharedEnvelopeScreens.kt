@@ -268,6 +268,7 @@ internal fun SharedEnvelopeDialog(
         }
         names.let { namesById ->
             if (SharedEnvelopeSection.MANAGEMENT in sections) runCatching { rules.load() }
+            if (SharedEnvelopeSection.CONSENT in sections) runCatching { consent.load() }
             if (SharedEnvelopeSection.SPLIT in sections) split.load(month)
             if (SharedEnvelopeSection.SETTLEMENT in sections) {
                 settlement = SettlementController(gateway, envelope.id, currentUserId, namesById).also { controller ->

@@ -40,6 +40,30 @@ class ExpenseApprovalApiIntegrationTest extends AbstractSharedEnvelopeApiTest {
     }
 
     @Test
+    @DisplayName("proprietário vê verba compartilhada e pendingApprovalCount; participante e verba sem participantes veem 0")
+    void contagemDePendentes() throws Exception {
+        String[] t = shared("ap-cnt");
+        String solo = createEnvelope(t[0], "Solo", "100.00");
+        expense(t[1], t[2], "250.00").andExpect(status().isAccepted());
+        expense(t[1], t[2], "300.00").andExpect(status().isAccepted());
+
+        for (String path : new String[] {"/api/v1/envelopes/" + t[2], "/api/v1/envelopes/" + t[2] + "?month=2026-09"}) {
+            getAs(t[0], path).andExpect(jsonPath("$.pendingApprovalCount").value(2))
+                    .andExpect(jsonPath("$.shared").value(true));
+        }
+        getAs(t[1], "/api/v1/envelopes/" + t[2]).andExpect(jsonPath("$.pendingApprovalCount").value(0))
+                .andExpect(jsonPath("$.shared").value(true));
+        getAs(t[0], "/api/v1/envelopes/" + solo).andExpect(jsonPath("$.pendingApprovalCount").value(0))
+                .andExpect(jsonPath("$.shared").value(false));
+        getAs(t[0], "/api/v1/envelopes").andExpect(
+                jsonPath("$[?(@.id=='" + t[2] + "')].pendingApprovalCount").value(2));
+        getAs(t[0], "/api/v1/ledger/summary?month=" + MONTH).andExpect(
+                jsonPath("$.envelopes[?(@.id=='" + t[2] + "')].pendingApprovalCount").value(2));
+        getAs(t[1], "/api/v1/ledger/summary?month=" + MONTH).andExpect(
+                jsonPath("$.envelopes[?(@.id=='" + t[2] + "')].pendingApprovalCount").value(0));
+    }
+
+    @Test
     @DisplayName("gasto exatamente no limite é registrado: 201 e entra no ledger")
     void gastoNoLimite() throws Exception {
         String[] t = shared("ap-eq");

@@ -14,6 +14,8 @@ public interface PendingExpenseRepository extends JpaRepository<PendingExpense, 
 
     List<PendingExpense> findByEnvelopeIdOrderByCreatedAtDesc(UUID envelopeId);
 
+    int countByEnvelopeIdAndStatus(UUID envelopeId, PendingStatus status);
+
     List<PendingExpense> findByEnvelopeIdAndRequesterIdOrderByCreatedAtDesc(UUID envelopeId, UUID requesterId);
 
     List<PendingExpense> findByEnvelopeIdAndRequesterIdAndStatus(UUID envelopeId, UUID requesterId, PendingStatus status);

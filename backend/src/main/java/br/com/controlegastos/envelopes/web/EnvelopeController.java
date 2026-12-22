@@ -1,6 +1,7 @@
 package br.com.controlegastos.envelopes.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
@@ -33,8 +34,11 @@ public class EnvelopeController {
 
     private final EnvelopeService envelopes;
     private final AuthenticationService authentication;
+    private final PendingApprovalCounter pendingApprovals;
 
-    EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication) {
+    EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication,
+                       PendingApprovalCounter pendingApprovals) {
+        this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.authentication = authentication;
     }
@@ -225,7 +229,9 @@ public class EnvelopeController {
                 new MoneyDTO(base.toPlainString(), base.currency()),
                 false, role, e.wealthAllocation(),
                 e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
-                profile == null ? null : profile.name()
+                profile == null ? null : profile.name(),
+                envelopes.isShared(e, currentUser),
+                role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0
         );
     }
 
@@ -250,5 +256,6 @@ public class EnvelopeController {
                             MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available,
                             boolean isNegative, String role, boolean wealthAllocation,
                             Instant createdAt, Instant archivedAt, long version, boolean system,
-                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile) {}
+                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
+                            boolean shared, int pendingApprovalCount) {}
 }

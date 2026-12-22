@@ -1,6 +1,7 @@
 package br.com.controlegastos.ledger.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
@@ -29,10 +30,13 @@ public class LedgerController {
     private final ExpenseSuggestionService suggestions;
     private final IncomeQuery incomes;
     private final AuthenticationService authentication;
+    private final PendingApprovalCounter pendingApprovals;
 
     LedgerController(EnvelopeService envelopes, LedgerService ledger,
                      ExpenseSuggestionService suggestions,
-                     IncomeQuery incomes, AuthenticationService authentication) {
+                     IncomeQuery incomes, AuthenticationService authentication,
+                     PendingApprovalCounter pendingApprovals) {
+        this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
         this.ledger = ledger;
         this.suggestions = suggestions;
@@ -75,7 +79,9 @@ public class LedgerController {
                     goalProgress,
                     new MoneyDTO(available.toPlainString(), available.currency()),
                     available.isNegative(), role, e.wealthAllocation(), e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
-                    profile == null ? null : profile.name());
+                    profile == null ? null : profile.name(),
+                    envelopes.isShared(e, userId),
+                    role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0);
         }).toList();
 
         Money allocated = visible.stream()
@@ -124,7 +130,8 @@ public class LedgerController {
     }
     record IncomeDTO(String amount, String currency, String effectiveFrom, Instant changedAt) {}
     record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system,
-                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile) {}
+                            @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
+                            boolean shared, int pendingApprovalCount) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}
     record ExpenseSuggestionItem(UUID envelopeId, String name, MoneyJson.Dto suggestedAmount) {}
     record ExpenseSuggestionsResponse(String asOf, List<ExpenseSuggestionItem> items) {}

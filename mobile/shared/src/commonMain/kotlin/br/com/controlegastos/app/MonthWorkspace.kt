@@ -294,6 +294,7 @@ internal fun LazyListScope.envelopeSection(
             onOpenEntries = { onOpenEntries(envelope) },
             onParticipants = if (envelope.isOwner) ({ onParticipants(envelope) }) else null,
             onShared = if (!envelope.isOwner) ({ onShared(envelope) }) else null,
+            onApprovals = if (envelope.isOwner) ({ onShared(envelope) }) else null,
             onRecurring = if (envelope.isOwner) ({ onRecurring(envelope) }) else null,
             onEdit = if (envelope.isOwner) ({ onEdit(envelope) }) else null,
             onArchive = if (envelope.isOwner) ({ onArchive(envelope) }) else null,

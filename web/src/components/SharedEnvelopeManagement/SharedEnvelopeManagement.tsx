@@ -10,7 +10,7 @@ import { SharingRulesPanel } from "../SharingRulesPanel/SharingRulesPanel";
 import { SplitPanel } from "../SplitPanel/SplitPanel";
 import styles from "./SharedEnvelopeManagement.module.css";
 
-type Props = { client: ApiClient; envelopeId: string; isOwner: boolean; currentUserId: string };
+type Props = { client: ApiClient; envelopeId: string; isOwner: boolean; currentUserId: string; view?: "approvals" };
 
 function monthRange(month: string) {
   const [year, number] = month.split("-").map(Number);
@@ -19,7 +19,7 @@ function monthRange(month: string) {
 }
 
 /** Regras, consentimento, divisão, acerto e aprovações de uma verba compartilhada (ADR-0041). */
-export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentUserId }: Props) {
+export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentUserId, view }: Props) {
   const month = currentMonthSaoPaulo();
   const { from, to } = useMemo(() => monthRange(month), [month]);
   const [emails, setEmails] = useState<Record<string, string>>({});
@@ -37,6 +37,10 @@ export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentU
   }, [client, envelopeId, isOwner]);
 
   const names = useMemo(() => ({ ...emails, [currentUserId]: "Você" }), [emails, currentUserId]);
+
+  if (view === "approvals") {
+    return <ApprovalsPanel client={client} envelopeId={envelopeId} isOwner={isOwner} names={names} />;
+  }
 
   return (
     <div className={styles.panel}>

@@ -58,3 +58,14 @@
   gap: 0.5rem;
   margin-top: 0.25rem;
 }
+
+.profile {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.advancedTitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 750;
+}

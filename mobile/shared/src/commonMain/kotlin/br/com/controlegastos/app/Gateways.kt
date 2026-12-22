@@ -72,6 +72,7 @@ object UnavailableGateway :
         approvalLimit: Money?,
         monthlyAllowance: Money?,
     ) = error(UNAVAILABLE)
+    override suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView = error(UNAVAILABLE)
     override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView =
         error(UNAVAILABLE)
     override suspend fun getSplit(envelopeId: String, month: String): SplitView = error(UNAVAILABLE)

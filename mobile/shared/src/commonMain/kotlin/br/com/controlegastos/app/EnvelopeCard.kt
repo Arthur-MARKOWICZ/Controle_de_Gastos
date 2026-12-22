@@ -81,6 +81,8 @@ internal fun EnvelopeCard(
     onRecurring: (() -> Unit)? = null,
     /** Participante abre consentimento, divisão e acerto (ou, sendo dependente, os próprios gastos). */
     onShared: (() -> Unit)? = null,
+    /** Proprietário abre a fila de gastos aguardando aprovação. */
+    onApprovals: (() -> Unit)? = null,
 ) {
     val progress = progressOf(envelope)
     val ringColor = if (envelope.overspent) MaterialTheme.colorScheme.error else purposeColor(envelope.purpose)
@@ -153,6 +155,19 @@ internal fun EnvelopeCard(
                 trackColor = trackColor,
             )
             Spacer(Modifier.height(8.dp))
+            if (envelope.isOwner && envelope.shared) {
+                Text(
+                    "Compartilhada",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (envelope.pendingApprovalCount > 0 && onApprovals != null) {
+                    androidx.compose.material3.TextButton(onClick = onApprovals, modifier = Modifier.heightIn(min = TouchTarget)) {
+                        Text("${envelope.pendingApprovalCount} aguardando aprovação")
+                    }
+                }
+            }
             if (envelope.showsBalance) EnvelopeStatus(envelope, pace)
             EnvelopeCardActionBar(
                 envelope = envelope,

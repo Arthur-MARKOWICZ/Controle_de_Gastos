@@ -110,6 +110,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
   const [sharingTarget, setSharingTarget] = useState<EnvelopeDTO | null>(null);
+  const [approvalsTarget, setApprovalsTarget] = useState<EnvelopeDTO | null>(null);
   const [recurringTarget, setRecurringTarget] = useState<EnvelopeDTO | null>(null);
   const [showGlossary, setShowGlossary] = useState(false);
   const [pendingArchive, setPendingArchive] = useState<EnvelopeDTO | null>(null);
@@ -370,6 +371,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                     onRegisterExpense={(target) => { clearFeedback(); setExpenseTarget(target); }}
                     onManageParticipants={(target) => { clearFeedback(); setParticipantsTarget(target); }}
                     onManageSharing={(target) => setSharingTarget(target)}
+                    onReviewApprovals={(target) => setApprovalsTarget(target)}
                     onManageRecurring={(target) => { clearFeedback(); setRecurringTarget(target); }}
                     onArchive={(target) => { clearFeedback(); setPendingArchive(target); }}
                     onResetGoal={resetGoal}
@@ -496,6 +498,15 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
         >
           {recurringTarget && (
             <RecurringEntriesPanel client={api} envelope={recurringTarget} onClose={() => setRecurringTarget(null)} />
+          )}
+        </Dialog>
+        <Dialog
+          open={!!approvalsTarget}
+          onClose={() => setApprovalsTarget(null)}
+          title={approvalsTarget ? `${approvalsTarget.name}: aprovações` : "Aprovações"}
+        >
+          {approvalsTarget && user && (
+            <SharedEnvelopeManagement client={api} envelopeId={approvalsTarget.id} isOwner currentUserId={user.id} view="approvals" />
           )}
         </Dialog>
         <Dialog

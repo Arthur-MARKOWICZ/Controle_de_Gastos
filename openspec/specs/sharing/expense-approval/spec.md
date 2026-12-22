@@ -64,3 +64,13 @@ Decisões concorrentes sobre o mesmo pendente SHALL se serializar: uma vence e a
 - **GIVEN** B tem um gasto pendente
 - **WHEN** A remove B e o convida de novo
 - **THEN** o pendente antigo está `REJECTED` e não pode mais ser aprovado
+
+### Requirement: Envelope responses expose sharing indicators
+`GET /api/v1/envelopes`, `GET /api/v1/envelopes/{id}` e `GET /api/v1/ledger/summary` SHALL incluir `shared` (a verba tem participantes, ou o usuário é participante) e `pendingApprovalCount` (gastos pendentes de aprovação; `0` para quem não é o proprietário).
+
+#### Scenario: Contagem para o proprietário
+- **GIVEN** B tem 2 gastos pendentes na verba de A
+- **WHEN** A consulta a verba
+- **THEN** `shared=true` e `pendingApprovalCount=2`
+- **WHEN** B consulta a mesma verba
+- **THEN** `shared=true` e `pendingApprovalCount=0`

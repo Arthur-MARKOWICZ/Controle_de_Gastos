@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface EnvelopeParticipantRepository extends JpaRepository<EnvelopeParticipant, EnvelopeParticipantId> {
     boolean existsByEnvelopeIdAndUserId(UUID envelopeId, UUID userId);
 
+    boolean existsByEnvelopeId(UUID envelopeId);
+
     java.util.List<EnvelopeParticipant> findByEnvelopeIdOrderByAddedAtAsc(UUID envelopeId);
 
     void deleteByEnvelopeIdAndUserId(UUID envelopeId, UUID userId);

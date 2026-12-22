@@ -27,6 +27,14 @@ describe("ApiClient: verbas compartilhadas avançadas", () => {
     expect(request).toHaveBeenCalledWith(`/api/v1/envelopes/${E}/sharing-rules`);
   });
 
+  it("lê o consentimento do próprio usuário em GET /participants/me/income-consent", async () => {
+    const body = { useInSplit: true, showAmount: false };
+    const { api, request } = clientReturning(jsonResponse(200, body));
+
+    await expect(api.getIncomeConsent(E)).resolves.toEqual(body);
+    expect(request).toHaveBeenCalledWith(`/api/v1/envelopes/${E}/participants/me/income-consent`);
+  });
+
   it("grava as regras em PUT /sharing-rules com strings decimais", async () => {
     const body = { splitMode: "INCOME_PROPORTIONAL", approvalThreshold: "200.00" };
     const { api, request } = clientReturning(jsonResponse(200, body));

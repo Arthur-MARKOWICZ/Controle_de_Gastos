@@ -3,6 +3,7 @@ package br.com.controlegastos.sharing.application;
 import br.com.controlegastos.envelopes.ParticipantRemovedEvent;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.identity.application.AuthenticationService;
@@ -29,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Gasto de participante acima do limite ou da mesada fica pendente até o proprietário decidir (ADR-0041). */
 @Service
-public class ExpenseApprovalService implements ExpenseGate {
+public class ExpenseApprovalService implements ExpenseGate, PendingApprovalCounter {
 
     private static final Logger log = LoggerFactory.getLogger(ExpenseApprovalService.class);
 
@@ -49,6 +50,12 @@ public class ExpenseApprovalService implements ExpenseGate {
         this.pendings = pendings;
         this.events = events;
         this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int pendingCount(UUID envelopeId) {
+        return pendings.countByEnvelopeIdAndStatus(envelopeId, PendingStatus.PENDING);
     }
 
     @Override

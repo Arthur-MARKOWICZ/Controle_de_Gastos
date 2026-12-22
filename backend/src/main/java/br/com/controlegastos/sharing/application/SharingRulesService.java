@@ -34,6 +34,11 @@ public class SharingRulesService {
         return Rules.of(updated);
     }
 
+    @Transactional(readOnly = true)
+    public EnvelopeService.IncomeConsent consent(UUID envelopeId) {
+        return envelopes.ownIncomeConsent(envelopeId);
+    }
+
     @Transactional
     public EnvelopeService.IncomeConsent updateConsent(UUID envelopeId, boolean useInSplit, boolean showAmount) {
         EnvelopeService.IncomeConsent consent = envelopes.changeOwnIncomeConsent(envelopeId, useInSplit, showAmount);

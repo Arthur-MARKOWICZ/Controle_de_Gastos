@@ -53,6 +53,12 @@ class SharedEnvelopeController {
         return RulesResponse.from(rules.update(envelopeId, mode, SharingJson.optionalDecimal(body, "approvalThreshold")));
     }
 
+    @GetMapping("/participants/me/income-consent")
+    ConsentResponse getConsent(@PathVariable UUID envelopeId) {
+        var consent = rules.consent(envelopeId);
+        return new ConsentResponse(consent.useInSplit(), consent.showAmount());
+    }
+
     @PutMapping("/participants/me/income-consent")
     ConsentResponse putConsent(@PathVariable UUID envelopeId, @RequestBody JsonNode body) {
         var consent = rules.updateConsent(envelopeId, flag(body, "useInSplit"), flag(body, "showAmount"));
