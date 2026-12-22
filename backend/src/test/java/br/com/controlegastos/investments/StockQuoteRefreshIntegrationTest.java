@@ -69,8 +69,7 @@ class StockQuoteRefreshIntegrationTest {
         registry.add("app.auth.cookie-name", () -> "refresh_token");
         registry.add("app.investments.quotes.brapi-token", () -> TOKEN_VALUE);
         // Rodadas só quando o teste chama; nunca pelo relógio durante a suíte.
-        registry.add("app.investments.quotes.trading-cron", () -> "-");
-        registry.add("app.investments.quotes.missing-cron", () -> "-");
+        registry.add("app.investments.quotes.close-cron", () -> "-");
     }
 
     @MockitoBean QuoteProvider provider;
@@ -99,7 +98,7 @@ class StockQuoteRefreshIntegrationTest {
         List<Map<String, Object>> lotsBefore = lotRows();
         when(provider.fetch(any())).thenReturn(new QuoteResult.Unavailable("io"));
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         assertThat(lotRows()).isEqualTo(lotsBefore);
         mockMvc.perform(get("/api/v1/investments/stocks").header("Authorization", "Bearer " + titular))
@@ -117,7 +116,7 @@ class StockQuoteRefreshIntegrationTest {
         createLot(titular, "ITUB4", 10, "30.00", "2026-09-03");
         when(provider.fetch(B3Ticker.of("ITUB4"))).thenReturn(new QuoteResult.Quoted(Money.brl("33.33"), MARKET));
 
-        refresher.refreshMissing();
+        refresher.refreshAtClose();
 
         mockMvc.perform(get("/api/v1/investments/stocks").header("Authorization", "Bearer " + titular))
                 .andExpect(jsonPath("$[0].currentQuote.price.amount").value("33.33"))
@@ -141,7 +140,7 @@ class StockQuoteRefreshIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("password", PASSWORD))))
                 .andExpect(status().isNoContent());
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stock_quote WHERE ticker = 'MGLU3'", Integer.class)).isZero();
     }
@@ -163,7 +162,7 @@ class StockQuoteRefreshIntegrationTest {
 
         mockMvc.perform(delete("/api/v1/investments/stocks/" + id).header("Authorization", "Bearer " + titular))
                 .andExpect(status().isNoContent());
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stock_quote WHERE ticker = 'MGLU3'", Integer.class)).isZero();
     }
@@ -180,10 +179,10 @@ class StockQuoteRefreshIntegrationTest {
         when(provider.fetch(B3Ticker.of("VALE3"))).thenReturn(new QuoteResult.Unavailable("http_500"));
         int start = output.getAll().length();
 
-        refresher.refreshHeld();
+        refresher.refreshAtClose();
 
         String runLog = output.getAll().substring(start);
-        assertThat(runLog).contains("quote_refresh mode=held tickers=3 updated=1 not_found=1 failed=1")
+        assertThat(runLog).contains("quote_refresh tickers=3 updated=1 not_found=1 failed=1")
                 .contains("failure_codes=[http_500]")
                 .doesNotContain("PETR4").doesNotContain("ABCD3").doesNotContain("VALE3")
                 .doesNotContain("41.27").doesNotContain(TOKEN_VALUE);

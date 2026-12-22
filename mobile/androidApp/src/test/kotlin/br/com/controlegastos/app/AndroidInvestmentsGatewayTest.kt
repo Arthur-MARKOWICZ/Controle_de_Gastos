@@ -47,6 +47,7 @@ class AndroidInvestmentsGatewayTest {
                       "quantity": 100,
                       "averagePrice": {"amount": "15.00", "currency": "BRL"},
                       "acquisitionCost": {"amount": "1500.00", "currency": "BRL"},
+                      "quotedAt": "2026-11-26T20:00:00Z",
                       "currentValue": {"amount": "1650.00", "currency": "BRL"},
                       "pnl": {"amount": "150.00", "currency": "BRL"},
                       "lots": [
@@ -95,6 +96,7 @@ class AndroidInvestmentsGatewayTest {
         assertEquals("PETR4", stock.ticker)
         assertEquals(100L, stock.quantity)
         assertEquals(Money(165_000), stock.currentValue)
+        assertEquals("26/11/2026", stock.quotedOn)
         assertEquals("lot-1", stock.lots.single().id)
         val (cdb, cdiCdb) = summary.cdbs
         assertEquals("cdb-1", cdb.id)
@@ -190,6 +192,7 @@ class AndroidInvestmentsGatewayTest {
 
         assertFalse(summary.complete)
         assertNull(summary.stocks.single().currentValue)
+        assertNull(summary.stocks.single().quotedOn)
         assertNull(summary.stocks.single().pnl)
         assertNull(summary.stocks.single().lots.single().currentValue)
     }

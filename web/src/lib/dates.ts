@@ -39,3 +39,8 @@ export function formatDateLabel(isoDate: string): string {
   if (!year || !month || !day) return isoDate;
   return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 }
+
+/** Data da cotação (instante ISO 8601) em pt-BR no fuso de negócio. */
+export function formatQuoteDate(isoInstant: string): string {
+  return new Date(isoInstant).toLocaleDateString("pt-BR", { timeZone: BUSINESS_ZONE });
+}

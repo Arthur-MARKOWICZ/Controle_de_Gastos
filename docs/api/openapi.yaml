@@ -2553,6 +2553,9 @@ components:
           $ref: "#/components/schemas/Dto"
         pnl:
           $ref: "#/components/schemas/Dto"
+        quotedAt:
+          type: string
+          format: date-time
         lots:
           type: array
           items:

@@ -25,6 +25,7 @@ describe("API de investimentos (carteira)", () => {
           acquisitionCost: { amount: "1000.00", currency: "BRL" },
           currentValue: { amount: "1200.00", currency: "BRL" },
           pnl: { amount: "200.00", currency: "BRL" },
+          quotedAt: "2026-11-26T20:00:00Z",
           lots: [
             {
               id: "lot-1",

@@ -728,6 +728,10 @@ class AndroidApiGateway(
             .orThrow("Não foi possível excluir o CDB")
     }
 
+    private fun quoteDate(instant: String): String =
+        java.time.Instant.parse(instant).atZone(java.time.ZoneId.of("America/Sao_Paulo"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+
     private fun readPortfolioStock(json: JSONObject) = PortfolioStockPositionView(
         ticker = json.getString("ticker"),
         quantity = json.getLong("quantity"),
@@ -735,6 +739,7 @@ class AndroidApiGateway(
         acquisitionCost = money(json.getJSONObject("acquisitionCost")),
         currentValue = json.optJSONObject("currentValue")?.let(::money),
         pnl = json.optJSONObject("pnl")?.let(::money),
+        quotedOn = json.optString("quotedAt", "").takeIf { it.isNotEmpty() }?.let(::quoteDate),
         lots = json.getJSONArray("lots").mapObjects { lot ->
             PortfolioStockLotDetailView(
                 id = lot.getString("id"),

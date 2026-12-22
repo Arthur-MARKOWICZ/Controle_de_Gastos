@@ -118,6 +118,7 @@ class PortfolioSummaryApiIntegrationTest {
                 .andExpect(jsonPath("$.stocks[0].acquisitionCost.amount").value("5847.00"))
                 .andExpect(jsonPath("$.stocks[0].currentValue.amount").value("6180.00"))
                 .andExpect(jsonPath("$.stocks[0].pnl.amount").value("333.00"))
+                .andExpect(jsonPath("$.stocks[0].quotedAt").exists())
                 .andExpect(jsonPath("$.stocks[0].lots.length()").value(2))
                 .andExpect(jsonPath("$.stocks[0].lots[0].currentValue.amount").value("4120.00"))
                 .andExpect(jsonPath("$.stocks[0].lots[0].pnl.amount").value("273.00"))
@@ -148,6 +149,7 @@ class PortfolioSummaryApiIntegrationTest {
                 .andExpect(jsonPath("$.stocks[1].acquisitionCost.amount").value("2000.00"))
                 .andExpect(jsonPath("$.stocks[1].averagePrice.amount").value("100.00"))
                 .andExpect(jsonPath("$.stocks[1].currentValue").value(nullValue()))
+                .andExpect(jsonPath("$.stocks[1].quotedAt").value(nullValue()))
                 .andExpect(jsonPath("$.stocks[1].pnl").value(nullValue()))
                 .andExpect(jsonPath("$.stocks[1].lots[0].currentValue").value(nullValue()))
                 .andExpect(jsonPath("$.stocks[1].lots[0].pnl").value(nullValue()));

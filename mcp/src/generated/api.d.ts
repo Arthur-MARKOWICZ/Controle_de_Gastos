@@ -1658,6 +1658,8 @@ export interface components {
             acquisitionCost?: components["schemas"]["Dto"];
             currentValue?: components["schemas"]["Dto"];
             pnl?: components["schemas"]["Dto"];
+            /** Format: date-time */
+            quotedAt?: string;
             lots?: components["schemas"]["LotResponse"][];
         };
         HistoryItem: {

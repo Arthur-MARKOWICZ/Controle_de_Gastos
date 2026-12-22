@@ -70,6 +70,7 @@ describe("CarteiraPage — hub", () => {
           acquisitionCost: { amount: "1500.00", currency: "BRL" },
           currentValue: { amount: "1650.00", currency: "BRL" },
           pnl: { amount: "150.00", currency: "BRL" },
+          quotedAt: "2026-11-26T20:00:00Z",
           lots: [
             {
               id: "lot-1",
@@ -105,6 +106,8 @@ describe("CarteiraPage — hub", () => {
     const stocksSection = screen.getByRole("region", { name: "Ações" });
     expect(within(stocksSection).getByText("PETR4")).toBeDefined();
     expect(within(stocksSection).getByText(/100 ações/)).toBeDefined();
+    expect(within(stocksSection).getByText(/atualizadas só ao fim do pregão, não em tempo real/i)).toBeDefined();
+    expect(within(stocksSection).getByText(/Cotado em 26\/11\/2026/)).toBeDefined();
 
     const cdbsSection = screen.getByRole("region", { name: "CDBs" });
     expect(within(cdbsSection).getByText(/11\.250,00/)).toBeDefined();
@@ -126,6 +129,7 @@ describe("CarteiraPage — hub", () => {
           acquisitionCost: { amount: "1000.00", currency: "BRL" },
           currentValue: null,
           pnl: null,
+          quotedAt: null,
           lots: [
             {
               id: "lot-2",
@@ -176,6 +180,7 @@ describe("CarteiraPage — cadastro e exclusão", () => {
         acquisitionCost: { amount: "1000.00", currency: "BRL" },
         currentValue: { amount: "1100.00", currency: "BRL" },
         pnl: { amount: "100.00", currency: "BRL" },
+        quotedAt: "2026-11-26T20:00:00Z",
         lots: [
           {
             id: "lot-1",

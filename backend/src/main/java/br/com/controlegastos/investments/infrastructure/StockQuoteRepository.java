@@ -15,13 +15,6 @@ public interface StockQuoteRepository extends JpaRepository<StockQuote, String> 
     @Query(value = "SELECT DISTINCT ticker FROM stock_lot ORDER BY ticker", nativeQuery = true)
     List<String> findHeldTickers();
 
-    @Query(value = """
-            SELECT DISTINCT l.ticker FROM stock_lot l
-             WHERE NOT EXISTS (SELECT 1 FROM stock_quote q WHERE q.ticker = l.ticker)
-             ORDER BY l.ticker
-            """, nativeQuery = true)
-    List<String> findMissingTickers();
-
     @Transactional
     @Modifying
     @Query(value = """

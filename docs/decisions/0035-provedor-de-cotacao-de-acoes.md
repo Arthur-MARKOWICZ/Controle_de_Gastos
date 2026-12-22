@@ -51,18 +51,20 @@ fronteiras.
 
 ### Cadência e orçamento de requisições
 
-- **Rodada do pregão**: a cada 30 minutos, de segunda a sexta, das 10h00 às
-  17h30 em `America/Sao_Paulo` (16 rodadas por dia). Ela consulta cada ticker
-  distinto presente em algum lote, um por vez e nunca em paralelo.
-- **Rodada de tickers sem cotação**: de hora em hora, aos 15 minutos, todos os
-  dias. Consulta só os tickers que ainda não têm cotação, para que um lote
-  cadastrado fora do pregão receba o último fechamento.
-- **Orçamento**: 16 rodadas × cerca de 22 pregões = 352 requisições por ticker
-  por mês. A cota cobre cerca de 42 tickers. Com folga para a rodada de
-  faltantes e para os feriados, o limite operacional é de **30 tickers
-  distintos** (configurável). Acima disso, a rodada registra um aviso no log e
-  continua.
-- Feriados não são detectados. Neles a rodada regrava a última cotação.
+- **Rodada do fechamento**: uma por dia útil, de segunda a sexta, às 18h30 em
+  `America/Sao_Paulo` (depois do pregão e do after-market, para pegar o preço
+  de fechamento definitivo). Ela consulta cada ticker distinto presente em
+  algum lote, um por vez e nunca em paralelo, e nunca roda em horário de
+  pregão. Não há rodada separada para tickers sem cotação: um lote novo recebe
+  cotação na próxima rodada do fechamento e, até lá, aparece "Sem cotação".
+  (Revisão da issue #158: a rodada horária de faltantes repetia sem fim os
+  tickers que o provedor não conhece.)
+- **Orçamento**: 1 rodada × cerca de 22 pregões = 22 requisições por ticker
+  por mês. A cota cobre cerca de 680 tickers. O limite operacional é de
+  **600 tickers distintos** (`max-tickers`, configurável). Acima disso, a
+  rodada registra um aviso no log e consulta só os primeiros 600 em ordem
+  alfabética; os demais mantêm a cotação anterior.
+- Feriados não são detectados. Neles a rodada regrava a última cotação, ao custo de 1 requisição por ticker.
 - Os crons são configuráveis, mas o padrão é este.
 
 ### Falhas
@@ -112,7 +114,7 @@ fronteiras.
 Rejeitada. Aceita vários tickers por requisição, e a cota de 400 por dia seria
 suficiente, mas a chave só pode ir na query string, onde vaza em logs de
 acesso e em mensagens de erro. Ela continua como plano B caso a carteira
-passe muito de 30 tickers, mas isso exigiria revisar este ADR.
+passe muito de 600 tickers, mas isso exigiria revisar este ADR.
 
 ### Alpha Vantage
 
@@ -137,20 +139,21 @@ restrita e documentada aqui.
 ### Buscar a cotação logo após o cadastro do lote
 
 Rejeitada. Disputaria a única requisição simultânea com as rodadas agendadas.
-A rodada horária de faltantes cobre esse caso com até uma hora de atraso.
+A rodada do fechamento cobre esse caso, com atraso de até o próximo dia útil.
 
 ## Consequências
 
 - O módulo `investments` ganha a porta `QuoteProvider`, o adaptador
-  `BrapiQuoteProvider`, a tabela `stock_quote` (V23) e as duas rodadas
-  agendadas.
+  `BrapiQuoteProvider`, a tabela `stock_quote` (V23) e a rodada
+  agendada do fechamento.
 - A listagem de lotes passa a trazer `currentQuote` e `currentValue`, nulos
   quando ainda não há cotação. A listagem nunca chama o provedor.
 - As rodadas assumem **uma única instância** da API. Escalar horizontalmente
   exige um lock distribuído (por exemplo, ShedLock), sob pena de dobrar o
   consumo e violar o limite de simultaneidade.
-- O plano gratuito tem atraso de cerca de 30 minutos. Isso é aceito para uma
-  carteira pessoal. Trocar de plano ou de provedor afeta só o adaptador e este
+- A cotação só é atualizada ao fim do pregão e pode ficar defasada durante o
+  dia. Isso é aceito para uma carteira pessoal, e as telas avisam o usuário e
+  mostram a data da cotação (`quotedAt`, também exposta no resumo da carteira). Trocar de plano ou de provedor afeta só o adaptador e este
   ADR.
 - O endpoint v2 da brapi (`/api/v2/stocks/quote`), recomendado pelo provedor
   para integrações novas, pode substituir o v1 dentro do adaptador sem mudar o

@@ -7,6 +7,7 @@ import br.com.controlegastos.investments.application.PortfolioSummary;
 import br.com.controlegastos.investments.application.PortfolioSummaryService;
 import br.com.controlegastos.shared.money.Money;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,6 +57,7 @@ class PortfolioSummaryController {
             MoneyJson.Dto acquisitionCost,
             MoneyJson.Dto currentValue,
             MoneyJson.Dto pnl,
+            Instant quotedAt,
             List<LotResponse> lots) {
 
         static StockResponse from(PortfolioStockPosition position) {
@@ -66,6 +68,7 @@ class PortfolioSummaryController {
                     MoneyJson.Dto.of(position.acquisitionCost()),
                     moneyOrNull(position.currentValue()),
                     moneyOrNull(position.pnl()),
+                    position.quotedAt(),
                     position.lots().stream().map(LotResponse::from).toList());
         }
     }

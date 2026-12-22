@@ -61,8 +61,8 @@ class StockQuoteRepositoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("tickers mantidos são distintos e de qualquer titular; faltantes excluem os cotados")
-    void heldAndMissingTickers() {
+    @DisplayName("tickers mantidos são distintos, ordenados e de qualquer titular")
+    void heldTickers() {
         UUID a = user("cot-a@example.com");
         UUID b = user("cot-b@example.com");
         lot(a, "VALE3");
@@ -72,7 +72,6 @@ class StockQuoteRepositoryIntegrationTest {
         quotes.upsert("PETR4", new BigDecimal("41.20"), T1, T1);
 
         assertThat(quotes.findHeldTickers()).containsExactly("ITUB4", "PETR4", "VALE3");
-        assertThat(quotes.findMissingTickers()).containsExactly("ITUB4", "VALE3");
     }
 
     @Test
