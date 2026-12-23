@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
@@ -429,7 +430,12 @@ export function HistoryPage({ email, onLogout }: Props) {
               ? "Consulte, corrija e registre gastos das verbas que você pode visualizar."
               : "Consulte os gastos das verbas que você pode visualizar."
           }
-          actions={canRegister ? <Button onClick={startRegister}>Registrar gasto</Button> : undefined}
+          actions={
+            <>
+              <Link href="/gastos/importar" className={styles.importLink}>Importar extrato</Link>
+              {canRegister && <Button onClick={startRegister}>Registrar gasto</Button>}
+            </>
+          }
         />
 
         <div className={styles.periodChips} role="group" aria-label="Visão do histórico">

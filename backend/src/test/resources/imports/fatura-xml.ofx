@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?OFX OFXHEADER="200" VERSION="211"?>
+<OFX>
+  <CREDITCARDMSGSRSV1>
+    <CCSTMTTRNRS>
+      <CCSTMTRS>
+        <CCACCTFROM><ACCTID>CARTAO-FICTICIO-1</ACCTID></CCACCTFROM>
+        <BANKTRANLIST>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260903000000</DTPOSTED>
+            <TRNAMT>-19.90</TRNAMT>
+            <FITID>FIT-CARD-1</FITID>
+            <NAME>Streaming Inventado</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>CREDIT</TRNTYPE>
+            <DTPOSTED>20260904000000</DTPOSTED>
+            <TRNAMT>500.00</TRNAMT>
+            <FITID>FIT-CARD-2</FITID>
+            <NAME>Pagamento recebido</NAME>
+          </STMTTRN>
+        </BANKTRANLIST>
+      </CCSTMTRS>
+    </CCSTMTTRNRS>
+  </CREDITCARDMSGSRSV1>
+</OFX>

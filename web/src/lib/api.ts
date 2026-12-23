@@ -428,6 +428,24 @@ export type TimelineTotalsDTO = { income: MoneyDTO; expenses: MoneyDTO; balance:
 // totals só vem na primeira página; com cursor é null.
 export type TimelinePageDTO = { items: TimelineItemDTO[]; nextCursor: string | null; totals?: TimelineTotalsDTO | null };
 
+export type StatementSource = "STATEMENT" | "CARD";
+
+export type ImportConfirmLineDTO = {
+  fingerprint: string;
+  occurredAt: string;
+  amount: string;
+  description: string;
+  envelopeId: string;
+};
+
+/** Linha rejeitada pode vir sem data ou valor. */
+export type ImportPreviewLineDTO = Omit<ImportConfirmLineDTO, "occurredAt" | "amount"> & {
+  occurredAt: string | null;
+  amount: string | null;
+  status: "NEW" | "ALREADY_IMPORTED" | "POSSIBLE_DUPLICATE" | "IGNORED" | "REJECTED";
+  reason: string | null;
+};
+
 export class ApiError extends Error {
   public readonly requiredMinimum?: string;
   public readonly shortfall?: string;
@@ -489,6 +507,24 @@ async function handleResponse<T>(response: Response): Promise<T> {
 
 export function createApiClient(authClient: AuthClient) {
   return {
+    previewStatementImport(file: File, source: StatementSource): Promise<{ lines: ImportPreviewLineDTO[] }> {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("source", source);
+      // Sem Content-Type: o navegador define o boundary do multipart.
+      return authClient
+        .request("/api/v1/imports/preview", { method: "POST", body })
+        .then(handleResponse<{ lines: ImportPreviewLineDTO[] }>);
+    },
+    confirmStatementImport(lines: ImportConfirmLineDTO[]): Promise<{ created: number; skipped: number }> {
+      return authClient
+        .request("/api/v1/imports", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lines }),
+        })
+        .then(handleResponse<{ created: number; skipped: number }>);
+    },
     getEnvelopes(month?: string): Promise<EnvelopeDTO[]> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
       return authClient.request(`/api/v1/envelopes${qs}`).then(handleResponse<EnvelopeDTO[]>);

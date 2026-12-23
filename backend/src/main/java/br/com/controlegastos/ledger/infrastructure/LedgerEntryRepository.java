@@ -3,6 +3,9 @@ package br.com.controlegastos.ledger.infrastructure;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerKind;
 import java.time.LocalDate;
+import java.util.Set;
+import java.util.List;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -295,4 +298,11 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             @Param("envelopeId") UUID envelopeId, @Param("authorId") UUID authorId,
             @Param("from") LocalDate from, @Param("to") LocalDate to,
             @Param("excluded") java.util.Collection<UUID> excluded);
+
+    List<LedgerEntry> findByAuthorIdAndKindAndDeletedAtIsNullAndOccurredAtGreaterThanEqual(
+            UUID authorId, LedgerKind kind, LocalDate since);
+
+    @Query("SELECT e.importFingerprint FROM LedgerEntry e WHERE e.authorId = :authorId AND e.importFingerprint IN :fingerprints")
+    Set<String> findImportedFingerprints(@Param("authorId") UUID authorId,
+                                         @Param("fingerprints") Collection<String> fingerprints);
 }
