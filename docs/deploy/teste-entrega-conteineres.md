@@ -7,9 +7,9 @@
 ## Escopo deste teste
 
 O primeiro job do GitHub Actions valida o projeto. Depois de aprovado, o job
-de deploy constrói as imagens da API e da web, prepara `/srv/controle-gastos`,
-envia e valida o `compose.yaml`, transfere as imagens por SSH e atualiza o
-projeto Compose `controle-gastos`. O Compose contém exclusivamente PostgreSQL,
+de deploy constrói as imagens da API e da web e as publica no GHCR com o pacote
+de deploy; o puxador da VPS (`vps-infra`) baixa e atualiza o projeto Compose
+`controle-gastos` (ADR-0041). O Compose contém exclusivamente PostgreSQL,
 backend e web.
 
 Não configurar ainda domínio, HTTPS, Caddy/Nginx, backup, observabilidade,
@@ -69,12 +69,10 @@ enumerados ou removidos containers de outros projetos da VPS.
 
 ### Compose na VPS
 
-Para reduzir o número de variáveis neste teste, a Action usa a tag fixa
-`latest` nas duas imagens e a sobrescreve na VPS a cada deploy. Desde o ADR-041 o
-build também marca `<sha12>` e publica as imagens e o pacote de deploy no GHCR
-(só na `main`, depois do deploy por SSH, que segue como está na convivência). A publicação roda
-mesmo se um passo SSH falhar, desde que o build tenha passado; o job fica vermelho nesse caso.
-O SSH tolera timeouts (`ConnectTimeout`, `ConnectionAttempts`, `ServerAlive*` e 5 tentativas na primeira conexão).
+O build marca `<sha12>` e a publicação (só na `main`) move a tag `:main`, que o
+puxador consulta. O workflow de deploy não usa SSH; os secrets `DEPLOY_*` abaixo
+servem só ao workflow manual `Sincronizar env de produção`. Falha na publicação
+reprova o job e a produção segue na versão anterior.
 
 | Nome | Obrigatória neste teste? | Padrão de teste | Finalidade |
 | --- | --- | --- | --- |

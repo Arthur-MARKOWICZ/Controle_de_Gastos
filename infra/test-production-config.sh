@@ -58,11 +58,6 @@ assert_contains "$RESOLVED_COMPOSE" 'AUTH_COOKIE_NAME: __Secure-refresh_token' '
 assert_contains "$RESOLVED_COMPOSE" 'AUTH_ALLOWED_ORIGINS: https://gastos.example.com' 'CORS deve aceitar somente a origem pública'
 
 assert_contains "$WORKFLOW_FILE" 'PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}' 'workflow deve receber PUBLIC_APP_URL do GitHub Environment'
-assert_contains "$WORKFLOW_FILE" 'AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}' 'workflow deve receber AUTH_JWT_SECRET do GitHub Secrets'
-assert_contains "$WORKFLOW_FILE" 'POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}' 'workflow deve receber POSTGRES_PASSWORD do GitHub Secrets'
-assert_contains "$WORKFLOW_FILE" "'bash -se'" 'segredos devem ser enviados pelo stdin do SSH, não na linha de comando'
-assert_contains "$WORKFLOW_FILE" "ALTER ROLE %I WITH PASSWORD %L" 'workflow deve aplicar a senha ao volume PostgreSQL já inicializado'
-assert_contains "$WORKFLOW_FILE" 'wait_for_http http://127.0.0.1:8083/actuator/health/readiness backend' 'deploy deve aguardar readiness do backend'
 assert_contains "$WORKFLOW_FILE" 'build_with_retry' 'deploy deve repetir o docker build quando o Maven Central devolver 429'
 assert_contains "$BACKEND_DOCKERFILE" 'until ./gradlew dependencies --no-daemon; do' 'Dockerfile do backend deve repetir o download de dependências após recusa HTTP'
 assert_contains "$BACKEND_GRADLE_PROPERTIES" 'systemProp.org.gradle.internal.repository.max.tentatives=10' 'Gradle deve repetir resolução HTTP ao receber 429 do Maven Central'
@@ -81,51 +76,28 @@ assert_contains "$NGINX_HTTPS_TEMPLATE" 'listen 443 ssl;' 'configuração final 
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'return 308 https://__PUBLIC_APP_DOMAIN__$request_uri;' 'HTTP deve redirecionar para o domínio configurado'
 
 # Deploy por pull (ADR-0041): imagens por versão, publicação só na main, pacote de deploy e env sincronizado à parte.
-assert_contains "$COMPOSE_FILE" 'image: controle-gastos-backend:${APP_VERSION:-latest}' 'imagem do backend deve usar APP_VERSION, com latest como padrão do deploy atual'
-assert_contains "$COMPOSE_FILE" 'image: controle-gastos-web:${APP_VERSION:-latest}' 'imagem da web deve usar APP_VERSION, com latest como padrão do deploy atual'
-assert_contains "$RESOLVED_COMPOSE" 'image: controle-gastos-backend:latest' 'sem APP_VERSION o Compose deve resolver latest (deploy por SSH inalterado)'
+assert_contains "$COMPOSE_FILE" 'image: controle-gastos-backend:${APP_VERSION:-latest}' 'imagem do backend deve usar APP_VERSION, com latest como padrão'
+assert_contains "$COMPOSE_FILE" 'image: controle-gastos-web:${APP_VERSION:-latest}' 'imagem da web deve usar APP_VERSION, com latest como padrão'
+assert_contains "$RESOLVED_COMPOSE" 'image: controle-gastos-backend:latest' 'sem APP_VERSION o Compose deve resolver latest'
 APP_VERSION=0123456789ab docker compose --project-name controle-gastos -f "$COMPOSE_FILE" config | grep -F 'image: controle-gastos-web:0123456789ab' >/dev/null \
   || fail 'APP_VERSION deve selecionar a tag da imagem da web'
 assert_contains "$WORKFLOW_FILE" '--tag controle-gastos-backend:"$SHA12"' 'build deve marcar o backend também com o sha12'
 assert_contains "$WORKFLOW_FILE" 'org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY' 'imagens devem levar o label source (vínculo do pacote ao repositório)'
 test "$(grep -Fc 'packages: write' "$WORKFLOW_FILE")" -eq 1 || fail 'packages: write deve aparecer uma única vez (no job que publica)'
 awk '/^jobs:/{exit} /packages: write/{bad=1} END{exit bad}' "$WORKFLOW_FILE" || fail 'packages: write não pode ser permissão global do workflow'
-assert_contains "$WORKFLOW_FILE" "docker image save controle-gastos-backend:latest" 'deploy por SSH deve continuar enviando latest na fase de convivência'
-# Todo SSH/publicação só na main: o job deploy e o passo de publicação, amarrados ao `if` (workflow_dispatch aceita qualquer branch).
+# Publicação só na main (workflow_dispatch aceita qualquer branch) e sem SSH: a VPS puxa do GHCR.
 awk '/^  deploy:/{f=1} f&&/^    steps:/{exit} f&&/^    if: github.ref == .refs\/heads\/main.$/{ok=1} END{exit !ok}' "$WORKFLOW_FILE" \
   || fail "o job deploy deve ter if: github.ref == 'refs/heads/main'"
-PASSO=$(awk '/^      - name: Publicar imagens/{f=1} f&&/^      - name:/&&!/Publicar imagens/{exit} f{print}' "$WORKFLOW_FILE")
-for trecho in "if: \${{ !cancelled() && github.ref == 'refs/heads/main' && steps.construir.outcome == 'success' }}" 'continue-on-error: true' 'timeout-minutes: 10' 'publicar-ghcr.sh'; do
-  printf '%s\n' "$PASSO" | grep -F -- "$trecho" >/dev/null || fail "o passo de publicação no GHCR deve conter: $trecho"
-done
-# A publicação vem DEPOIS do deploy por SSH (produção primeiro).
-l_ssh=$(grep -nF "'bash -se'" "$WORKFLOW_FILE" | tail -n1 | cut -d: -f1); l_pub=$(grep -nF 'name: Publicar imagens' "$WORKFLOW_FILE" | head -n1 | cut -d: -f1)
-test -n "$l_ssh" -a -n "$l_pub" && test "$l_ssh" -lt "$l_pub" || fail 'o passo de publicação no GHCR deve vir depois do passo de deploy por SSH'
-# Publicação independe do SSH: o build tem id, e roda mesmo com SSH falho (!cancelled), só com build ok e na main.
-test "$(grep -Fc 'id: construir' "$WORKFLOW_FILE")" -eq 1 || fail 'o passo Construir imagens deve ter id: construir (único)'
-awk '/^      - name: Construir imagens/{f=1;next} f&&/^      - name:/{exit} f&&/^        id: construir$/{ok=1} END{exit !ok}' "$WORKFLOW_FILE" \
-  || fail 'id: construir deve pertencer ao passo Construir imagens'
-l_build=$(grep -nF 'name: Construir imagens' "$WORKFLOW_FILE" | head -n1 | cut -d: -f1)
-test "$l_build" -lt "$l_ssh" || fail 'o build deve vir antes dos passos SSH'
-# SSH tolerante a timeout em todos os arrays ssh/scp e laço de 5 tentativas na primeira conexão.
-test "$(grep -Ec '(SSH|SCP)=\(' "$WORKFLOW_FILE")" -ge 3 || fail 'esperados ao menos 3 arrays SSH/SCP no deploy.yml'
-for opt in 'ConnectTimeout=20' 'ConnectionAttempts=5' 'ServerAliveInterval=15' 'ServerAliveCountMax=4'; do
-  test "$(grep -Ec "(SSH|SCP)=\(.*$opt" "$WORKFLOW_FILE")" -eq "$(grep -Ec '(SSH|SCP)=\(' "$WORKFLOW_FILE")" || fail "todo array SSH/SCP deve ter -o $opt"
-done
-assert_contains "$WORKFLOW_FILE" 'for tentativa in 1 2 3 4 5; do' 'a primeira conexão SSH deve ter laço de 5 tentativas'
-assert_contains "$WORKFLOW_FILE" 'SSH sem resposta (tentativa $tentativa/5); aguardando 20s.' 'laço deve avisar cada tentativa sem resposta'
+assert_contains "$WORKFLOW_FILE" 'run: bash infra/deploy/publicar-ghcr.sh' 'o deploy deve publicar no GHCR'
+! grep -Eiq 'ssh|DEPLOY_' "$WORKFLOW_FILE" || fail 'deploy.yml não deve depender de SSH (ADR-0041)'
+! grep -Fq 'continue-on-error' "$WORKFLOW_FILE" || fail 'falha na publicação deve reprovar o deploy'
 # constantes-producao.env: só NOME=valor (sem comentários/brancos/espaços); quem carrega ignora comentários e brancos.
 CONSTANTES="$ROOT_DIR/infra/deploy/constantes-producao.env"
 test -s "$CONSTANTES" || fail 'constantes-producao.env vazio ou ausente'
 ! grep -Evq '^[A-Z_][A-Z0-9_]*=[^[:space:]]+$' "$CONSTANTES" || fail 'constantes-producao.env só pode conter linhas NOME=valor'
-assert_contains "$WORKFLOW_FILE" "grep -Ev '^(#|\$)' infra/deploy/constantes-producao.env" 'deploy.yml deve ignorar comentários e brancos das constantes'
 assert_contains "$SYNC_SCRIPT" "grep -Ev '^(#|\$)'" 'sincronizar-env deve ignorar comentários e brancos das constantes'
-# Constantes de produção e marcador da convivência: fonte única em infra/deploy/constantes-producao.env.
-assert_contains "$WORKFLOW_FILE" 'infra/deploy/constantes-producao.env' 'deploy.yml deve ler as constantes de produção do arquivo único'
+# Constantes de produção: fonte única em infra/deploy/constantes-producao.env.
 assert_contains "$SYNC_SCRIPT" 'constantes-producao.env' 'sincronizar-env deve ler as constantes de produção do arquivo único'
-! grep -F 'export COMPOSE_DISABLE_ENV_FILE=1' "$WORKFLOW_FILE" >/dev/null || fail 'constantes de produção não devem ser duplicadas no deploy.yml'
-assert_contains "$WORKFLOW_FILE" 'touch /srv/controle-gastos/.deploy-ssh-ativo' 'deploy por SSH deve criar o marcador de convivência'
-assert_contains "$WORKFLOW_FILE" 'export APP_VERSION=latest' 'deploy por SSH deve fixar APP_VERSION=latest'
 # Publicação: dono do GHCR derivado, e ordem sha12 -> main -> pacote por último.
 PUB="$ROOT_DIR/infra/deploy/publicar-ghcr.sh"
 assert_contains "$PUB" '${GITHUB_REPOSITORY_OWNER,,}' 'o dono do GHCR deve ser derivado de GITHUB_REPOSITORY_OWNER em minúsculas'
