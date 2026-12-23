@@ -15,8 +15,14 @@ springdoc:
   api-docs:
     enabled: true
 
-# ADR-0039: nenhum teste chama o BCB; "-" desliga o job do CDI.
+# ADR-0039: nenhum teste chama fontes externas; "-" desliga os jobs.
 app:
   investments:
     cdi:
+      cron: "-"
+    treasury:
+      cron: "-"
+    savings:
+      cron: "-"
+    snapshot:
       cron: "-"

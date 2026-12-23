@@ -1,5 +1,7 @@
 package br.com.controlegastos.app
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -179,13 +181,18 @@ internal fun FormDialog(
     confirmEnabled: Boolean = true,
     busy: Boolean = false,
     message: String? = null,
+    /** Só para formulários longos sem rolagem própria, para não cortar campos em telas baixas. */
+    scrollable: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 content()
                 message?.let {
                     Text(

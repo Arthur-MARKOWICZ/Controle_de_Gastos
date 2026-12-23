@@ -32,6 +32,10 @@ public class CdbPosition {
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 3)
+    private FixedIncomeProduct product = FixedIncomeProduct.CDB;
+
     @Convert(converter = MoneyJpaConverter.class)
     @Column(nullable = false, precision = Money.PRECISION, scale = Money.SCALE)
     private Money principal;
@@ -105,6 +109,16 @@ public class CdbPosition {
         position.maturityDate = maturityDate;
         position.createdAt = Objects.requireNonNull(now);
         return position;
+    }
+
+    /** Marca a posição como LCI ou LCA; o cálculo bruto não muda. */
+    public CdbPosition as(FixedIncomeProduct chosen) {
+        this.product = Objects.requireNonNull(chosen, "O produto é obrigatório");
+        return this;
+    }
+
+    public FixedIncomeProduct product() {
+        return product;
     }
 
     /** Estimado na data de referência, pela regra do indexador da posição. */

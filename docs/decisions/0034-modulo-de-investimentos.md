@@ -13,6 +13,8 @@ Aceito
 > As alternativas "CDB pós-fixado" e "Base de 252 dias úteis" abaixo não valem
 > mais para esse indexador; o CDB prefixado segue como descrito aqui.
 
+> **Emenda (2026-12-23):** pelo [ADR-0047](0047-carteira-ampliada.md), produtos novos, IR/IOF e histórico mensal passam a existir.
+
 ## Contexto
 
 O titular quer acompanhar o patrimônio no mesmo app, mas sem misturá-lo ao

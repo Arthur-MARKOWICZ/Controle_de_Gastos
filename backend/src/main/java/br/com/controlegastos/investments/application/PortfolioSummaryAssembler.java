@@ -1,48 +1,72 @@
 package br.com.controlegastos.investments.application;
 
+import br.com.controlegastos.investments.domain.AssetType;
+import br.com.controlegastos.investments.domain.IncomeTaxRules.Taxes;
 import br.com.controlegastos.shared.money.Money;
+import java.time.LocalDate;
 import java.util.List;
 
-/** Monta o {@link PortfolioSummary} a partir dos lotes e CDBs já lidos (design D3). */
+/** Monta o {@link PortfolioSummary} a partir das posições já lidas (design D3). */
 public final class PortfolioSummaryAssembler {
 
     private PortfolioSummaryAssembler() {
     }
 
+    /** Só o bruto. */
     public static PortfolioSummary assemble(List<StockLotView> stockViews, List<CdbPositionView> cdbViews) {
-        List<PortfolioStockPosition> stocks = StockPositionAggregator.aggregate(stockViews);
-        List<PortfolioCdbPosition> cdbs = cdbViews.stream()
-                .map(PortfolioSummaryAssembler::cdb)
-                .toList();
-
-        Money totalCost = Money.zero();
-        Money totalCurrent = Money.zero();
-        Money totalPnl = Money.zero();
-        boolean complete = true;
-
-        for (PortfolioStockPosition stock : stocks) {
-            if (stock.currentValue() == null) {
-                complete = false;
-                continue;
-            }
-            totalCost = totalCost.add(stock.acquisitionCost());
-            totalCurrent = totalCurrent.add(stock.currentValue());
-            totalPnl = totalPnl.add(stock.pnl());
-        }
-        for (PortfolioCdbPosition cdb : cdbs) {
-            totalCost = totalCost.add(cdb.principal());
-            totalCurrent = totalCurrent.add(cdb.estimatedValue());
-            totalPnl = totalPnl.add(cdb.pnl());
-        }
-
-        return new PortfolioSummary(complete, totalCost, totalCurrent, totalPnl, stocks, cdbs);
+        return assemble(stockViews, cdbViews, List.of(), List.of(), Money.zero(), null);
     }
 
-    private static PortfolioCdbPosition cdb(CdbPositionView view) {
+    /** {@code netOn} é a data do líquido estimado, ou nula quando o líquido não é devolvido. */
+    public static PortfolioSummary assemble(List<StockLotView> stockViews, List<CdbPositionView> cdbViews,
+                                            List<TreasuryPositionView> treasuries, List<SavingsDepositView> savings,
+                                            Money totalIncome, LocalDate netOn) {
+        List<PortfolioStockPosition> stocks = positions(stockViews, AssetType.STOCK);
+        List<PortfolioStockPosition> fiis = positions(stockViews, AssetType.FII);
+        List<PortfolioCdbPosition> cdbs = cdbViews.stream().map(view -> cdb(view, netOn)).toList();
+
+        Totals totals = new Totals();
+        stocks.forEach(s -> totals.add(s.acquisitionCost(), s.currentValue(), Taxes.NONE));
+        fiis.forEach(f -> totals.add(f.acquisitionCost(), f.currentValue(), Taxes.NONE));
+        cdbs.forEach(c -> totals.add(c.principal(), c.estimatedValue(), c.taxes()));
+        treasuries.forEach(t -> totals.add(t.position().cost(), t.currentValue(), t.taxes()));
+        savings.forEach(s -> totals.add(s.deposit().amount(), s.balance(), Taxes.NONE));
+
+        return new PortfolioSummary(totals.complete, totals.cost, totals.current,
+                totals.current.subtract(totals.cost),
+                netOn == null ? null : totals.current.subtract(totals.tax),
+                totalIncome, stocks, fiis, cdbs, treasuries, savings);
+    }
+
+    /** Posições sem valor atual ficam fora dos totais e tornam o resumo parcial. */
+    private static final class Totals {
+        private Money cost = Money.zero();
+        private Money current = Money.zero();
+        private Money tax = Money.zero();
+        private boolean complete = true;
+
+        private void add(Money addedCost, Money value, Taxes taxes) {
+            if (value == null) {
+                complete = false;
+                return;
+            }
+            cost = cost.add(addedCost);
+            current = current.add(value);
+            if (taxes != null) tax = tax.add(taxes.total());
+        }
+    }
+
+    private static List<PortfolioStockPosition> positions(List<StockLotView> views, AssetType type) {
+        return StockPositionAggregator.aggregate(
+                views.stream().filter(view -> view.lot().assetType() == type).toList());
+    }
+
+    private static PortfolioCdbPosition cdb(CdbPositionView view, LocalDate netOn) {
         Money estimated = view.estimatedValue();
         Money principal = view.position().principal();
         return new PortfolioCdbPosition(
                 view.position().id(), principal, view.position().indexer(), view.position().cdiPercent(),
-                estimated, estimated.subtract(principal));
+                estimated, estimated.subtract(principal), view.position().product(),
+                netOn == null ? null : view.taxes(netOn));
     }
 }

@@ -540,10 +540,10 @@ paths:
       responses:
         "200":
           description: OK
-  /api/v1/investments/stocks:
+  /api/v1/investments/treasury-positions:
     get:
       tags:
-      - stock-lot-controller
+      - treasury-controller
       operationId: list
       responses:
         "200":
@@ -553,10 +553,10 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/StockLotResponse"
+                  $ref: "#/components/schemas/TreasuryResponse"
     post:
       tags:
-      - stock-lot-controller
+      - treasury-controller
       operationId: create
       requestBody:
         content:
@@ -570,12 +570,123 @@ paths:
           content:
             '*/*':
               schema:
+                $ref: "#/components/schemas/TreasuryResponse"
+  /api/v1/investments/stocks:
+    get:
+      tags:
+      - stock-lot-controller
+      operationId: list_1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockLotResponse"
+    post:
+      tags:
+      - stock-lot-controller
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
                 $ref: "#/components/schemas/StockLotResponse"
+  /api/v1/investments/savings-deposits:
+    get:
+      tags:
+      - savings-deposit-controller
+      operationId: list_2
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavingsResponse"
+    post:
+      tags:
+      - savings-deposit-controller
+      operationId: create_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SavingsResponse"
+  /api/v1/investments/incomes:
+    get:
+      tags:
+      - investment-income-controller
+      operationId: list_3
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IncomeResponse"
+    post:
+      tags:
+      - investment-income-controller
+      operationId: create_3
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/IncomeResponse"
+  /api/v1/investments/comparisons:
+    post:
+      tags:
+      - comparison-controller
+      operationId: compare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ComparisonResponse"
   /api/v1/investments/cdbs:
     get:
       tags:
       - cdb-position-controller
-      operationId: list_1
+      operationId: list_4
       responses:
         "200":
           description: OK
@@ -588,7 +699,7 @@ paths:
     post:
       tags:
       - cdb-position-controller
-      operationId: create_1
+      operationId: create_4
       requestBody:
         content:
           application/json:
@@ -606,7 +717,7 @@ paths:
     get:
       tags:
       - income-entry-controller
-      operationId: list_2
+      operationId: list_5
       parameters:
       - name: month
         in: query
@@ -691,7 +802,7 @@ paths:
     get:
       tags:
       - envelope-controller
-      operationId: list_3
+      operationId: list_6
       parameters:
       - name: month
         in: query
@@ -710,7 +821,7 @@ paths:
     post:
       tags:
       - envelope-controller
-      operationId: create_2
+      operationId: create_5
       requestBody:
         content:
           application/json:
@@ -743,7 +854,7 @@ paths:
     get:
       tags:
       - recurring-entry-controller
-      operationId: list_4
+      operationId: list_7
       parameters:
       - name: id
         in: path
@@ -763,7 +874,7 @@ paths:
     post:
       tags:
       - recurring-entry-controller
-      operationId: create_3
+      operationId: create_6
       parameters:
       - name: id
         in: path
@@ -788,7 +899,7 @@ paths:
     get:
       tags:
       - ledger-entry-controller
-      operationId: list_5
+      operationId: list_8
       parameters:
       - name: id
         in: path
@@ -830,7 +941,7 @@ paths:
     post:
       tags:
       - ledger-entry-controller
-      operationId: create_4
+      operationId: create_7
       parameters:
       - name: id
         in: path
@@ -902,7 +1013,7 @@ paths:
     get:
       tags:
       - sharing-controller
-      operationId: list_6
+      operationId: list_9
       parameters:
       - name: envelopeId
         in: path
@@ -1689,6 +1800,20 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/RevisionPageResponse"
+  /api/v1/investments/treasury-bonds:
+    get:
+      tags:
+      - treasury-controller
+      operationId: bonds
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TreasuryBondResponse"
   /api/v1/investments/summary:
     get:
       tags:
@@ -1701,11 +1826,25 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PortfolioSummaryResponse"
+  /api/v1/investments/evolution:
+    get:
+      tags:
+      - evolution-controller
+      operationId: history
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EvolutionMonthResponse"
   /api/v1/income/history:
     get:
       tags:
       - income-controller
-      operationId: history
+      operationId: history_1
       parameters:
       - name: page
         in: query
@@ -1732,7 +1871,7 @@ paths:
     get:
       tags:
       - history-controller
-      operationId: history_1
+      operationId: history_2
       parameters:
       - name: from
         in: query
@@ -1940,7 +2079,7 @@ paths:
     get:
       tags:
       - agent-controller
-      operationId: list_7
+      operationId: list_10
       responses:
         "200":
           description: OK
@@ -1984,7 +2123,7 @@ paths:
     get:
       tags:
       - alert-controller
-      operationId: list_8
+      operationId: list_11
       responses:
         "200":
           description: OK
@@ -2006,11 +2145,56 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/investments/treasury-positions/{id}:
+    delete:
+      tags:
+      - treasury-controller
+      operationId: delete_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
   /api/v1/investments/stocks/{id}:
     delete:
       tags:
       - stock-lot-controller
-      operationId: delete_2
+      operationId: delete_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/investments/savings-deposits/{id}:
+    delete:
+      tags:
+      - savings-deposit-controller
+      operationId: delete_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+  /api/v1/investments/incomes/{id}:
+    delete:
+      tags:
+      - investment-income-controller
+      operationId: delete_5
       parameters:
       - name: id
         in: path
@@ -2025,7 +2209,7 @@ paths:
     delete:
       tags:
       - cdb-position-controller
-      operationId: delete_3
+      operationId: delete_6
       parameters:
       - name: id
         in: path
@@ -2483,6 +2667,36 @@ components:
           minLength: 0
       required:
       - code
+    TreasuryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        maturityDate:
+          type: string
+        quantity:
+          type: string
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        cost:
+          $ref: "#/components/schemas/Dto"
+        purchaseDate:
+          type: string
+        currentValue:
+          $ref: "#/components/schemas/Dto"
+        priceDate:
+          type: string
+        pnl:
+          $ref: "#/components/schemas/Dto"
+        iof:
+          $ref: "#/components/schemas/Dto"
+        incomeTax:
+          $ref: "#/components/schemas/Dto"
+        netValue:
+          $ref: "#/components/schemas/Dto"
     QuoteDto:
       type: object
       properties:
@@ -2513,6 +2727,46 @@ components:
           $ref: "#/components/schemas/QuoteDto"
         currentValue:
           $ref: "#/components/schemas/Dto"
+        assetType:
+          type: string
+    SavingsResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/Dto"
+        depositDate:
+          type: string
+        balance:
+          $ref: "#/components/schemas/Dto"
+        iof:
+          $ref: "#/components/schemas/Dto"
+        incomeTax:
+          $ref: "#/components/schemas/Dto"
+        netValue:
+          $ref: "#/components/schemas/Dto"
+    ComparisonItemResponse:
+      type: object
+      properties:
+        product:
+          type: string
+        grossValue:
+          $ref: "#/components/schemas/Dto"
+        iof:
+          $ref: "#/components/schemas/Dto"
+        incomeTax:
+          $ref: "#/components/schemas/Dto"
+        netValue:
+          $ref: "#/components/schemas/Dto"
+    ComparisonResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonItemResponse"
     CdbPositionResponse:
       type: object
       properties:
@@ -2535,6 +2789,14 @@ components:
           $ref: "#/components/schemas/Dto"
         createdAt:
           type: string
+        product:
+          type: string
+        iof:
+          $ref: "#/components/schemas/Dto"
+        incomeTax:
+          $ref: "#/components/schemas/Dto"
+        netValue:
+          $ref: "#/components/schemas/Dto"
     EntryResponse:
       type: object
       properties:
@@ -3334,6 +3596,17 @@ components:
         changedAt:
           type: string
           format: date-time
+    TreasuryBondResponse:
+      type: object
+      properties:
+        type:
+          type: string
+        maturityDate:
+          type: string
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        priceDate:
+          type: string
     CdbResponse:
       type: object
       properties:
@@ -3349,6 +3622,14 @@ components:
         estimatedValue:
           $ref: "#/components/schemas/Dto"
         pnl:
+          $ref: "#/components/schemas/Dto"
+        product:
+          type: string
+        iof:
+          $ref: "#/components/schemas/Dto"
+        incomeTax:
+          $ref: "#/components/schemas/Dto"
+        netValue:
           $ref: "#/components/schemas/Dto"
     LotResponse:
       type: object
@@ -3388,6 +3669,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CdbResponse"
+        totalNet:
+          $ref: "#/components/schemas/Dto"
+        totalIncome:
+          $ref: "#/components/schemas/Dto"
+        fiis:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockResponse"
+        treasuries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TreasuryResponse"
+        savings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavingsResponse"
     StockResponse:
       type: object
       properties:
@@ -3411,6 +3708,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LotResponse"
+    EvolutionBucketResponse:
+      type: object
+      properties:
+        cost:
+          $ref: "#/components/schemas/Dto"
+        current:
+          $ref: "#/components/schemas/Dto"
+    EvolutionMonthResponse:
+      type: object
+      properties:
+        month:
+          type: string
+        complete:
+          type: boolean
+        fixedIncome:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
+        treasury:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
+        savings:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
+        stocks:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
+        fiis:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
     HistoryItem:
       type: object
       properties:

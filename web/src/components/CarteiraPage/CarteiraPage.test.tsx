@@ -14,7 +14,13 @@ beforeAll(() => {
 });
 
 const mockRequest = vi.fn();
-const mockClient = { request: mockRequest };
+// as leituras de proventos e evolução não entram na fila de respostas (mockResolvedValueOnce)
+const mockClient = {
+  request: (url: string, ...init: unknown[]) =>
+    init.length === 0 && /\/(incomes|evolution)$/.test(url)
+      ? Promise.resolve(json(200, []))
+      : mockRequest(url, ...init),
+};
 
 vi.mock("../../auth/auth-context", () => ({
   useAuth: () => ({ client: mockClient }),
