@@ -135,4 +135,20 @@ class NotificationPreferenceTest {
 
         assertThat(preference.lastReminderDate()).isEqualTo(LocalDate.of(2026, 11, 24));
     }
+
+    @Test
+    @DisplayName("reajuste e conta a vencer começam desligados e null mantém o valor atual")
+    void subscriptionAlertPreferences() {
+        NotificationPreference preference = NotificationPreference.defaults(UUID.randomUUID(), NOW);
+        assertThat(preference.allows(AlertType.PRICE_INCREASE)).isFalse();
+        assertThat(preference.allows(AlertType.BILL_DUE)).isFalse();
+
+        preference.updateSubscriptionAlerts(null, true);
+        preference.updateSubscriptionAlerts(true, null);
+
+        assertThat(preference.priceIncrease()).isTrue();
+        assertThat(preference.billDue()).isTrue();
+        assertThat(preference.allows(AlertType.PRICE_INCREASE)).isTrue();
+        assertThat(preference.allows(AlertType.BILL_DUE)).isTrue();
+    }
 }

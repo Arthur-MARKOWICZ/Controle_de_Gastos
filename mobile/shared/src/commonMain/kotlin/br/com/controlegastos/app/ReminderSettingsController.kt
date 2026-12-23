@@ -52,6 +52,16 @@ class ReminderSettingsController(
         save(current.copy(reminderTime = time), permissionDenied = state.permissionDenied)
     }
 
+    suspend fun setPriceIncrease(enabled: Boolean) {
+        val current = state.preferences ?: return
+        save(current.copy(priceIncrease = enabled), permissionDenied = state.permissionDenied)
+    }
+
+    suspend fun setBillDue(enabled: Boolean) {
+        val current = state.preferences ?: return
+        save(current.copy(billDue = enabled), permissionDenied = state.permissionDenied)
+    }
+
     /** No logout, nenhum lembrete fica agendado no aparelho. */
     fun signOut() = scheduler.cancel()
 

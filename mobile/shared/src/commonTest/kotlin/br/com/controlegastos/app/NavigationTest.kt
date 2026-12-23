@@ -111,4 +111,13 @@ class NavigationTest {
         assertEquals("Simulação", stack.current.title)
         assertEquals(Route.Goals, stack.pop().current)
     }
+
+    @Test
+    fun `pushes Assinaturas from More keeping the bottom bar on Mais`() {
+        val opened = listOf<Route>(Route.More).push(Route.Subscriptions)
+
+        assertEquals("Assinaturas", opened.current.title)
+        assertEquals(Route.More, opened.topLevel)
+        assertEquals(Route.More, opened.pop().current)
+    }
 }

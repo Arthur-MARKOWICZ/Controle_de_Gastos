@@ -60,4 +60,6 @@ public interface EnvelopeRepository extends JpaRepository<Envelope, UUID> {
     boolean isParticipant(@Param("envelopeId") UUID envelopeId, @Param("userId") UUID userId);
 
     java.util.Optional<Envelope> findByOwnerIdAndSystemKind(UUID ownerId, br.com.controlegastos.envelopes.domain.SystemKind systemKind);
+
+    List<Envelope> findByPurposeAndArchivedAtIsNull(br.com.controlegastos.envelopes.domain.EnvelopePurpose purpose);
 }

@@ -12,7 +12,7 @@ const json = (status: number, body: unknown) =>
 
 describe("API de notificações", () => {
   it("lê as preferências", async () => {
-    const prefs = { dailyReminder: false, negativeBalance: true, sharedExpense: false, reminderTime: "20:00" };
+    const prefs = { dailyReminder: false, negativeBalance: true, sharedExpense: false, priceIncrease: false, billDue: false, reminderTime: "20:00" };
     const { api, request } = clientReturning(json(200, prefs));
 
     await expect(api.getNotificationPreferences()).resolves.toEqual(prefs);
@@ -20,7 +20,7 @@ describe("API de notificações", () => {
   });
 
   it("salva as preferências com PUT", async () => {
-    const prefs = { dailyReminder: true, negativeBalance: false, sharedExpense: true, reminderTime: "21:15" };
+    const prefs = { dailyReminder: true, negativeBalance: false, sharedExpense: true, priceIncrease: false, billDue: false, reminderTime: "21:15" };
     const { api, request } = clientReturning(json(200, prefs));
 
     await api.updateNotificationPreferences(prefs);
@@ -77,7 +77,7 @@ describe("API de notificações", () => {
     const { api } = clientReturning(json(400, { code: "INVALID_REQUEST", detail: "O horário do lembrete deve usar passos de 15 minutos", title: "Requisição inválida" }));
 
     const failure = await api.updateNotificationPreferences({
-      dailyReminder: true, negativeBalance: false, sharedExpense: false, reminderTime: "20:07",
+      dailyReminder: true, negativeBalance: false, sharedExpense: false, priceIncrease: false, billDue: false, reminderTime: "20:07",
     }).catch((error: unknown) => error);
 
     expect((failure as ApiError).code).toBe("INVALID_REQUEST");

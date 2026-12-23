@@ -21,6 +21,21 @@ describe("useTheme", () => {
 
 
 describe("AppShell", () => {
+  it("leva à tela Assinaturas pela navegação principal", () => {
+    const onNavigate = vi.fn();
+    render(
+      <ThemeProvider>
+        <AppShell email="ana@example.com" current="overview" onNavigate={onNavigate} onLogout={vi.fn()}>
+          <p>conteúdo</p>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Assinaturas" }));
+
+    expect(onNavigate).toHaveBeenCalledWith("subscriptions");
+  });
+
   it("mostra o lembrete diário quando a ação é oferecida", () => {
     const onOpenReminder = vi.fn();
     render(

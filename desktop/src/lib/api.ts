@@ -9,6 +9,10 @@
 import { apiCall, IpcError, type ApiMethod } from "./ipc";
 import type {
   Alert,
+  Bill,
+  MoneyDTO,
+  SubscriptionList,
+  SubscriptionSuggestion,
   ExpenseSuggestions,
   ExtraIncome,
   ExtraIncomeList,
@@ -24,9 +28,20 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** `code` do `problem+json`, quando a tela trata o caso. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+function codeFor(body: string): string | undefined {
+  try {
+    const code = (JSON.parse(body) as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -53,7 +68,7 @@ async function request<T>(
 ): Promise<T> {
   const reply = await apiCall(method, path, body);
   if (reply.status < 200 || reply.status >= 300) {
-    throw new ApiError(reply.status, messageFor(reply.status, reply.body));
+    throw new ApiError(reply.status, messageFor(reply.status, reply.body), codeFor(reply.body));
   }
   if (!reply.body || reply.body.trim() === "") {
     return null as T;
@@ -196,6 +211,33 @@ export function createExtraIncome(input: { amount: string; description: string; 
 
 export function deleteExtraIncome(id: string): Promise<void> {
   return request<void>("DELETE", `${EXTRA_INCOME_PATH}/${encodeURIComponent(id)}`);
+}
+
+const SUBSCRIPTIONS_PATH = "/api/v1/subscriptions";
+
+export function getSubscriptions(): Promise<SubscriptionList> {
+  return request<SubscriptionList>("GET", SUBSCRIPTIONS_PATH);
+}
+
+export function getSubscriptionSuggestions(): Promise<{ items: SubscriptionSuggestion[] }> {
+  return request<{ items: SubscriptionSuggestion[] }>("GET", `${SUBSCRIPTIONS_PATH}/suggestions`);
+}
+
+export function getBillCalendar(month: string): Promise<{ month: string; items: Bill[] }> {
+  return request("GET", `${SUBSCRIPTIONS_PATH}/calendar?month=${encodeURIComponent(month)}`);
+}
+
+export function acceptSuggestion(body: {
+  envelopeId: string;
+  description: string;
+  amount: MoneyDTO;
+  dayOfMonth: number;
+}): Promise<unknown> {
+  return request("POST", `${SUBSCRIPTIONS_PATH}/suggestions/accept`, body);
+}
+
+export function dismissSuggestion(envelopeId: string, description: string): Promise<void> {
+  return request<void>("POST", `${SUBSCRIPTIONS_PATH}/suggestions/dismiss`, { envelopeId, description });
 }
 
 export { IpcError };

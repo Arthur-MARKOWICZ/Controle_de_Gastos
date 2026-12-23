@@ -83,6 +83,12 @@ public class InAppAlert {
                 AlertType.EXPENSE_PENDING_APPROVAL, month.atDay(1), now);
     }
 
+    public static InAppAlert priceIncrease(UUID ownerId, UUID envelopeId, String envelopeName,
+                                           YearMonth month, Instant now) {
+        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName,
+                AlertType.PRICE_INCREASE, month.atDay(1), now);
+    }
+
     public void dismiss(Instant now) {
         if (!isActive()) {
             return;

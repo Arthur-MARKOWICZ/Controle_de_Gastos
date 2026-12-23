@@ -5,6 +5,7 @@ export const PAGE_TITLES = {
   metas: "Metas",
   gastos: "Histórico",
   gastosAnuais: "Gastos anuais",
+  assinaturas: "Assinaturas",
   relatorios: "Relatórios",
   carteira: "Carteira",
   configuracoes: "Configurações",

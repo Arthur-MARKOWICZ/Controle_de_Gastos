@@ -6,6 +6,8 @@ data class NotificationPreferencesView(
     val negativeBalance: Boolean,
     val sharedExpense: Boolean,
     val reminderTime: String,
+    val priceIncrease: Boolean = false,
+    val billDue: Boolean = false,
 )
 
 interface NotificationGateway {

@@ -1,6 +1,10 @@
 package br.com.controlegastos.ledger.application;
 
+import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.identity.application.AuthenticationService;
+import br.com.controlegastos.identity.application.PremiumAccess;
+import br.com.controlegastos.ledger.domain.LedgerKind;
+import br.com.controlegastos.ledger.events.RecurringPriceIncreased;
 import br.com.controlegastos.ledger.domain.RecurringEntry;
 import br.com.controlegastos.ledger.domain.RecurringOccurrence;
 import br.com.controlegastos.ledger.infrastructure.RecurringEntryRepository;
@@ -12,6 +16,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,16 +30,21 @@ public class RecurringOccurrenceService {
     private final LedgerService ledger;
     private final AuthenticationService authentication;
     private final Clock clock;
+    private final PremiumAccess premium;
+    private final ApplicationEventPublisher events;
 
     public RecurringOccurrenceService(RecurringOccurrenceRepository occurrences, RecurringEntryRepository entries,
                                       RecurringEntryService recurringEntries, LedgerService ledger,
-                                      AuthenticationService authentication, Clock clock) {
+                                      AuthenticationService authentication, Clock clock,
+                                      PremiumAccess premium, ApplicationEventPublisher events) {
         this.occurrences = occurrences;
         this.entries = entries;
         this.recurringEntries = recurringEntries;
         this.ledger = ledger;
         this.authentication = authentication;
         this.clock = clock;
+        this.premium = premium;
+        this.events = events;
     }
 
     public record Pending(List<PendingOccurrenceView> current, List<PendingOccurrenceView> overdue) {}
@@ -62,7 +72,20 @@ public class RecurringOccurrenceService {
                 occurredAt == null ? occurrence.dueDate() : occurredAt,
                 recurrence.description());
         occurrence.confirm(registration.entry().id(), clock.instant());
-        return occurrences.saveAndFlush(occurrence);
+        occurrence = occurrences.saveAndFlush(occurrence);
+        publishPriceIncrease(recurrence, occurrence);
+        return occurrence;
+    }
+
+    private void publishPriceIncrease(RecurringEntry recurrence, RecurringOccurrence occurrence) {
+        UUID ownerId = authentication.currentUserId();
+        if (recurrence.kind() != LedgerKind.EXPENSE || !premium.isAllowed(ownerId)) return;
+        boolean increased = occurrences.findLatestAmounts(ownerId).stream()
+                .anyMatch(latest -> latest.getRecurringEntryId().equals(recurrence.id()) && latest.increased());
+        if (!increased) return;
+        Envelope envelope = recurringEntries.requireOwnedEnvelope(occurrence.envelopeId());
+        events.publishEvent(new RecurringPriceIncreased(ownerId, envelope.id(), envelope.name(),
+                envelope.purpose().name(), occurrence.competence()));
     }
 
     @Transactional

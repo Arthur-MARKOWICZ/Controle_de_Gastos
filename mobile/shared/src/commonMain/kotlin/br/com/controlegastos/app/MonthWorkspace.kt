@@ -238,22 +238,10 @@ internal fun PersistentNegativeAlerts(
         alerts.forEach { alert ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val shared = alert.type == "SHARED_EXPENSE"
+                    val (title, detail) = alertText(alert)
+                    Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                     Text(
-                        if (shared) {
-                            "Novo gasto em verba compartilhada: ${alert.envelopeName} (${alert.referenceMonth})"
-                        } else {
-                            "${alert.envelopeName} ficou negativa em ${alert.referenceMonth}"
-                        },
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    Text(
-                        if (shared) {
-                            "Confira no histórico e dispense quando quiser."
-                        } else {
-                            "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
-                        },
+                        detail,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -264,6 +252,20 @@ internal fun PersistentNegativeAlerts(
                 }
             }
         }
+    }
+}
+
+private fun alertText(alert: InAppAlertView): Pair<String, String> {
+    val name = alert.envelopeName
+    val month = alert.referenceMonth
+    return when (alert.type) {
+        "SHARED_EXPENSE" ->
+            "Novo gasto em verba compartilhada: $name ($month)" to "Confira no histórico e dispense quando quiser."
+        "NEGATIVE_BALANCE" ->
+            "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
+        "PRICE_INCREASE" -> "Reajuste em uma assinatura de $name ($month)" to "Confira em Mais, Assinaturas."
+        "BILL_DUE" -> "Conta a vencer em $name ($month)" to "Confira em Mais, Assinaturas."
+        else -> "Aviso na verba $name ($month)" to "Dispense quando quiser."
     }
 }
 

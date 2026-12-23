@@ -53,6 +53,18 @@ describe("PersistentAlerts", () => {
     expect(region.textContent).not.toContain("saldo negativo");
   });
 
+  it.each([
+    ["PRICE_INCREASE", /reajuste/i],
+    ["BILL_DUE", /conta a vencer/i],
+  ] as const)("apresenta %s com texto próprio, não como saldo negativo", async (type, text) => {
+    render(<PersistentAlerts client={clientWith([{ ...negative, type }])} />);
+
+    const region = await screen.findByRole("region", { name: "Alertas persistentes" });
+    expect(region.textContent).toMatch(text);
+    expect(region.textContent).toContain("Mercado");
+    expect(region.textContent).not.toContain("saldo negativo");
+  });
+
   it("não renderiza nada sem alertas", async () => {
     const client = clientWith([]);
     const { container } = render(<PersistentAlerts client={client} />);

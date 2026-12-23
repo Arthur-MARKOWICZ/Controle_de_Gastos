@@ -5,6 +5,7 @@ import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthScreen } from "./screens/AuthScreen";
 import { EnvelopesScreen } from "./screens/EnvelopesScreen";
 import { OverviewScreen } from "./screens/OverviewScreen";
+import { SubscriptionsScreen } from "./screens/SubscriptionsScreen";
 import { logout as logoutCommand, reminderNotify, restore } from "./lib/ipc";
 import { getNotificationPreferences, hasExpenseToday } from "./lib/api";
 import { useDailyReminder } from "./lib/use-daily-reminder";
@@ -104,6 +105,13 @@ function AuthenticatedApp() {
           onMonthChange={setMonth}
           revision={revision}
           onRegistered={handleRegistered}
+          onAuthRequired={handleAuthRequired}
+        />
+      ) : screen === "subscriptions" ? (
+        <SubscriptionsScreen
+          month={month}
+          onMonthChange={setMonth}
+          revision={revision}
           onAuthRequired={handleAuthRequired}
         />
       ) : (

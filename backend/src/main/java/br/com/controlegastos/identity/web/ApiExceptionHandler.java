@@ -12,6 +12,7 @@ import br.com.controlegastos.identity.application.MfaAlreadyEnabledException;
 import br.com.controlegastos.identity.application.MfaNotEnabledException;
 import br.com.controlegastos.identity.application.OAuthLoginFailedException;
 import br.com.controlegastos.identity.application.PasswordAlreadySetException;
+import br.com.controlegastos.identity.application.PremiumRequiredException;
 import br.com.controlegastos.identity.application.TooManyAttemptsException;
 import java.time.Duration;
 import org.springframework.http.HttpHeaders;
@@ -91,6 +92,12 @@ class ApiExceptionHandler {
             case FORBIDDEN -> problem(HttpStatus.FORBIDDEN, "AGENT_SESSION_FORBIDDEN",
                     "Operação não permitida", "Sessões de agente não gerenciam pareamentos.");
         };
+    }
+
+    @ExceptionHandler(PremiumRequiredException.class)
+    ProblemDetail premiumRequired() {
+        return problem(HttpStatus.FORBIDDEN, "PREMIUM_REQUIRED",
+                "Recurso premium", "Este recurso faz parte do plano premium.");
     }
 
     @ExceptionHandler(InvalidPasswordResetTokenException.class)

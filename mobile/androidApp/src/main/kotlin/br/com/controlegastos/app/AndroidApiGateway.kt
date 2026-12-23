@@ -16,7 +16,7 @@ class AndroidApiGateway(
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
-    SharedEnvelopeGateway {
+    SharedEnvelopeGateway, SubscriptionsGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -707,6 +707,79 @@ class AndroidApiGateway(
         client.request("POST", "/api/v1/recurring-occurrences/$id/discard")
             .orThrow("Não foi possível descartar a pendência")
     }
+
+    // ------------------------------------------------------------ assinaturas
+
+    override suspend fun loadSubscriptions(): SubscriptionsView {
+        val body = client.requestJson(
+            "GET", "/api/v1/subscriptions", failure = "Não foi possível carregar as assinaturas",
+        )
+        return SubscriptionsView(
+            monthlyTotal = money(body.getJSONObject("monthlyTotal")),
+            items = body.getJSONArray("items").mapObjects { item ->
+                SubscriptionView(
+                    id = item.getString("id"),
+                    envelopeId = item.getString("envelopeId"),
+                    envelopeName = item.getString("envelopeName"),
+                    description = item.optStringOrNull("description"),
+                    amount = money(item.getJSONObject("amount")),
+                    dayOfMonth = item.getInt("dayOfMonth"),
+                    active = item.getBoolean("active"),
+                    nextDueDate = item.optStringOrNull("nextDueDate"),
+                    priceIncrease = item.optJSONObject("priceIncrease")?.let {
+                        PriceIncreaseView(
+                            money(it.getJSONObject("previousAmount")),
+                            money(it.getJSONObject("newAmount")),
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    override suspend fun listSubscriptionSuggestions(): List<SubscriptionSuggestionView> =
+        client.requestJson(
+            "GET", "/api/v1/subscriptions/suggestions", failure = "Não foi possível carregar as sugestões",
+        ).getJSONArray("items").mapObjects { item ->
+            SubscriptionSuggestionView(
+                envelopeId = item.getString("envelopeId"),
+                envelopeName = item.getString("envelopeName"),
+                description = item.getString("description"),
+                amount = money(item.getJSONObject("amount")),
+                dayOfMonth = item.getInt("dayOfMonth"),
+            )
+        }
+
+    override suspend fun acceptSuggestion(envelopeId: String, description: String, amount: Money, dayOfMonth: Int) {
+        val body = JSONObject()
+            .put("envelopeId", envelopeId)
+            .put("description", description)
+            .put("amount", moneyJson(amount))
+            .put("dayOfMonth", dayOfMonth)
+        client.request("POST", "/api/v1/subscriptions/suggestions/accept", jsonBody = body.toString())
+            .orThrow("Não foi possível aceitar a sugestão")
+    }
+
+    override suspend fun dismissSuggestion(envelopeId: String, description: String) {
+        val body = JSONObject().put("envelopeId", envelopeId).put("description", description)
+        client.request("POST", "/api/v1/subscriptions/suggestions/dismiss", jsonBody = body.toString())
+            .orThrow("Não foi possível ignorar a sugestão")
+    }
+
+    override suspend fun loadBills(month: YearMonth): List<BillView> =
+        client.requestJson(
+            "GET", "/api/v1/subscriptions/calendar?month=${month.toApiMonth()}",
+            failure = "Não foi possível carregar as contas do mês",
+        ).getJSONArray("items").mapObjects { item ->
+            BillView(
+                date = item.getString("date"),
+                title = item.getString("title"),
+                envelopeId = item.getString("envelopeId"),
+                envelopeName = item.getString("envelopeName"),
+                amount = money(item.getJSONObject("amount")),
+                status = BillStatus.valueOf(item.getString("status")),
+            )
+        }
 
     // ---------------------------------------------------------- rendas extras
 

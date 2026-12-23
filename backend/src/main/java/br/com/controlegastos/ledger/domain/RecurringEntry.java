@@ -101,6 +101,11 @@ public class RecurringEntry {
         postponeFirstCompetence(today);
     }
 
+    /** Aceite de sugestão: o primeiro mês vem depois do último gasto já lançado (ADR-0043). */
+    public void startAfter(YearMonth month) {
+        if (!firstCompetence().isAfter(month)) firstCompetence = month.plusMonths(1).atDay(1);
+    }
+
     public void deactivate() {
         active = false;
     }

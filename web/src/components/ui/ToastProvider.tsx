@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast, dismissToast }}>
       {children}
-      <div className={styles.stack} aria-label="Notificações">
+      <div className={styles.stack} role="region" aria-label="Notificações">
         {toasts.map((toast) => (
           <div
             key={toast.id}
