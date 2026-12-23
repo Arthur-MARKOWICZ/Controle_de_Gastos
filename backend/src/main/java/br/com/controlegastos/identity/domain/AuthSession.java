@@ -51,6 +51,9 @@ public class AuthSession {
     @Column(name = "client_label", length = 80)
     private String clientLabel;
 
+    @Column(name = "unconfirmed_writes", nullable = false)
+    private boolean unconfirmedWrites;
+
     protected AuthSession() {
     }
 
@@ -134,6 +137,14 @@ public class AuthSession {
                 refreshSecretHash.getBytes(StandardCharsets.US_ASCII),
                 candidateHash.getBytes(StandardCharsets.US_ASCII)
         );
+    }
+
+    public void allowUnconfirmedWrites(boolean allowed) {
+        unconfirmedWrites = allowed;
+    }
+
+    public boolean unconfirmedWrites() {
+        return unconfirmedWrites;
     }
 
     public UUID id() {

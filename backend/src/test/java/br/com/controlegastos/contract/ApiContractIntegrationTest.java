@@ -82,6 +82,18 @@ class ApiContractIntegrationTest {
         assertThat(json).doesNotContain("@example.com");
     }
 
+    @Test
+    @DisplayName("contrato descreve as rotas da permissão por agente")
+    void contractDescribesAgentWritePermission() throws Exception {
+        String json = mockMvc.perform(get("/v3/api-docs").header("Authorization", "Bearer " + token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(json).path("paths");
+
+        assertThat(paths.path("/api/v1/auth/agent/sessions/{id}/unconfirmed-writes").has("put")).isTrue();
+        assertThat(paths.path("/api/v1/auth/agent/sessions/current").has("get")).isTrue();
+    }
+
     private String token() throws Exception {
         String credentials = objectMapper.writeValueAsString(
                 Map.of("email", "contract@example.com", "password", "frase segura de teste"));

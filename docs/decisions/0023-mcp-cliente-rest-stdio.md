@@ -6,7 +6,11 @@ Aceito. Superado parcialmente pelo [ADR-0040](0040-pareamento-de-agentes-mcp.md)
 pareamento por código passa a ser o caminho recomendado de autenticação (cobre quem
 entra só por Google ou GitHub, sem senha no terminal nem no contexto do agente) e a
 renovação da sessão passa a tolerar falhas transitórias. A proibição de OAuth social
-dentro do MCP e o conjunto de tools deste ADR continuam valendo.
+dentro do MCP continua valendo.
+
+Substituído em parte também pelo [ADR-0046](0046-escrita-mcp-com-confirmacao.md): o escopo de
+tools foi ampliado (inclui excluir lançamentos, renda e aportes) e toda escrita passa a exigir
+confirmação.
 
 ## Data
 

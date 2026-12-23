@@ -35,6 +35,7 @@ function fakeClient(overrides: Partial<Record<keyof AuthClient, unknown>> = {}):
     denyAgent: vi.fn().mockResolvedValue(undefined),
     agentSessions: vi.fn().mockResolvedValue([]),
     revokeAgent: vi.fn().mockResolvedValue(undefined),
+    setAgentUnconfirmedWrites: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as AuthClient;
 }
@@ -43,8 +44,8 @@ function renderPage(client: AuthClient, initialCode: string | null = null) {
   return render(<AgentsPage client={client} email="ana@example.com" initialCode={initialCode} onLogout={vi.fn()} />);
 }
 
-const session = (id: string, label: string): AgentSession => ({
-  id, label, createdAt: "2026-12-12T10:00:00Z", lastUsedAt: "2026-12-20T09:00:00Z",
+const session = (id: string, label: string, unconfirmedWrites = false): AgentSession => ({
+  id, label, unconfirmedWrites, createdAt: "2026-12-12T10:00:00Z", lastUsedAt: "2026-12-20T09:00:00Z",
 });
 
 describe("AgentsPage - autorizar agente", () => {
@@ -58,8 +59,8 @@ describe("AgentsPage - autorizar agente", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Autorizar agente");
     expect(screen.getByText("ABCD-2345")).toBeDefined();
     expect(screen.getByText("há 40 s")).toBeDefined();
-    expect(screen.getByText("ler gastos e verbas, registrar gasto")).toBeDefined();
-    expect(screen.getByText("editar perfil, apagar lançamentos")).toBeDefined();
+    expect(screen.getByText("ler dados financeiros; criar, alterar e excluir lançamentos, verbas e renda com confirmação")).toBeDefined();
+    expect(screen.getByText("editar perfil, arquivar verba")).toBeDefined();
     expect(screen.getByText(/Não reconhece este pedido/)).toBeDefined();
     expect(screen.getByRole("button", { name: "Autorizar" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Recusar" })).toBeDefined();
@@ -187,6 +188,85 @@ describe("AgentsPage - agentes conectados", () => {
 
     expect(await screen.findByText(/Nenhum agente conectado/)).toBeDefined();
     expect(screen.getByText("Agentes conectados (0)")).toBeDefined();
+  });
+});
+
+describe("AgentsPage - escrita sem confirmação", () => {
+  const TOGGLE = { name: /Permitir escrita e exclusão sem confirmação/ };
+
+  async function renderWithAgent(allowed: boolean, overrides: Partial<Record<keyof AuthClient, unknown>> = {}) {
+    const client = fakeClient({
+      agentSessions: vi.fn().mockResolvedValue([session("s1", "Cursor", allowed)]),
+      ...overrides,
+    });
+    renderPage(client);
+    const toggle = await screen.findByRole<HTMLInputElement>("checkbox", TOGGLE);
+    return { client, toggle };
+  }
+
+  it("começa desligada e explica que sem ela o app sem confirmação só consulta", async () => {
+    const { toggle } = await renderWithAgent(false);
+
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText(/só consultam/)).toBeDefined();
+  });
+
+  it("liga só depois de confirmar o aviso do risco", async () => {
+    const { client, toggle } = await renderWithAgent(false);
+
+    fireEvent.click(toggle);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toMatch(/sem perguntar/);
+    expect(dialog.textContent).toMatch(/volta/);
+    expect(dialog.textContent).toMatch(/risco/);
+    expect(client.setAgentUnconfirmedWrites).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Permitir" }));
+
+    await waitFor(() => expect(client.setAgentUnconfirmedWrites).toHaveBeenCalledWith("s1", true));
+    await waitFor(() => expect(toggle.checked).toBe(true));
+  });
+
+  it("cancelar o aviso mantém desligada", async () => {
+    const { client, toggle } = await renderWithAgent(false);
+
+    fireEvent.click(toggle);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+
+    expect(client.setAgentUnconfirmedWrites).not.toHaveBeenCalled();
+    expect(toggle.checked).toBe(false);
+  });
+
+  it("desliga sem aviso", async () => {
+    const { client, toggle } = await renderWithAgent(true);
+
+    fireEvent.click(toggle);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(client.setAgentUnconfirmedWrites).toHaveBeenCalledWith("s1", false));
+    await waitFor(() => expect(toggle.checked).toBe(false));
+  });
+
+  it("falha ao ligar informa o erro e mantém desligada", async () => {
+    const { toggle } = await renderWithAgent(false, {
+      setAgentUnconfirmedWrites: vi.fn().mockRejectedValue(new AuthError("unexpected")),
+    });
+
+    fireEvent.click(toggle);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Permitir" }));
+
+    expect(await screen.findByText(/Não foi possível/)).toBeDefined();
+    expect(toggle.checked).toBe(false);
+  });
+
+  it("falha ao desligar informa o erro e mantém ligada", async () => {
+    const { toggle } = await renderWithAgent(true, {
+      setAgentUnconfirmedWrites: vi.fn().mockRejectedValue(new AuthError("unexpected")),
+    });
+
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText(/Não foi possível/)).toBeDefined();
+    expect(toggle.checked).toBe(true);
   });
 });
 

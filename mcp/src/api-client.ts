@@ -11,7 +11,15 @@ export type FundingMode = NonNullable<Schemas["CreateEnvelopeBody"]["fundingMode
 export type CreateEnvelopeInput = Schemas["CreateEnvelopeBody"];
 export type UpdateEnvelopeInput = Schemas["UpdateEnvelopeBody"];
 
-export type RegisterExpenseInput = {
+/** Item de `/history`, no que as confirmações de edição e exclusão leem. */
+export type HistoryExpense = {
+  entry: { id: string; envelopeId: string; amount: Money; occurredAt: string; description?: string | null };
+  envelopeName: string;
+};
+
+export type ExtraIncome = { id: string; amount: string; description: string; date: string };
+
+export type RegisterEntryInput = {
   amount: Money;
   occurredAt: string;
   description?: string | null;
@@ -300,13 +308,25 @@ export class ControleGastosApiClient {
     );
   }
 
-  registerExpense(envelopeId: string, input: RegisterExpenseInput): Promise<unknown> {
+  registerExpense(envelopeId: string, input: RegisterEntryInput): Promise<unknown> {
+    return this.registerEntry(envelopeId, "EXPENSE", input);
+  }
+
+  registerContribution(envelopeId: string, input: RegisterEntryInput): Promise<unknown> {
+    return this.registerEntry(envelopeId, "CONTRIBUTION", input);
+  }
+
+  private registerEntry(
+    envelopeId: string,
+    kind: Schemas["RegisterEntryBody"]["kind"],
+    input: RegisterEntryInput,
+  ): Promise<unknown> {
     return this.requestJson(
       `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/entries`,
       {
         method: "POST",
         body: JSON.stringify({
-          kind: "EXPENSE",
+          kind,
           amount: input.amount,
           occurredAt: input.occurredAt,
           description: input.description ?? null,
@@ -318,17 +338,87 @@ export class ControleGastosApiClient {
   listExpenses(query: {
     from: string;
     to: string;
+    q?: string;
+    envelopeId?: string;
     page?: number;
     size?: number;
   }): Promise<unknown> {
-    return this.requestJson(
-      this.withQuery("/api/v1/history", {
-        from: query.from,
-        to: query.to,
-        page: query.page?.toString(),
-        size: query.size?.toString(),
-      }),
+    return this.get("/api/v1/history", query);
+  }
+
+  editExpense(id: string, body: { envelopeId: string; amount: Money; description: string | null }): Promise<unknown> {
+    return this.send("PATCH", `/api/v1/ledger/entries/${encodeURIComponent(id)}`, body);
+  }
+
+  deleteExpense(id: string): Promise<unknown> {
+    return this.send("DELETE", `/api/v1/ledger/entries/${encodeURIComponent(id)}`);
+  }
+
+  getPeriodSummary(query: { from: string; to: string }): Promise<unknown> {
+    return this.get("/api/v1/history/summary", query);
+  }
+
+  getTimeline(query: {
+    from: string;
+    to: string;
+    types?: string;
+    q?: string;
+    cursor?: string;
+    size?: number;
+  }): Promise<unknown> {
+    return this.get("/api/v1/timeline", query);
+  }
+
+  getExpenseSuggestions(): Promise<unknown> {
+    return this.get("/api/v1/ledger/expense-suggestions");
+  }
+
+  listRecurringEntries(envelopeId: string): Promise<unknown> {
+    return this.get(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/recurring-entries`);
+  }
+
+  listPendingRecurring(): Promise<unknown> {
+    return this.get("/api/v1/recurring-occurrences/pending");
+  }
+
+  listSubscriptions(): Promise<unknown> {
+    return this.get("/api/v1/subscriptions");
+  }
+
+  getIncome(month?: string): Promise<unknown> {
+    return this.get("/api/v1/income", { month });
+  }
+
+  changeIncome(amount: string): Promise<unknown> {
+    return this.send("PUT", "/api/v1/income", { amount });
+  }
+
+  listExtraIncome(month?: string): Promise<unknown> {
+    return this.get("/api/v1/income/extra", { month });
+  }
+
+  registerExtraIncome(body: { amount: string; description: string; date: string }): Promise<unknown> {
+    return this.send("POST", "/api/v1/income/extra", body);
+  }
+
+  deleteExtraIncome(id: string): Promise<unknown> {
+    return this.send("DELETE", `/api/v1/income/extra/${encodeURIComponent(id)}`);
+  }
+
+  getInvestmentSummary(): Promise<unknown> {
+    return this.get("/api/v1/investments/summary");
+  }
+
+  listAlerts(): Promise<unknown> {
+    return this.get("/api/v1/alerts");
+  }
+
+  /** Permissão desta sessão de escrever sem confirmação; só `true` explícito libera. */
+  async mayWriteUnconfirmed(): Promise<boolean> {
+    const body = await this.requestJson<Schemas["CurrentAgentSessionResponse"] | null>(
+      "/api/v1/auth/agent/sessions/current",
     );
+    return body?.unconfirmedWrites === true;
   }
 
   getLedgerSummary(month?: string): Promise<unknown> {
@@ -423,6 +513,15 @@ export class ControleGastosApiClient {
     }
     const qs = search.toString();
     return qs ? `${path}?${qs}` : path;
+  }
+
+  private get(path: string, query: Record<string, string | number | undefined> = {}): Promise<unknown> {
+    const params = Object.fromEntries(Object.entries(query).map(([key, value]) => [key, value?.toString()]));
+    return this.requestJson(this.withQuery(path, params));
+  }
+
+  private send(method: string, path: string, body?: unknown): Promise<unknown> {
+    return this.requestJson(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
   }
 
   private async requestJson<T = unknown>(
