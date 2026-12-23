@@ -1,5 +1,7 @@
 package br.com.controlegastos.investments.application;
 
+import br.com.controlegastos.investments.domain.FixedIncomeProduct;
+import br.com.controlegastos.investments.domain.IncomeTaxRules.Taxes;
 import br.com.controlegastos.investments.domain.Indexer;
 import br.com.controlegastos.shared.money.Money;
 import java.math.BigDecimal;
@@ -12,5 +14,7 @@ public record PortfolioCdbPosition(
         Indexer indexer,
         BigDecimal cdiPercent,
         Money estimatedValue,
-        Money pnl) {
+        Money pnl,
+        FixedIncomeProduct product,
+        Taxes taxes) {
 }

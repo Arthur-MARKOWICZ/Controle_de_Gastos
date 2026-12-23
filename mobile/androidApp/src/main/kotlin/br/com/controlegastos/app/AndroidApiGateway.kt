@@ -879,6 +879,11 @@ class AndroidApiGateway(
             totalPnl = money(body.getJSONObject("totalPnl")),
             stocks = body.getJSONArray("stocks").mapObjects(::readPortfolioStock),
             cdbs = body.getJSONArray("cdbs").mapObjects(::readPortfolioCdb),
+            fiis = body.optJSONArray("fiis")?.mapObjects(::readPortfolioStock).orEmpty(),
+            treasuries = body.optJSONArray("treasuries")?.mapObjects(::readTreasuryPosition).orEmpty(),
+            savings = body.optJSONArray("savings")?.mapObjects(::readSavingsDeposit).orEmpty(),
+            totalNet = body.optJSONObject("totalNet")?.let(::money),
+            totalIncome = body.optJSONObject("totalIncome")?.let(::money) ?: Money(0),
         )
     }
 
@@ -891,6 +896,7 @@ class AndroidApiGateway(
                 .put("quantity", input.quantity)
                 .put("unitPrice", moneyJson(input.unitPrice))
                 .put("purchaseDate", input.purchaseDate)
+                .apply { if (input.assetType != AssetType.STOCK) put("assetType", input.assetType.name) }
                 .toString(),
             failure = "Não foi possível cadastrar o lote de ação",
         )
@@ -926,6 +932,7 @@ class AndroidApiGateway(
                 }
                 .put("startDate", input.startDate)
                 .put("maturityDate", input.maturityDate)
+                .apply { if (input.product != FixedIncomeProduct.CDB) put("product", input.product.name) }
                 .toString(),
             failure = "Não foi possível cadastrar o CDB",
         )
@@ -983,6 +990,152 @@ class AndroidApiGateway(
         cdiPercent = json.optStringOrNull("cdiPercent"),
         estimatedValue = money(json.getJSONObject("estimatedValue")),
         pnl = money(json.getJSONObject("pnl")),
+        product = FixedIncomeProduct.entries.firstOrNull { it.name == json.optString("product") }
+            ?: FixedIncomeProduct.CDB,
+        net = readNet(json),
+    )
+
+    override suspend fun listTreasuryBonds(): List<TreasuryBondView> =
+        investmentsList("treasury-bonds", "Não foi possível carregar o catálogo do Tesouro") {
+            TreasuryBondView(
+                type = TreasuryType.valueOf(it.getString("type")),
+                maturityDate = it.getString("maturityDate"),
+                unitPrice = money(it.getJSONObject("unitPrice")),
+                priceDate = it.getString("priceDate"),
+            )
+        }
+
+    override suspend fun registerTreasuryPosition(input: NewTreasuryPosition) = postInvestment(
+        "treasury-positions",
+        JSONObject()
+            .put("type", input.type.name)
+            .put("maturityDate", input.maturityDate)
+            .put("quantity", input.quantity)
+            .put("unitPrice", moneyJson(input.unitPrice))
+            .put("purchaseDate", input.purchaseDate),
+        "Não foi possível cadastrar o título",
+    )
+
+    override suspend fun deleteTreasuryPosition(id: String) =
+        deleteInvestment("treasury-positions/$id", "Não foi possível excluir o título")
+
+    override suspend fun registerSavingsDeposit(input: NewSavingsDeposit) = postInvestment(
+        "savings-deposits",
+        JSONObject().put("amount", moneyJson(input.amount)).put("depositDate", input.depositDate),
+        "Não foi possível cadastrar o depósito",
+    )
+
+    override suspend fun deleteSavingsDeposit(id: String) =
+        deleteInvestment("savings-deposits/$id", "Não foi possível excluir o depósito")
+
+    override suspend fun listIncomes(): List<InvestmentIncomeView> =
+        investmentsList("incomes", "Não foi possível carregar os proventos") {
+            InvestmentIncomeView(
+                id = it.getString("id"),
+                ticker = it.getString("ticker"),
+                type = IncomeType.valueOf(it.getString("type")),
+                paymentDate = it.getString("paymentDate"),
+                grossAmount = money(it.getJSONObject("grossAmount")),
+                incomeTax = it.optJSONObject("incomeTax")?.let(::money),
+                netAmount = it.optJSONObject("netAmount")?.let(::money),
+            )
+        }
+
+    override suspend fun registerIncome(input: NewInvestmentIncome) = postInvestment(
+        "incomes",
+        JSONObject()
+            .put("ticker", input.ticker)
+            .put("type", input.type.name)
+            .put("paymentDate", input.paymentDate)
+            .put("grossAmount", moneyJson(input.grossAmount)),
+        "Não foi possível cadastrar o provento",
+    )
+
+    override suspend fun deleteIncome(id: String) =
+        deleteInvestment("incomes/$id", "Não foi possível excluir o provento")
+
+    override suspend fun compare(input: ComparisonRequest): List<ComparisonResultView> {
+        val items = JSONArray(
+            input.items.map { item ->
+                JSONObject().put("product", item.product.name).apply {
+                    if (item.product != ComparisonProduct.SAVINGS) {
+                        put("indexer", item.indexer.name)
+                        if (item.indexer == CdbIndexer.CDI) put("cdiPercent", item.cdiPercent)
+                        else put("annualRate", item.annualRate)
+                    }
+                }
+            },
+        )
+        val body = client.requestJson(
+            "POST",
+            "/api/v1/investments/comparisons",
+            jsonBody = JSONObject().put("amount", moneyJson(input.amount)).put("days", input.days)
+                .put("items", items).toString(),
+            failure = "Não foi possível comparar",
+        )
+        return body.getJSONArray("items").mapObjects {
+            ComparisonResultView(
+                product = ComparisonProduct.valueOf(it.getString("product")),
+                grossValue = money(it.getJSONObject("grossValue")),
+                iof = money(it.getJSONObject("iof")),
+                incomeTax = money(it.getJSONObject("incomeTax")),
+                netValue = money(it.getJSONObject("netValue")),
+            )
+        }
+    }
+
+    override suspend fun loadEvolution(): List<EvolutionMonthView> =
+        investmentsList("evolution", "Não foi possível carregar a evolução") { json ->
+            fun value(key: String) = json.getJSONObject(key).let {
+                ClassValue(money(it.getJSONObject("cost")), money(it.getJSONObject("current")))
+            }
+            EvolutionMonthView(
+                month = json.getString("month"),
+                complete = json.getBoolean("complete"),
+                fixedIncome = value("fixedIncome"),
+                treasury = value("treasury"),
+                savings = value("savings"),
+                stocks = value("stocks"),
+                fiis = value("fiis"),
+            )
+        }
+
+    private suspend fun <T> investmentsList(path: String, failure: String, read: (JSONObject) -> T): List<T> =
+        JSONArray(client.request("GET", "/api/v1/investments/$path").orThrow(failure).body).mapObjects(read)
+
+    private suspend fun postInvestment(path: String, body: JSONObject, failure: String) {
+        client.request("POST", "/api/v1/investments/$path", jsonBody = body.toString()).orThrow(failure)
+    }
+
+    private suspend fun deleteInvestment(path: String, failure: String) {
+        client.request("DELETE", "/api/v1/investments/$path").orThrow(failure)
+    }
+
+    private fun readNet(json: JSONObject): NetEstimate? {
+        val net = json.optJSONObject("netValue") ?: return null
+        return NetEstimate(money(json.getJSONObject("iof")), money(json.getJSONObject("incomeTax")), money(net))
+    }
+
+    private fun readTreasuryPosition(json: JSONObject) = TreasuryPositionView(
+        id = json.getString("id"),
+        type = TreasuryType.valueOf(json.getString("type")),
+        maturityDate = json.getString("maturityDate"),
+        quantity = json.getString("quantity"),
+        unitPrice = money(json.getJSONObject("unitPrice")),
+        cost = money(json.getJSONObject("cost")),
+        purchaseDate = json.getString("purchaseDate"),
+        currentValue = json.optJSONObject("currentValue")?.let(::money),
+        priceDate = json.optStringOrNull("priceDate"),
+        pnl = json.optJSONObject("pnl")?.let(::money),
+        net = readNet(json),
+    )
+
+    private fun readSavingsDeposit(json: JSONObject) = SavingsDepositView(
+        id = json.getString("id"),
+        amount = money(json.getJSONObject("amount")),
+        depositDate = json.getString("depositDate"),
+        balance = money(json.getJSONObject("balance")),
+        net = readNet(json),
     )
 
     // ---------------------------------------------------------------- projeção

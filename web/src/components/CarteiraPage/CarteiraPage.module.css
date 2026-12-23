@@ -319,3 +319,45 @@
     grid-template-columns: 1fr;
   }
 }
+
+.form select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.barCell {
+  min-width: 6rem;
+}
+
+.bar {
+  display: block;
+  height: 0.5rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+
+.legendDotFiis,
+.legendDotTreasury,
+.legendDotSavings {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legendDotFiis {
+  background: var(--warning);
+}
+
+.legendDotTreasury {
+  background: var(--success);
+}
+
+.legendDotSavings {
+  background: var(--text-muted);
+}

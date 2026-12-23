@@ -16,6 +16,8 @@ Aceito
 > **Emenda (2026-12-23):** o [ADR-0047](0047-relatorios-leem-investimentos.md)
 > permite que `reporting`, e só ele, leia as posições por uma interface de leitura.
 
+> **Emenda (2026-12-23):** pelo [ADR-0047](0047-carteira-ampliada.md), produtos novos, IR/IOF e histórico mensal passam a existir.
+
 ## Contexto
 
 O titular quer acompanhar o patrimônio no mesmo app, mas sem misturá-lo ao

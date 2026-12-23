@@ -8,6 +8,8 @@ Aceito
 
 2026-11-26
 
+> **Emenda (2026-12-23):** pelo [ADR-0047](0047-carteira-ampliada.md), o limite padrão de tickers por rodada passa a 45.
+
 ## Contexto
 
 O [ADR-0034](0034-modulo-de-investimentos.md) decidiu que o valor atual de uma

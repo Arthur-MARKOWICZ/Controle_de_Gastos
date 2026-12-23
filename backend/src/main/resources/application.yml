@@ -81,8 +81,8 @@ app:
       # ficam desligadas e a API responde com as cotações já gravadas ou nulas.
       brapi-token: ${INVESTMENTS_QUOTES_BRAPI_TOKEN:}
       brapi-base-url: ${INVESTMENTS_QUOTES_BRAPI_BASE_URL:https://brapi.dev}
-      # Acima disso o plano gratuito deixa de ter folga no mês (ADR-0035).
-      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:600}
+      # Plano gratuito da brapi: 22 pregões × 45 = 990 das 1.000 requisições (ADR-0047).
+      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:45}
       # Uma rodada por dia útil, 18h30 em America/Sao_Paulo (após o after-market); "-" desliga.
       close-cron: "0 30 18 * * MON-FRI"
     cdi:
@@ -90,6 +90,16 @@ app:
       bcb-base-url: ${INVESTMENTS_CDI_BCB_BASE_URL:https://api.bcb.gov.br}
       # Diário às 09:00 em America/Sao_Paulo; "-" desliga o job.
       cron: ${INVESTMENTS_CDI_CRON:0 0 9 * * *}
+    savings:
+      # Série 195 do BCB, pela mesma base do CDI (ADR-0047). "-" desliga o job.
+      cron: ${INVESTMENTS_SAVINGS_CRON:0 15 9 * * *}
+    treasury:
+      # CSV de preços do Tesouro Transparente, cerca de 15 MB (ADR-0047). "-" desliga o job.
+      csv-url: ${INVESTMENTS_TREASURY_CSV_URL:https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv}
+      cron: ${INVESTMENTS_TREASURY_CRON:0 0 19 * * *}
+    snapshot:
+      # Depois da rodada de cotações das 18h30 e do Tesouro das 19h.
+      cron: ${INVESTMENTS_SNAPSHOT_CRON:0 30 19 * * *}
   notifications:
     # Web Push (ADR-0033). Sem as chaves, o envio fica desligado e o resto funciona.
     vapid:

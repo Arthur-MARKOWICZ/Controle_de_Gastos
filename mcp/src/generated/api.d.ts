@@ -372,7 +372,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/investments/stocks": {
+    "/api/v1/investments/treasury-positions": {
         parameters: {
             query?: never;
             header?: never;
@@ -388,7 +388,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/investments/cdbs": {
+    "/api/v1/investments/stocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -404,7 +404,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/income/extra": {
+    "/api/v1/investments/savings-deposits": {
         parameters: {
             query?: never;
             header?: never;
@@ -412,6 +412,70 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list_2"];
+        put?: never;
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/incomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_3"];
+        put?: never;
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/cdbs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_4"];
+        put?: never;
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/income/extra": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_5"];
         put?: never;
         post: operations["register_1"];
         delete?: never;
@@ -459,9 +523,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_6"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -491,9 +555,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_7"];
         put?: never;
-        post: operations["create_3"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,9 +571,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["list_8"];
         put?: never;
-        post: operations["create_4"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -555,7 +619,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_6"];
+        get: operations["list_9"];
         put?: never;
         post: operations["invite"];
         delete?: never;
@@ -1204,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investments/treasury-bonds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bonds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/investments/summary": {
         parameters: {
             query?: never;
@@ -1220,7 +1300,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/income/history": {
+    "/api/v1/investments/evolution": {
         parameters: {
             query?: never;
             header?: never;
@@ -1236,7 +1316,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/history": {
+    "/api/v1/income/history": {
         parameters: {
             query?: never;
             header?: never;
@@ -1244,6 +1324,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["history_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1371,7 +1467,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_7"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1419,7 +1515,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_8"];
+        get: operations["list_11"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1444,7 +1540,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/investments/stocks/{id}": {
+    "/api/v1/investments/treasury-positions/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1460,7 +1556,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/investments/cdbs/{id}": {
+    "/api/v1/investments/stocks/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1471,6 +1567,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["delete_3"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/savings-deposits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_4"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/incomes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_5"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/cdbs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1741,6 +1885,22 @@ export interface components {
         CodeConfirmationRequest: {
             code: string;
         };
+        TreasuryResponse: {
+            /** Format: uuid */
+            id?: string;
+            type?: string;
+            maturityDate?: string;
+            quantity?: string;
+            unitPrice?: components["schemas"]["Dto"];
+            cost?: components["schemas"]["Dto"];
+            purchaseDate?: string;
+            currentValue?: components["schemas"]["Dto"];
+            priceDate?: string;
+            pnl?: components["schemas"]["Dto"];
+            iof?: components["schemas"]["Dto"];
+            incomeTax?: components["schemas"]["Dto"];
+            netValue?: components["schemas"]["Dto"];
+        };
         QuoteDto: {
             price?: components["schemas"]["Dto"];
             quotedAt?: string;
@@ -1757,6 +1917,27 @@ export interface components {
             createdAt?: string;
             currentQuote?: components["schemas"]["QuoteDto"];
             currentValue?: components["schemas"]["Dto"];
+            assetType?: string;
+        };
+        SavingsResponse: {
+            /** Format: uuid */
+            id?: string;
+            amount?: components["schemas"]["Dto"];
+            depositDate?: string;
+            balance?: components["schemas"]["Dto"];
+            iof?: components["schemas"]["Dto"];
+            incomeTax?: components["schemas"]["Dto"];
+            netValue?: components["schemas"]["Dto"];
+        };
+        ComparisonItemResponse: {
+            product?: string;
+            grossValue?: components["schemas"]["Dto"];
+            iof?: components["schemas"]["Dto"];
+            incomeTax?: components["schemas"]["Dto"];
+            netValue?: components["schemas"]["Dto"];
+        };
+        ComparisonResponse: {
+            items?: components["schemas"]["ComparisonItemResponse"][];
         };
         CdbPositionResponse: {
             /** Format: uuid */
@@ -1769,6 +1950,10 @@ export interface components {
             maturityDate?: string;
             estimatedValue?: components["schemas"]["Dto"];
             createdAt?: string;
+            product?: string;
+            iof?: components["schemas"]["Dto"];
+            incomeTax?: components["schemas"]["Dto"];
+            netValue?: components["schemas"]["Dto"];
         };
         EntryResponse: {
             /** Format: uuid */
@@ -2167,6 +2352,12 @@ export interface components {
             /** Format: date-time */
             changedAt?: string;
         };
+        TreasuryBondResponse: {
+            type?: string;
+            maturityDate?: string;
+            unitPrice?: components["schemas"]["Dto"];
+            priceDate?: string;
+        };
         CdbResponse: {
             /** Format: uuid */
             id?: string;
@@ -2175,6 +2366,10 @@ export interface components {
             cdiPercent?: string;
             estimatedValue?: components["schemas"]["Dto"];
             pnl?: components["schemas"]["Dto"];
+            product?: string;
+            iof?: components["schemas"]["Dto"];
+            incomeTax?: components["schemas"]["Dto"];
+            netValue?: components["schemas"]["Dto"];
         };
         LotResponse: {
             /** Format: uuid */
@@ -2194,6 +2389,11 @@ export interface components {
             totalPnl?: components["schemas"]["Dto"];
             stocks?: components["schemas"]["StockResponse"][];
             cdbs?: components["schemas"]["CdbResponse"][];
+            totalNet?: components["schemas"]["Dto"];
+            totalIncome?: components["schemas"]["Dto"];
+            fiis?: components["schemas"]["StockResponse"][];
+            treasuries?: components["schemas"]["TreasuryResponse"][];
+            savings?: components["schemas"]["SavingsResponse"][];
         };
         StockResponse: {
             ticker?: string;
@@ -2206,6 +2406,19 @@ export interface components {
             /** Format: date-time */
             quotedAt?: string;
             lots?: components["schemas"]["LotResponse"][];
+        };
+        EvolutionBucketResponse: {
+            cost?: components["schemas"]["Dto"];
+            current?: components["schemas"]["Dto"];
+        };
+        EvolutionMonthResponse: {
+            month?: string;
+            complete?: boolean;
+            fixedIncome?: components["schemas"]["EvolutionBucketResponse"];
+            treasury?: components["schemas"]["EvolutionBucketResponse"];
+            savings?: components["schemas"]["EvolutionBucketResponse"];
+            stocks?: components["schemas"]["EvolutionBucketResponse"];
+            fiis?: components["schemas"]["EvolutionBucketResponse"];
         };
         HistoryItem: {
             /** Format: uuid */
@@ -3035,7 +3248,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["StockLotResponse"][];
+                    "*/*": components["schemas"]["TreasuryResponse"][];
                 };
             };
         };
@@ -3059,7 +3272,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["StockLotResponse"];
+                    "*/*": components["schemas"]["TreasuryResponse"];
                 };
             };
         };
@@ -3079,7 +3292,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CdbPositionResponse"][];
+                    "*/*": components["schemas"]["StockLotResponse"][];
                 };
             };
         };
@@ -3103,12 +3316,168 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CdbPositionResponse"];
+                    "*/*": components["schemas"]["StockLotResponse"];
                 };
             };
         };
     };
     list_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavingsResponse"][];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavingsResponse"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncomeResponse"][];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncomeResponse"];
+                };
+            };
+        };
+    };
+    compare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ComparisonResponse"];
+                };
+            };
+        };
+    };
+    list_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CdbPositionResponse"][];
+                };
+            };
+        };
+    };
+    create_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CdbPositionResponse"];
+                };
+            };
+        };
+    };
+    list_5: {
         parameters: {
             query?: {
                 month?: string;
@@ -3207,7 +3576,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_6: {
         parameters: {
             query?: {
                 month?: string;
@@ -3229,7 +3598,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -3273,7 +3642,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -3295,7 +3664,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -3321,7 +3690,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_8: {
         parameters: {
             query?: {
                 month?: string;
@@ -3348,7 +3717,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -3429,7 +3798,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -4427,6 +4796,26 @@ export interface operations {
             };
         };
     };
+    bonds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TreasuryBondResponse"][];
+                };
+            };
+        };
+    };
     summarize: {
         parameters: {
             query?: never;
@@ -4449,6 +4838,26 @@ export interface operations {
     };
     history: {
         parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EvolutionMonthResponse"][];
+                };
+            };
+        };
+    };
+    history_1: {
+        parameters: {
             query?: {
                 page?: number;
                 size?: number;
@@ -4470,7 +4879,7 @@ export interface operations {
             };
         };
     };
-    history_1: {
+    history_2: {
         parameters: {
             query: {
                 from: string;
@@ -4658,7 +5067,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_10: {
         parameters: {
             query?: never;
             header?: never;
@@ -4720,7 +5129,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -4783,6 +5192,66 @@ export interface operations {
         };
     };
     delete_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;

@@ -3,6 +3,7 @@ package br.com.controlegastos.investments.infrastructure;
 import br.com.controlegastos.investments.application.CdiDailyRate;
 import br.com.controlegastos.investments.application.CdiRateProvider;
 import br.com.controlegastos.investments.application.CdiSeriesResult;
+import br.com.controlegastos.investments.application.SavingsRateProvider;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -24,11 +25,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Adaptador da série SGS 12 (CDI diário) da API pública do BCB (ADR-0039). Sem credencial; o
+ * Adaptador das séries SGS 12 (CDI diário) e 195 (poupança) da API pública do BCB (ADR-0039). Sem credencial; o
  * valor é lido como BigDecimal do texto. Não loga nem propaga o corpo da resposta.
  */
 @Component
-class BcbCdiRateProvider implements CdiRateProvider {
+class BcbCdiRateProvider implements CdiRateProvider, SavingsRateProvider {
 
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
@@ -61,11 +62,20 @@ class BcbCdiRateProvider implements CdiRateProvider {
 
     @Override
     public CdiSeriesResult fetchSince(LocalDate from) {
+        return fetch("12", "dataInicial=" + BCB_DATE.format(from));
+    }
+
+    @Override
+    public CdiSeriesResult fetchSavings(LocalDate from, LocalDate to) {
+        return fetch("195", "dataInicial=" + BCB_DATE.format(from) + "&dataFinal=" + BCB_DATE.format(to));
+    }
+
+    private CdiSeriesResult fetch(String series, String range) {
         try {
             return restClient.get()
                     // a "/" da data vai literal, como o BCB documenta (sem %2F)
-                    .uri(java.net.URI.create(baseUrl + "/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial="
-                            + BCB_DATE.format(from)))
+                    .uri(java.net.URI.create(baseUrl + "/dados/serie/bcdata.sgs." + series
+                            + "/dados?formato=json&" + range))
                     .exchange((request, response) -> {
                         int status = response.getStatusCode().value();
                         if (status != 200) return new CdiSeriesResult.Unavailable("http_" + status);

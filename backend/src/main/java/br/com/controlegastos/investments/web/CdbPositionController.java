@@ -2,9 +2,11 @@ package br.com.controlegastos.investments.web;
 
 import br.com.controlegastos.investments.application.CdbPositionService;
 import br.com.controlegastos.investments.application.CdbPositionView;
+import br.com.controlegastos.investments.application.NetAccess;
 import br.com.controlegastos.investments.domain.AnnualRate;
 import br.com.controlegastos.investments.domain.CdbPosition;
 import br.com.controlegastos.investments.domain.CdiPercent;
+import br.com.controlegastos.investments.domain.FixedIncomeProduct;
 import br.com.controlegastos.investments.domain.Indexer;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -27,25 +29,33 @@ class CdbPositionController {
 
     private final CdbPositionService service;
 
-    CdbPositionController(CdbPositionService service) {
+    private final NetAccess access;
+
+    CdbPositionController(CdbPositionService service, NetAccess access) {
         this.service = service;
+        this.access = access;
     }
 
     @GetMapping
     List<CdbPositionResponse> list() {
-        return service.list().stream().map(CdbPositionResponse::from).toList();
+        boolean net = access.allowed();
+        return service.list().stream().map(view -> response(view, net)).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     CdbPositionResponse create(@RequestBody JsonNode body) {
-        return CdbPositionResponse.from(service.register(command(body)));
+        return response(service.register(command(body)), access.allowed());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable UUID id) {
         service.delete(id);
+    }
+
+    private CdbPositionResponse response(CdbPositionView view, boolean net) {
+        return CdbPositionResponse.from(view, NetResponse.of(view.estimatedValue(), view.taxes(access.today()), net));
     }
 
     private static CdbPositionService.Command command(JsonNode body) {
@@ -68,7 +78,8 @@ class CdbPositionController {
         LocalDate startDate = parseDate(requiredString(body, "startDate"), "startDate");
         LocalDate maturityDate = parseDate(requiredString(body, "maturityDate"), "maturityDate");
         return new CdbPositionService.Command(
-                MoneyJson.required(body, "principal"), indexer, annualRate, cdiPercent, startDate, maturityDate);
+                MoneyJson.required(body, "principal"), indexer, annualRate, cdiPercent, startDate, maturityDate,
+                JsonFields.choice(body, "product", FixedIncomeProduct.CDB));
     }
 
     private static Indexer indexer(JsonNode body) {
@@ -110,9 +121,13 @@ class CdbPositionController {
             String startDate,
             String maturityDate,
             MoneyJson.Dto estimatedValue,
-            String createdAt) {
+            String createdAt,
+            String product,
+            MoneyJson.Dto iof,
+            MoneyJson.Dto incomeTax,
+            MoneyJson.Dto netValue) {
 
-        static CdbPositionResponse from(CdbPositionView view) {
+        static CdbPositionResponse from(CdbPositionView view, NetResponse net) {
             CdbPosition position = view.position();
             return new CdbPositionResponse(
                     position.id(),
@@ -123,7 +138,8 @@ class CdbPositionController {
                     position.startDate().toString(),
                     position.maturityDate().toString(),
                     MoneyJson.Dto.of(view.estimatedValue()),
-                    position.createdAt().toString());
+                    position.createdAt().toString(),
+                    position.product().name(), net.iof(), net.incomeTax(), net.netValue());
         }
     }
 }

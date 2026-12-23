@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {CdbPositionController.class, PortfolioSummaryController.class})
+@RestControllerAdvice(assignableTypes = {CdbPositionController.class, PortfolioSummaryController.class,
+        ComparisonController.class})
 class CdbPositionExceptionHandler {
 
     @ExceptionHandler(CdbPositionNotFoundException.class)

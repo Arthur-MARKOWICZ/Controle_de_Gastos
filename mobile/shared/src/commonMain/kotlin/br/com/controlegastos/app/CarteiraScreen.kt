@@ -2,6 +2,7 @@ package br.com.controlegastos.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -39,6 +41,9 @@ private sealed interface PortfolioDeleteTarget {
 
     data class StockLot(val id: String, override val label: String) : PortfolioDeleteTarget
     data class Cdb(val id: String, override val label: String) : PortfolioDeleteTarget
+    data class Treasury(val id: String, override val label: String) : PortfolioDeleteTarget
+    data class Savings(val id: String, override val label: String) : PortfolioDeleteTarget
+    data class Income(val id: String, override val label: String) : PortfolioDeleteTarget
 }
 
 /**
@@ -57,7 +62,13 @@ internal fun CarteiraScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var showStockDialog by remember { mutableStateOf(false) }
     var showCdbDialog by remember { mutableStateOf(false) }
+    var productDialog by remember { mutableStateOf<ProductDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<PortfolioDeleteTarget?>(null) }
+    var incomes by remember { mutableStateOf<List<InvestmentIncomeView>?>(null) }
+    var incomesError by remember { mutableStateOf<String?>(null) }
+    var evolution by remember { mutableStateOf<List<EvolutionMonthView>?>(null) }
+    var evolutionError by remember { mutableStateOf<String?>(null) }
+    val comparison = remember { ComparisonState() }
     val scope = rememberCoroutineScope()
 
     fun reload() = scope.launch {
@@ -69,7 +80,24 @@ internal fun CarteiraScreen(
         loading = false
     }
 
-    LaunchedEffect(gateway) { reload() }
+    fun reloadIncomes() = scope.launch {
+        runCatching { gateway.listIncomes() }
+            .onSuccess {
+                incomes = it
+                incomesError = null
+            }
+            .onFailure { incomesError = describeFailure(it, "Não foi possível carregar os proventos.") }
+    }
+
+    LaunchedEffect(gateway) {
+        reload()
+        reloadIncomes()
+        runCatching { gateway.loadEvolution() }
+            .onSuccess { evolution = it }
+            .onFailure {
+                evolutionError = describePremium(it, "A evolução patrimonial", "Não foi possível carregar a evolução.")
+            }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -80,26 +108,27 @@ internal fun CarteiraScreen(
             SectionHeader(
                 overline = "PATRIMÔNIO PRÓPRIO",
                 title = "Carteira",
-                description = "Ações B3 e CDBs separados do orçamento mensal.",
+                description = "Seus investimentos separados do orçamento mensal.",
             )
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { showStockDialog = true },
-                    modifier = Modifier.weight(1f).height(TouchTarget),
+                    modifier = Modifier.height(TouchTarget),
                 ) { Text("Cadastrar ação") }
                 OutlinedButton(
                     onClick = { showCdbDialog = true },
-                    modifier = Modifier.weight(1f).height(TouchTarget),
+                    modifier = Modifier.height(TouchTarget),
                 ) { Text("Cadastrar CDB") }
+                ProductButtons { productDialog = it }
             }
         }
 
         when {
             error != null -> item { ErrorCard(error!!) { reload() } }
             loading && summary == null -> item { LoadingBox("Carregando carteira", Modifier.fillMaxWidth()) }
-            summary != null && summary!!.stocks.isEmpty() && summary!!.cdbs.isEmpty() -> {
+            summary != null && summary!!.isEmpty() -> {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(
@@ -123,7 +152,7 @@ internal fun CarteiraScreen(
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                             Text(
-                                "Resumo parcial: uma ou mais ações ainda não têm cotação disponível.",
+                                "Resumo parcial: uma ou mais posições ainda não têm cotação ou preço disponível.",
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -133,30 +162,8 @@ internal fun CarteiraScreen(
                 }
                 item { PortfolioTotalsCard(data) }
 
-                if (data.stocks.isNotEmpty()) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                "Ações",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Cotações atualizadas só ao fim do pregão, não em tempo real.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    items(data.stocks, key = PortfolioStockPositionView::ticker) { stock ->
-                        StockPositionCard(stock) { lot ->
-                            deleteTarget = PortfolioDeleteTarget.StockLot(
-                                id = lot.id,
-                                label = "o lote de ${stock.ticker} (${lot.quantity} em ${lot.purchaseDate})",
-                            )
-                        }
-                    }
-                }
+                quotedPositions("Ações", "ações", data.stocks) { deleteTarget = it }
+                quotedPositions("FIIs", "cotas", data.fiis) { deleteTarget = it }
 
                 if (data.cdbs.isNotEmpty()) {
                     item {
@@ -167,7 +174,7 @@ internal fun CarteiraScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "Valor bruto estimado (sem desconto de IR/IOF)",
+                                "Inclui LCI e LCA. Valor bruto estimado.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -177,13 +184,31 @@ internal fun CarteiraScreen(
                         CdbPositionCard(cdb) {
                             deleteTarget = PortfolioDeleteTarget.Cdb(
                                 id = cdb.id,
-                                label = "o CDB de ${cdb.principal.toBrl()}",
+                                label = "o ${cdb.product.name} de ${cdb.principal.toBrl()}",
                             )
                         }
                     }
                 }
+                treasuryAndSavings(data) { deleteTarget = it }
             }
         }
+        incomeSection(incomes, incomesError) { deleteTarget = it }
+        evolutionSection(evolution, evolutionError)
+        comparisonSection(comparison, gateway, scope)
+    }
+
+    productDialog?.let { dialog ->
+        ProductFormDialog(
+            dialog = dialog,
+            gateway = gateway,
+            onDismiss = { productDialog = null },
+            onSaved = { message ->
+                productDialog = null
+                onNotify(message)
+                reload()
+                reloadIncomes()
+            },
+        )
     }
 
     if (showStockDialog) {
@@ -224,11 +249,15 @@ internal fun CarteiraScreen(
                         when (target) {
                             is PortfolioDeleteTarget.StockLot -> gateway.deleteStockLot(target.id)
                             is PortfolioDeleteTarget.Cdb -> gateway.deleteCdb(target.id)
+                            is PortfolioDeleteTarget.Treasury -> gateway.deleteTreasuryPosition(target.id)
+                            is PortfolioDeleteTarget.Savings -> gateway.deleteSavingsDeposit(target.id)
+                            is PortfolioDeleteTarget.Income -> gateway.deleteIncome(target.id)
                         }
                     }
                         .onSuccess {
                             onNotify("Posição excluída.")
                             reload()
+                            reloadIncomes()
                         }
                         .onFailure { error = describeFailure(it, "Não foi possível excluir a posição.") }
                 }
@@ -244,21 +273,117 @@ private fun PortfolioTotalsCard(summary: PortfolioSummaryView) {
             TotalRow("Custo total", summary.totalCost.toBrl())
             TotalRow(if (summary.complete) "Valor atual" else "Valor atual (parcial)", summary.totalCurrent.toBrl())
             TotalRow("Resultado (P&L)", summary.totalPnl.toBrl())
+            summary.totalNet?.let { TotalRow("Líquido estimado", it.toBrl()) }
+            if (summary.totalIncome.cents != 0L) TotalRow("Proventos recebidos", summary.totalIncome.toBrl())
+            if (summary.totalNet == null) NetUnavailable()
         }
     }
 }
 
 @Composable
-private fun TotalRow(label: String, value: String) {
+internal fun TotalRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Text(value, fontWeight = FontWeight.Bold)
     }
 }
 
+private fun PortfolioSummaryView.isEmpty() =
+    stocks.isEmpty() && cdbs.isEmpty() && fiis.isEmpty() && treasuries.isEmpty() && savings.isEmpty()
+
+private fun LazyListScope.quotedPositions(
+    title: String,
+    unit: String,
+    positions: List<PortfolioStockPositionView>,
+    onDelete: (PortfolioDeleteTarget) -> Unit,
+) {
+    if (positions.isEmpty()) return
+    item { SectionTitle(title, "Cotações atualizadas só ao fim do pregão, não em tempo real.") }
+    items(positions, key = { "$title-${it.ticker}" }) { stock ->
+        StockPositionCard(stock, unit) { lot ->
+            onDelete(
+                PortfolioDeleteTarget.StockLot(
+                    id = lot.id,
+                    label = "o lote de ${stock.ticker} (${lot.quantity} em ${lot.purchaseDate})",
+                ),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.treasuryAndSavings(data: PortfolioSummaryView, onDelete: (PortfolioDeleteTarget) -> Unit) {
+    if (data.treasuries.isNotEmpty()) {
+        item { SectionTitle("Tesouro Direto", "Preço de resgate do Tesouro. Valores de estimativa.") }
+        items(data.treasuries, key = { "tesouro-${it.id}" }) { bond ->
+            val name = "${bond.type.label} ${bond.maturityDate.take(4)}"
+            PositionCard(
+                title = name,
+                subtitle = "${bond.quantity.replace('.', ',')} un. · comprado em ${brDate(bond.purchaseDate)}",
+                deleteLabel = "Excluir título",
+                onDelete = { onDelete(PortfolioDeleteTarget.Treasury(bond.id, "a posição $name")) },
+            ) {
+                bond.priceDate?.let { TotalRow("Preço de", brDate(it)) }
+                TotalRow("Custo", bond.cost.toBrl())
+                TotalRow("Valor atual", bond.currentValue?.toBrl() ?: "Sem preço")
+                TotalRow("Resultado", bond.pnl?.toBrl() ?: "Sem preço")
+                NetRows(bond.net)
+                if (data.totalNet == null) NetUnavailable()
+            }
+        }
+    }
+    if (data.savings.isNotEmpty()) {
+        item { SectionTitle("Poupança", "Saldo estimado, creditado no aniversário. Isenta de IR.") }
+        items(data.savings, key = { "poupanca-${it.id}" }) { deposit ->
+            PositionCard(
+                title = "Depósito em ${brDate(deposit.depositDate)}",
+                deleteLabel = "Excluir depósito",
+                onDelete = {
+                    onDelete(PortfolioDeleteTarget.Savings(deposit.id, "o depósito de ${deposit.amount.toBrl()}"))
+                },
+            ) {
+                TotalRow("Depositado", deposit.amount.toBrl())
+                TotalRow("Saldo", deposit.balance.toBrl())
+                NetRows(deposit.net)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.incomeSection(
+    incomes: List<InvestmentIncomeView>?,
+    error: String?,
+    onDelete: (PortfolioDeleteTarget) -> Unit,
+) {
+    item { SectionTitle("Proventos", error ?: "Lançados à mão. Imposto e líquido são estimativas.") }
+    if (incomes == null) {
+        if (error == null) item { LoadingBox("Carregando proventos", Modifier.fillMaxWidth()) }
+        return
+    }
+    if (incomes.isEmpty()) {
+        item { Text("Nenhum provento registrado.", style = MaterialTheme.typography.bodySmall) }
+    }
+    items(incomes, key = { "provento-${it.id}" }) { income ->
+        PositionCard(
+            title = income.ticker,
+            subtitle = "${income.type.label} · pago em ${brDate(income.paymentDate)}",
+            deleteLabel = "Excluir provento",
+            onDelete = { onDelete(PortfolioDeleteTarget.Income(income.id, "o provento de ${income.ticker}")) },
+        ) {
+            TotalRow("Bruto", income.grossAmount.toBrl())
+            if (income.netAmount == null) {
+                NetUnavailable()
+            } else {
+                income.incomeTax?.let { TotalRow("IR estimado", it.toBrl()) }
+                TotalRow("Líquido estimado", income.netAmount.toBrl())
+            }
+        }
+    }
+}
+
 @Composable
 private fun StockPositionCard(
     stock: PortfolioStockPositionView,
+    unit: String,
     onDeleteLot: (PortfolioStockLotDetailView) -> Unit,
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -266,7 +391,7 @@ private fun StockPositionCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stock.ticker, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "${stock.quantity} ações · PM ${stock.averagePrice.toBrl()}",
+                    "${stock.quantity} $unit · PM ${stock.averagePrice.toBrl()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -315,20 +440,21 @@ private fun CdbPositionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("CDB ${cdbIndexerLabel(cdb.indexer, cdb.cdiPercent)}", fontWeight = FontWeight.Bold)
+                    Text("${cdb.product.name} ${cdbIndexerLabel(cdb.indexer, cdb.cdiPercent)}", fontWeight = FontWeight.Bold)
                     Text(
-                        "Estimado · bruto, sem IR/IOF",
+                        "Estimado",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 TextButton(onClick = onDelete, modifier = Modifier.height(TouchTarget)) {
-                    Text("Excluir CDB")
+                    Text("Excluir ${cdb.product.name}")
                 }
             }
             TotalRow("Principal aplicado", cdb.principal.toBrl())
             TotalRow("Valor estimado", cdb.estimatedValue.toBrl())
             TotalRow("Resultado estimado", cdb.pnl.toBrl())
+            NetRows(cdb.net)
         }
     }
 }
@@ -339,6 +465,7 @@ private fun RegisterStockDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
+    var assetType by remember { mutableStateOf(AssetType.STOCK) }
     var ticker by remember { mutableStateOf("") }
     var quantityText by remember { mutableStateOf("") }
     var unitPriceDigits by remember { mutableStateOf("") }
@@ -349,6 +476,7 @@ private fun RegisterStockDialog(
 
     FormDialog(
         title = "Cadastrar ação",
+        scrollable = true,
         confirmLabel = "Salvar ação",
         busy = busy,
         message = message,
@@ -371,6 +499,7 @@ private fun RegisterStockDialog(
                                 quantity = qty,
                                 unitPrice = price,
                                 purchaseDate = purchaseDate.trim(),
+                                assetType = assetType,
                             ),
                         )
                     }
@@ -381,6 +510,10 @@ private fun RegisterStockDialog(
             }
         },
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IndexerChoice("Ação", assetType == AssetType.STOCK, !busy) { assetType = AssetType.STOCK }
+            IndexerChoice("FII", assetType == AssetType.FII, !busy) { assetType = AssetType.FII }
+        }
         OutlinedTextField(
             value = ticker,
             onValueChange = { ticker = it },
@@ -422,6 +555,7 @@ private fun RegisterCdbDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
+    var product by remember { mutableStateOf(FixedIncomeProduct.CDB) }
     var principalDigits by remember { mutableStateOf("") }
     var indexer by remember { mutableStateOf(CdbIndexer.PREFIXED) }
     var annualRate by remember { mutableStateOf("") }
@@ -434,6 +568,7 @@ private fun RegisterCdbDialog(
 
     FormDialog(
         title = "Cadastrar CDB",
+        scrollable = true,
         confirmLabel = "Salvar CDB",
         busy = busy,
         message = message,
@@ -461,6 +596,7 @@ private fun RegisterCdbDialog(
                                 cdiPercent = if (indexer == CdbIndexer.CDI) cdiPercentDecimal else null,
                                 startDate = startDate.trim(),
                                 maturityDate = maturityDate.trim(),
+                                product = product,
                             ),
                         )
                     }
@@ -471,6 +607,17 @@ private fun RegisterCdbDialog(
             }
         },
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FixedIncomeProduct.entries.forEach { option ->
+                IndexerChoice(option.name, product == option, !busy) { product = option }
+            }
+        }
+        if (product != FixedIncomeProduct.CDB) {
+            Text(
+                "A data de início vale como emissão e aplicação para o imposto.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         AmountField(
             digits = principalDigits,
             onDigitsChange = { principalDigits = it },
@@ -525,7 +672,7 @@ private fun RegisterCdbDialog(
 }
 
 @Composable
-private fun RowScope.IndexerChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun RowScope.IndexerChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val modifier = Modifier.weight(1f).height(TouchTarget)
     if (selected) {
         Button(onClick = onClick, enabled = enabled, modifier = modifier) { Text(label) }

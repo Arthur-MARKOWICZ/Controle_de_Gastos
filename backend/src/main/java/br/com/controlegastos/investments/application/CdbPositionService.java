@@ -5,6 +5,7 @@ import br.com.controlegastos.investments.domain.AnnualRate;
 import br.com.controlegastos.investments.domain.CdbPosition;
 import br.com.controlegastos.investments.domain.CdiPercent;
 import br.com.controlegastos.investments.domain.CdiRates;
+import br.com.controlegastos.investments.domain.FixedIncomeProduct;
 import br.com.controlegastos.investments.domain.Indexer;
 import br.com.controlegastos.investments.infrastructure.CdbPositionRepository;
 import br.com.controlegastos.investments.infrastructure.CdiRatePeriodRepository;
@@ -38,7 +39,12 @@ public class CdbPositionService {
 
     /** {@code annualRate} só no PREFIXED; {@code cdiPercent} só no CDI. */
     public record Command(Money principal, Indexer indexer, AnnualRate annualRate, CdiPercent cdiPercent,
-                          LocalDate startDate, LocalDate maturityDate) {
+                          LocalDate startDate, LocalDate maturityDate, FixedIncomeProduct product) {
+
+        public Command(Money principal, Indexer indexer, AnnualRate annualRate, CdiPercent cdiPercent,
+                       LocalDate startDate, LocalDate maturityDate) {
+            this(principal, indexer, annualRate, cdiPercent, startDate, maturityDate, FixedIncomeProduct.CDB);
+        }
     }
 
     @Transactional
@@ -51,7 +57,7 @@ public class CdbPositionService {
                         command.startDate(), command.maturityDate(), rates, today, clock.instant())
                 : CdbPosition.register(owner, command.principal(), command.annualRate(),
                         command.startDate(), command.maturityDate(), today, clock.instant());
-        return CdbPositionView.of(positions.save(position), today, rates);
+        return CdbPositionView.of(positions.save(position.as(command.product())), today, rates);
     }
 
     @Transactional(readOnly = true)

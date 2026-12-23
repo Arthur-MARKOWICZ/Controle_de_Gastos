@@ -1,6 +1,7 @@
 package br.com.controlegastos.investments.application;
 
 import br.com.controlegastos.identity.application.AuthenticationService;
+import br.com.controlegastos.investments.domain.AssetType;
 import br.com.controlegastos.investments.domain.B3Ticker;
 import br.com.controlegastos.investments.domain.StockLot;
 import br.com.controlegastos.investments.domain.StockQuote;
@@ -37,7 +38,12 @@ public class StockLotService {
         this.clock = clock;
     }
 
-    public record Command(B3Ticker ticker, long quantity, Money unitPrice, LocalDate purchaseDate) {
+    public record Command(B3Ticker ticker, long quantity, Money unitPrice, LocalDate purchaseDate,
+                          AssetType assetType) {
+
+        public Command(B3Ticker ticker, long quantity, Money unitPrice, LocalDate purchaseDate) {
+            this(ticker, quantity, unitPrice, purchaseDate, AssetType.STOCK);
+        }
     }
 
     /** Grava o lote e devolve a cotação já gravada do ticker; nunca consulta o provedor. */
@@ -46,7 +52,7 @@ public class StockLotService {
         LocalDate today = LocalDate.now(clock.withZone(SAO_PAULO));
         StockLot lot = StockLot.register(authentication.currentUserId(), command.ticker(), command.quantity(),
                 command.unitPrice(), command.purchaseDate(), today, clock.instant());
-        StockLot saved = lots.save(lot);
+        StockLot saved = lots.save(lot.as(command.assetType()));
         return new StockLotView(saved, quotes.findById(saved.ticker()).orElse(null));
     }
 

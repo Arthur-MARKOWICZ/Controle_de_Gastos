@@ -47,13 +47,18 @@ class PortfolioSummaryServiceTest {
     @Mock CdiRatePeriodRepository cdiPeriods;
     @Mock AuthenticationService authentication;
     @Mock QuoteProvider provider;
+    @Mock TreasuryPositionService treasuries;
+    @Mock SavingsDepositService savings;
+    @Mock InvestmentIncomeService incomes;
+    @Mock br.com.controlegastos.identity.application.PremiumAccess premium;
 
     private PortfolioSummaryService service;
 
     @BeforeEach
     void setUp() {
         service = new PortfolioSummaryService(
-                lots, quotes, cdbs, cdiPeriods, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
+                lots, quotes, cdbs, cdiPeriods, authentication, Clock.fixed(NOW, ZoneOffset.UTC),
+                treasuries, savings, incomes, premium);
     }
 
     @Test

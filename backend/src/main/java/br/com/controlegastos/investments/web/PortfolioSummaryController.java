@@ -37,16 +37,27 @@ class PortfolioSummaryController {
             MoneyJson.Dto totalCurrent,
             MoneyJson.Dto totalPnl,
             List<StockResponse> stocks,
-            List<CdbResponse> cdbs) {
+            List<CdbResponse> cdbs,
+            MoneyJson.Dto totalNet,
+            MoneyJson.Dto totalIncome,
+            List<StockResponse> fiis,
+            List<TreasuryResponse> treasuries,
+            List<SavingsResponse> savings) {
 
         static SummaryResponse from(PortfolioSummary summary) {
+            boolean net = summary.totalNet() != null;
             return new SummaryResponse(
                     summary.complete(),
                     MoneyJson.Dto.of(summary.totalCost()),
                     MoneyJson.Dto.of(summary.totalCurrent()),
                     MoneyJson.Dto.of(summary.totalPnl()),
                     summary.stocks().stream().map(StockResponse::from).toList(),
-                    summary.cdbs().stream().map(CdbResponse::from).toList());
+                    summary.cdbs().stream().map(CdbResponse::from).toList(),
+                    JsonFields.moneyOrNull(summary.totalNet()),
+                    MoneyJson.Dto.of(summary.totalIncome()),
+                    summary.fiis().stream().map(StockResponse::from).toList(),
+                    summary.treasuries().stream().map(view -> TreasuryResponse.from(view, net)).toList(),
+                    summary.savings().stream().map(view -> SavingsResponse.from(view, net)).toList());
         }
     }
 
@@ -100,16 +111,22 @@ class PortfolioSummaryController {
             String indexer,
             String cdiPercent,
             MoneyJson.Dto estimatedValue,
-            MoneyJson.Dto pnl) {
+            MoneyJson.Dto pnl,
+            String product,
+            MoneyJson.Dto iof,
+            MoneyJson.Dto incomeTax,
+            MoneyJson.Dto netValue) {
 
         static CdbResponse from(PortfolioCdbPosition position) {
+            NetResponse net = NetResponse.of(position.estimatedValue(), position.taxes(), true);
             return new CdbResponse(
                     position.id(),
                     MoneyJson.Dto.of(position.principal()),
                     position.indexer().name(),
                     position.cdiPercent() == null ? null : position.cdiPercent().toPlainString(),
                     MoneyJson.Dto.of(position.estimatedValue()),
-                    MoneyJson.Dto.of(position.pnl()));
+                    MoneyJson.Dto.of(position.pnl()),
+                    position.product().name(), net.iof(), net.incomeTax(), net.netValue());
         }
     }
 
