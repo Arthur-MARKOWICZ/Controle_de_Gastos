@@ -50,9 +50,9 @@ jobs:
           cd .. && make check
 
   deploy:
-    name: Construir e publicar em produção
+    name: Construir e publicar no GHCR
     needs: validate
-    # workflow_dispatch aceita qualquer branch: SSH e publicação só saem da main.
+    # workflow_dispatch aceita qualquer branch: a publicação só sai da main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -108,7 +108,7 @@ jobs:
               sleep 30
             done
           }
-          # latest segue sendo o que o deploy por SSH envia; o sha12 é a versão publicada no GHCR (ADR-0041).
+          # O sha12 é a versão publicada no GHCR (ADR-0041).
           SHA12="${GITHUB_SHA:0:12}"
           SOURCE_LABEL="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
           backend_status=0
@@ -125,236 +125,8 @@ jobs:
           test "$backend_status" -eq 0
           test "$web_status" -eq 0
 
-      - name: Configurar SSH
-        env:
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -Eeuo pipefail
-          test -n "$DEPLOY_SSH_PRIVATE_KEY"
-          test -n "$DEPLOY_KNOWN_HOSTS"
-          install -d -m 700 "$HOME/.ssh"
-          umask 077
-          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-
-      - name: Preparar diretório na VPS
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          set -Eeuo pipefail
-          test -n "$DEPLOY_HOST"
-          test -n "$DEPLOY_PORT"
-          test -n "$DEPLOY_USER"
-          test "$DEPLOY_USER" = deploy
-          readonly SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ConnectionAttempts=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST")
-          # O runner do GitHub às vezes não alcança a VPS (timeout sem chegar ao sshd): tenta de novo antes de falhar.
-          for tentativa in 1 2 3 4 5; do
-            "${SSH[@]}" true && break
-            [ "$tentativa" = 5 ] && exit 1
-            echo "SSH sem resposta (tentativa $tentativa/5); aguardando 20s." >&2
-            sleep 20
-          done
-          "${SSH[@]}" '
-            set -eu
-            if [ ! -d /srv/controle-gastos ]; then
-              sudo -n /usr/bin/install -d -o deploy -g deploy -m 0750 /srv/controle-gastos || {
-                echo "Não foi possível criar /srv/controle-gastos. Configure o sudo NOPASSWD documentado." >&2
-                exit 1
-              }
-            fi
-            if [ ! -w /srv/controle-gastos ]; then
-              echo "O usuário deploy não pode escrever em /srv/controle-gastos." >&2
-              exit 1
-            fi
-          '
-
-      - name: Enviar e validar Compose
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          set -Eeuo pipefail
-          readonly SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ConnectionAttempts=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST")
-          readonly SCP=(scp -o BatchMode=yes -o ConnectTimeout=20 -o ConnectionAttempts=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -P "$DEPLOY_PORT")
-          "${SCP[@]}" compose.yaml "$DEPLOY_USER@$DEPLOY_HOST:/srv/controle-gastos/compose.yaml.next"
-          "${SSH[@]}" '
-            set -eu
-            cd /srv/controle-gastos
-            trap "rm -f compose.yaml.next" EXIT
-            chmod 0640 compose.yaml.next
-            COMPOSE_DISABLE_ENV_FILE=1 \
-            POSTGRES_DB=controle_gastos \
-            POSTGRES_USER=controle_gastos \
-            POSTGRES_PASSWORD=validation-only-password \
-            POSTGRES_BIND_ADDRESS=127.0.0.1 \
-            BACKEND_BIND_ADDRESS=127.0.0.1 \
-            WEB_BIND_ADDRESS=127.0.0.1 \
-            AUTH_COOKIE_SECURE=true \
-            AUTH_COOKIE_NAME=__Secure-refresh_token \
-            AUTH_JWT_SECRET=validation-only-jwt-secret-at-least-32-bytes \
-            AUTH_ALLOWED_ORIGINS=https://gastos.example.com \
-            AUTH_ATTEMPT_HMAC_SECRET=validation-only-attempt-secret-at-least-32-bytes \
-            AUTH_TOTP_ENCRYPTION_KEY=validation-only-base64-totp-key \
-            NEXT_PUBLIC_API_URL=https://gastos.example.com \
-              docker compose --project-name controle-gastos -f compose.yaml.next config --quiet
-            mv -f compose.yaml.next compose.yaml
-            trap - EXIT
-          '
-
-      - name: Enviar imagens e atualizar containers
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}
-          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
-          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
-          AUTH_ATTEMPT_HMAC_SECRET: ${{ secrets.AUTH_ATTEMPT_HMAC_SECRET }}
-          AUTH_TOTP_ENCRYPTION_KEY: ${{ secrets.AUTH_TOTP_ENCRYPTION_KEY }}
-          GMAIL_SMTP_USERNAME: ${{ secrets.GMAIL_SMTP_USERNAME }}
-          GMAIL_SMTP_APP_PASSWORD: ${{ secrets.GMAIL_SMTP_APP_PASSWORD }}
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
-          GITHUB_OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
-          NOTIFICATIONS_VAPID_PUBLIC_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PUBLIC_KEY }}
-          NOTIFICATIONS_VAPID_PRIVATE_KEY: ${{ secrets.NOTIFICATIONS_VAPID_PRIVATE_KEY }}
-          NOTIFICATIONS_VAPID_SUBJECT: ${{ vars.NOTIFICATIONS_VAPID_SUBJECT }}
-          INVESTMENTS_QUOTES_BRAPI_TOKEN: ${{ secrets.INVESTMENTS_QUOTES_BRAPI_TOKEN }}
-        run: |
-          set -Eeuo pipefail
-          set +x
-          test -n "$PUBLIC_APP_URL"
-          test -n "$POSTGRES_DB"
-          test -n "$POSTGRES_USER"
-          test -n "$POSTGRES_PASSWORD"
-          test "${#AUTH_JWT_SECRET}" -ge 32
-          test "${#AUTH_ATTEMPT_HMAC_SECRET}" -ge 32
-          test -n "$AUTH_TOTP_ENCRYPTION_KEY"
-          test -n "$GMAIL_SMTP_USERNAME"
-          test -n "$GMAIL_SMTP_APP_PASSWORD"
-          # Login social é um método adicional, não obrigatório para o deploy: os quatro
-          # valores abaixo podem ficar vazios até o Google/GitHub OAuth App ser configurado.
-          # Web Push (ADR-0033) também é opcional: sem as chaves VAPID, o envio fica desligado.
-          # A cotação (ADR-0035) também: sem o token da brapi, as rodadas ficam desligadas.
-          case "$PUBLIC_APP_URL" in
-            https://*) ;;
-            *) echo "PUBLIC_APP_URL deve iniciar com https://" >&2; exit 1 ;;
-          esac
-          APP_DOMAIN="${PUBLIC_APP_URL#https://}"
-          printf '%s' "$APP_DOMAIN" \
-            | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$' \
-            || { echo "PUBLIC_APP_URL deve conter um domínio completo válido" >&2; exit 1; }
-          case "$POSTGRES_DB" in
-            *[!A-Za-z0-9_]*) echo "POSTGRES_DB aceita apenas letras, números e underscore" >&2; exit 1 ;;
-          esac
-          case "$POSTGRES_USER" in
-            *[!A-Za-z0-9_]*) echo "POSTGRES_USER aceita apenas letras, números e underscore" >&2; exit 1 ;;
-          esac
-          for VALUE in "$PUBLIC_APP_URL" "$POSTGRES_DB" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$AUTH_JWT_SECRET" "$AUTH_ATTEMPT_HMAC_SECRET" "$AUTH_TOTP_ENCRYPTION_KEY" "$GMAIL_SMTP_USERNAME" "$GMAIL_SMTP_APP_PASSWORD" "$GOOGLE_OAUTH_CLIENT_ID" "$GOOGLE_OAUTH_CLIENT_SECRET" "$GITHUB_OAUTH_CLIENT_ID" "$GITHUB_OAUTH_CLIENT_SECRET" "$NOTIFICATIONS_VAPID_PUBLIC_KEY" "$NOTIFICATIONS_VAPID_PRIVATE_KEY" "$NOTIFICATIONS_VAPID_SUBJECT" "$INVESTMENTS_QUOTES_BRAPI_TOKEN"; do
-            case "$VALUE" in
-              *$'\n'*) echo "Variáveis de produção não podem conter quebra de linha" >&2; exit 1 ;;
-            esac
-          done
-          readonly SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ConnectionAttempts=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST")
-          echo ">>> Enviando imagem backend..."
-          docker image save controle-gastos-backend:latest | gzip -1 | "${SSH[@]}" 'docker image load --quiet'
-          echo ">>>Backend enviado com sucesso, enviando web..."
-          docker image save controle-gastos-web:latest | gzip -1 | "${SSH[@]}" 'docker image load --quiet'
-          echo ">>> Web enviada com sucesso, executando script remoto..."
-
-          {
-            printf 'export PUBLIC_APP_URL=%q\n' "$PUBLIC_APP_URL"
-            printf 'export POSTGRES_DB=%q\n' "$POSTGRES_DB"
-            printf 'export POSTGRES_USER=%q\n' "$POSTGRES_USER"
-            printf 'export POSTGRES_PASSWORD=%q\n' "$POSTGRES_PASSWORD"
-            printf 'export AUTH_JWT_SECRET=%q\n' "$AUTH_JWT_SECRET"
-            printf 'export AUTH_ATTEMPT_HMAC_SECRET=%q\n' "$AUTH_ATTEMPT_HMAC_SECRET"
-            printf 'export AUTH_TOTP_ENCRYPTION_KEY=%q\n' "$AUTH_TOTP_ENCRYPTION_KEY"
-            printf 'export GMAIL_SMTP_USERNAME=%q\n' "$GMAIL_SMTP_USERNAME"
-            printf 'export GMAIL_SMTP_APP_PASSWORD=%q\n' "$GMAIL_SMTP_APP_PASSWORD"
-            printf 'export GOOGLE_OAUTH_CLIENT_ID=%q\n' "$GOOGLE_OAUTH_CLIENT_ID"
-            printf 'export GOOGLE_OAUTH_CLIENT_SECRET=%q\n' "$GOOGLE_OAUTH_CLIENT_SECRET"
-            printf 'export GITHUB_OAUTH_CLIENT_ID=%q\n' "$GITHUB_OAUTH_CLIENT_ID"
-            printf 'export GITHUB_OAUTH_CLIENT_SECRET=%q\n' "$GITHUB_OAUTH_CLIENT_SECRET"
-            printf 'export NOTIFICATIONS_VAPID_PUBLIC_KEY=%q\n' "$NOTIFICATIONS_VAPID_PUBLIC_KEY"
-            printf 'export NOTIFICATIONS_VAPID_PRIVATE_KEY=%q\n' "$NOTIFICATIONS_VAPID_PRIVATE_KEY"
-            printf 'export NOTIFICATIONS_VAPID_SUBJECT=%q\n' "$NOTIFICATIONS_VAPID_SUBJECT"
-            printf 'export INVESTMENTS_QUOTES_BRAPI_TOKEN=%q\n' "$INVESTMENTS_QUOTES_BRAPI_TOKEN"
-            # Constantes de produção: fonte única em infra/deploy/constantes-producao.env (a mesma do sincronizar-env).
-            grep -Ev '^(#|$)' infra/deploy/constantes-producao.env | sed 's/^/export /'
-            cat <<'REMOTE_SCRIPT'
-            set -Eeuo pipefail
-            set +x
-            cd /srv/controle-gastos
-            # Fase de convivência: o puxador recusa agir enquanto este marcador existir (remover ao desligar o SSH).
-            touch /srv/controle-gastos/.deploy-ssh-ativo
-            export APP_VERSION=latest
-            export AUTH_ALLOWED_ORIGINS="$PUBLIC_APP_URL"
-            export NEXT_PUBLIC_API_URL="$PUBLIC_APP_URL"
-
-            set -eu
-            docker image inspect controle-gastos-backend:latest >/dev/null
-            docker image inspect controle-gastos-web:latest >/dev/null
-            docker image inspect postgres:18-alpine >/dev/null 2>&1 || docker pull postgres:18-alpine
-            docker compose --project-name controle-gastos -f compose.yaml config --quiet
-            docker compose --project-name controle-gastos -f compose.yaml up \
-              --detach \
-              --no-build \
-              --pull never \
-              --wait \
-              --wait-timeout 120 \
-              postgres
-            printf '%s\n' \
-              '\getenv role POSTGRES_USER' \
-              '\getenv password POSTGRES_PASSWORD' \
-              "SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'role', :'password') \gexec" \
-              | docker compose --project-name controle-gastos -f compose.yaml exec --no-TTY postgres \
-                  psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --no-password --set ON_ERROR_STOP=1
-            docker compose --project-name controle-gastos -f compose.yaml up \
-              --detach \
-              --no-deps \
-              --no-build \
-              --pull never \
-              --force-recreate \
-              --remove-orphans \
-              backend web
-            docker compose --project-name controle-gastos -f compose.yaml ps
-            command -v curl >/dev/null 2>&1 || {
-              echo "curl não está instalado na VPS" >&2
-              exit 1
-            }
-            wait_for_http() {
-              url=$1  
-              service=$2
-              attempt=1
-              while ! curl --fail --silent --show-error "$url" >/dev/null 2>&1; do
-                if [ "$attempt" -ge 60 ]; then
-                  echo "$service não respondeu após 120 segundos" >&2
-                  return 1
-                fi
-                attempt=$((attempt + 1))
-                sleep 2
-              done
-            }
-            wait_for_http http://127.0.0.1:8083/actuator/health/readiness backend
-            wait_for_http http://127.0.0.1:3000/ web
-          REMOTE_SCRIPT
-          } | "${SSH[@]}" 'bash -se'
-
-      # Fase de convivência: depois do deploy por SSH, publica as mesmas imagens e o pacote de deploy
-      # para a VPS puxar. Só na main e só se o build passou; roda mesmo se um passo SSH falhou (!cancelled),
-      # senão o puxador não teria o que buscar justo quando o SSH está fora. Usa só as imagens locais do build.
-      # Falha aqui vira aviso (continue-on-error); o job segue vermelho se o SSH falhou.
+      # A VPS puxa a tag main do pacote (ADR-0041); publicar é o deploy, então falha aqui reprova o job.
       - name: Publicar imagens e pacote de deploy no GHCR
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.construir.outcome == 'success' }}
-        continue-on-error: true
         timeout-minutes: 10
         env:
           GHCR_USER: ${{ github.actor }}
