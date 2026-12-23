@@ -21,6 +21,8 @@ data class VerbasGateways(
     val extraIncome: ExtraIncomeGateway = UnavailableGateway,
     val userNote: UserNoteGateway = UnavailableGateway,
     val sharedEnvelope: SharedEnvelopeGateway = UnavailableGateway,
+    val projection: ProjectionGateway = UnavailableGateway,
+    val subscriptions: SubscriptionsGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -41,7 +43,18 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
     NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
-    SharedEnvelopeGateway {
+    SharedEnvelopeGateway, ProjectionGateway, SubscriptionsGateway {
+    override suspend fun project(
+        cuts: List<ProjectionAdjustment>,
+        extraContributions: List<ProjectionAdjustment>,
+    ): ProjectionView = error(UNAVAILABLE)
+
+    override suspend fun loadSubscriptions(): SubscriptionsView = error(UNAVAILABLE)
+    override suspend fun listSubscriptionSuggestions(): List<SubscriptionSuggestionView> = error(UNAVAILABLE)
+    override suspend fun acceptSuggestion(envelopeId: String, description: String, amount: Money, dayOfMonth: Int) =
+        error(UNAVAILABLE)
+    override suspend fun dismissSuggestion(envelopeId: String, description: String) = error(UNAVAILABLE)
+    override suspend fun loadBills(month: YearMonth): List<BillView> = error(UNAVAILABLE)
     override suspend fun listEnvelopes(month: YearMonth?): List<EnvelopeView> = error(UNAVAILABLE)
     override suspend fun createEnvelope(envelope: NewEnvelope): EnvelopeView = error(UNAVAILABLE)
     override suspend fun updateEnvelope(id: String, edit: EnvelopeEdit): EnvelopeView = error(UNAVAILABLE)

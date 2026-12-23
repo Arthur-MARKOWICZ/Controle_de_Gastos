@@ -24,6 +24,10 @@ function messageFor(payload) {
       return purpose ? `Você tem um alerta de verba do tipo ${purpose}` : "Você tem um alerta de verba";
     case "SHARED_EXPENSE":
       return purpose ? `Novo gasto em verba compartilhada do tipo ${purpose}` : "Novo gasto em verba compartilhada";
+    case "PRICE_INCREASE":
+      return "Reajuste em uma assinatura";
+    case "BILL_DUE":
+      return "Você tem uma conta a vencer";
     default:
       return "Você tem um novo aviso";
   }

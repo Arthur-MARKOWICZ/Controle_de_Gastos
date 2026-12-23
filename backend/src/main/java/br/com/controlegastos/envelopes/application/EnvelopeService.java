@@ -25,6 +25,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -65,6 +66,12 @@ public class EnvelopeService {
     @Transactional
     public Envelope create(String name, EnvelopePurpose purpose, Money baseAmount, Money targetAmount,
                            boolean wealthAllocation) {
+        return create(name, purpose, baseAmount, targetAmount, wealthAllocation, null);
+    }
+
+    @Transactional
+    public Envelope create(String name, EnvelopePurpose purpose, Money baseAmount, Money targetAmount,
+                           boolean wealthAllocation, YearMonth targetMonth) {
         Objects.requireNonNull(name);
         Objects.requireNonNull(purpose);
         Objects.requireNonNull(baseAmount);
@@ -75,6 +82,7 @@ public class EnvelopeService {
                 Envelope.create(ownerId, name, purpose, baseAmount, targetAmount, now), month));
         Envelope envelope = Envelope.create(ownerId, name, purpose, baseAmount, targetAmount, now);
         envelope.markWealthAllocation(wealthAllocation);
+        if (targetMonth != null) envelope.changeTargetMonth(targetMonth, month);
         return envelopes.save(envelope);
     }
 
@@ -112,6 +120,18 @@ public class EnvelopeService {
         return envelopes.findVisibleByUserId(userId);
     }
 
+    /** Sem sessão: verbas de gasto anual de todas as contas, para o job de vencimento. */
+    @Transactional(readOnly = true)
+    public List<Envelope> listAllActiveAnnualExpenses() {
+        return envelopes.findByPurposeAndArchivedAtIsNull(EnvelopePurpose.ANNUAL_EXPENSE);
+    }
+
+    /** Sem sessão: verbas das recorrências que vencem, para o job de vencimento. */
+    @Transactional(readOnly = true)
+    public List<Envelope> listByIds(java.util.Collection<UUID> ids) {
+        return envelopes.findAllById(ids);
+    }
+
     @Transactional(readOnly = true)
     public List<Envelope> listVisibleIncludingArchived() {
         return envelopes.findVisibleIncludingArchivedByUserId(authentication.currentUserId());
@@ -138,10 +158,23 @@ public class EnvelopeService {
     @Transactional
     public Envelope update(UUID envelopeId, long expectedVersion, String newName, EnvelopePurpose newPurpose,
                            Money newBaseAmount, Money newTargetAmount, Boolean wealthAllocation) {
+        return update(envelopeId, expectedVersion, newName, newPurpose, newBaseAmount, newTargetAmount,
+                wealthAllocation, null);
+    }
+
+    /** {@code newTargetMonth}: nulo mantém o prazo, vazio remove. */
+    @Transactional
+    public Envelope update(UUID envelopeId, long expectedVersion, String newName, EnvelopePurpose newPurpose,
+                           Money newBaseAmount, Money newTargetAmount, Boolean wealthAllocation,
+                           Optional<YearMonth> newTargetMonth) {
         UUID userId = authentication.currentUserId();
         Envelope envelope = envelopes.findById(envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         if (!envelope.ownerId().equals(userId)) {
+            // No prazo, terceiro recebe 404 para não revelar que a meta existe (ADR-0042).
+            if (newTargetMonth != null && !envelopes.isVisibleToUser(envelopeId, userId)) {
+                throw new EnvelopeNotFoundException(envelopeId);
+            }
             throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
         }
         if (envelope.isArchived()) {
@@ -160,6 +193,7 @@ public class EnvelopeService {
         }
         if (wealthAllocation != null) envelope.markWealthAllocation(wealthAllocation);
         YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
+        if (newTargetMonth != null) envelope.changeTargetMonth(newTargetMonth.orElse(null), month);
         ensureFitsIncome(userId, month, envelope.id(), MonthlyCommittedAllocation.amountFor(envelope, month));
         return envelopes.save(envelope);
     }

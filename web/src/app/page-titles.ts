@@ -6,6 +6,7 @@ export const PAGE_TITLES = {
   gastos: "Histórico",
   importar: "Importar extrato",
   gastosAnuais: "Gastos anuais",
+  assinaturas: "Assinaturas",
   relatorios: "Relatórios",
   carteira: "Carteira",
   configuracoes: "Configurações",

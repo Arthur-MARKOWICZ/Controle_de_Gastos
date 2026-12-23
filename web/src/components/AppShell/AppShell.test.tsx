@@ -37,6 +37,21 @@ describe("AppShell", () => {
     expect(screen.getByLabelText("Verbas, visão geral").querySelector("svg")).toBeTruthy();
   });
 
+  it("oferece Assinaturas no grupo Planejamento", () => {
+    render(
+      <ThemeProvider>
+        <AppShell current="subscriptions" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Assinaturas</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const link = screen.getByRole("link", { name: "Assinaturas" });
+    expect(link.getAttribute("href")).toBe("/assinaturas");
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.closest("ul")!.parentElement!.textContent).toContain("Planejamento");
+  });
+
   it("aciona o lançamento rápido pelo atalho de teclado N no contexto de Orçamento", () => {
     const onQuickExpense = vi.fn();
     render(

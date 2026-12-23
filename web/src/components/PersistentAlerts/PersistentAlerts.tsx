@@ -61,19 +61,47 @@ export function PersistentAlerts({ client, refreshKey = 0 }: Props) {
           tone="warning"
           onClose={busyId === alert.id ? undefined : () => void dismiss(alert.id)}
         >
-          {alert.type === "SHARED_EXPENSE" ? (
-            <>
-              Novo gasto em verba compartilhada: <strong>{alert.envelopeName}</strong> ({alert.referenceMonth}).
-              Confira no histórico e dispense este aviso quando quiser.
-            </>
-          ) : (
-            <>
-              <strong>{alert.envelopeName}</strong> ficou com saldo negativo em {alert.referenceMonth}.
-              O registro do gasto não foi bloqueado. Dispense este aviso quando já tiver tratado.
-            </>
-          )}
+          <AlertText alert={alert} />
         </Notice>
       ))}
     </section>
   );
+}
+
+function AlertText({ alert }: { alert: InAppAlertDTO }) {
+  const envelope = <strong>{alert.envelopeName}</strong>;
+  switch (alert.type) {
+    case "SHARED_EXPENSE":
+      return (
+        <>
+          Novo gasto em verba compartilhada: {envelope} ({alert.referenceMonth}). Confira no histórico e dispense este
+          aviso quando quiser.
+        </>
+      );
+    case "NEGATIVE_BALANCE":
+      return (
+        <>
+          {envelope} ficou com saldo negativo em {alert.referenceMonth}. O registro do gasto não foi bloqueado.
+          Dispense este aviso quando já tiver tratado.
+        </>
+      );
+    case "PRICE_INCREASE":
+      return (
+        <>
+          Reajuste em uma assinatura da verba {envelope} ({alert.referenceMonth}). Confira em Assinaturas.
+        </>
+      );
+    case "BILL_DUE":
+      return (
+        <>
+          Conta a vencer na verba {envelope} ({alert.referenceMonth}). Confira o calendário em Assinaturas.
+        </>
+      );
+    default:
+      return (
+        <>
+          Você tem um aviso na verba {envelope} ({alert.referenceMonth}).
+        </>
+      );
+  }
 }

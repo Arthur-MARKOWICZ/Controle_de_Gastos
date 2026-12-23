@@ -1,4 +1,4 @@
-import { House, Wallet } from "@phosphor-icons/react";
+import { House, Repeat, Wallet } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark } from "./BrandMark";
 import { useTheme } from "./ThemeProvider";
@@ -8,11 +8,12 @@ import styles from "./AppShell.module.css";
 /** Ícones Phosphor outline a 20px. `Envelope` não entra: é e-mail. */
 const ICON_SIZE = 20;
 
-export type ScreenId = "overview" | "envelopes";
+export type ScreenId = "overview" | "envelopes" | "subscriptions";
 
 const DESTINATIONS: { id: ScreenId; label: string; Icon: typeof House }[] = [
   { id: "overview", label: "Visão geral", Icon: House },
   { id: "envelopes", label: "Verbas", Icon: Wallet },
+  { id: "subscriptions", label: "Assinaturas", Icon: Repeat },
 ];
 
 const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [

@@ -103,4 +103,21 @@ class NavigationTest {
         assertEquals(4, TOP_LEVEL_ROUTES.size)
         assertEquals(Route.More, opened.pop().current)
     }
+
+    @Test
+    fun `simulation is stacked over goals with its own title`() {
+        val stack = listOf<Route>(Route.More).push(Route.Goals).push(Route.Simulation)
+
+        assertEquals("Simulação", stack.current.title)
+        assertEquals(Route.Goals, stack.pop().current)
+    }
+
+    @Test
+    fun `pushes Assinaturas from More keeping the bottom bar on Mais`() {
+        val opened = listOf<Route>(Route.More).push(Route.Subscriptions)
+
+        assertEquals("Assinaturas", opened.current.title)
+        assertEquals(Route.More, opened.topLevel)
+        assertEquals(Route.More, opened.pop().current)
+    }
 }

@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface RecurringEntryRepository extends JpaRepository<RecurringEntry, UUID> {
 
+    /** Inclui excluídas: o calendário ainda mostra o que foi pago. */
+    List<RecurringEntry> findByEnvelopeIdIn(java.util.Collection<UUID> envelopeIds);
+
     @Query("SELECT r FROM RecurringEntry r WHERE r.envelopeId = :envelopeId AND r.deletedAt IS NULL ORDER BY r.dayOfMonth, r.createdAt")
     List<RecurringEntry> findActiveListing(@Param("envelopeId") UUID envelopeId);
 

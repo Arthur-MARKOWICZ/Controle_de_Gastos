@@ -44,7 +44,7 @@ const REMINDER_TIMES = Array.from({ length: 96 }, (_, i) => `${pad(Math.floor(i 
 
 type BrowserState = "idle" | "busy" | "denied" | "error";
 
-const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense"; label: string; hint: string }> = [
+const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense" | "priceIncrease" | "billDue"; label: string; hint: string }> = [
   {
     key: "dailyReminder",
     label: "Lembrete diário",
@@ -59,6 +59,16 @@ const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense";
     key: "sharedExpense",
     label: "Gasto em verba compartilhada",
     hint: "Quando outra pessoa registra um gasto numa verba sua.",
+  },
+  {
+    key: "priceIncrease",
+    label: "Reajuste de assinatura",
+    hint: "Quando você confirma uma assinatura por um valor maior que o anterior.",
+  },
+  {
+    key: "billDue",
+    label: "Conta a vencer",
+    hint: "Na véspera do vencimento de uma recorrência de despesa ou de um gasto anual.",
   },
 ];
 

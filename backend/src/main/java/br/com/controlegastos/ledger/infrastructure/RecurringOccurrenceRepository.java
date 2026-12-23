@@ -84,6 +84,32 @@ public interface RecurringOccurrenceRepository extends JpaRepository<RecurringOc
                 .toList();
     }
 
+    List<RecurringOccurrence> findByEnvelopeIdInAndCompetence(java.util.Collection<UUID> envelopeIds,
+                                                              LocalDate competence);
+
+    /** Última confirmação de cada recorrência e o valor anterior (na primeira, o sugerido). */
+    @Query(value = """
+        SELECT DISTINCT ON (o.recurring_entry_id) o.recurring_entry_id AS recurringEntryId, l.amount AS amount,
+               COALESCE(LEAD(l.amount) OVER (PARTITION BY o.recurring_entry_id
+                            ORDER BY o.resolved_at DESC, o.competence DESC), o.suggested_amount) AS previousAmount
+        FROM recurring_occurrence o
+        JOIN envelope e ON e.id = o.envelope_id
+        JOIN ledger_entry l ON l.id = o.ledger_entry_id
+        WHERE e.owner_id = :ownerId AND o.status = 'CONFIRMED' AND l.deleted_at IS NULL
+        ORDER BY o.recurring_entry_id, o.resolved_at DESC, o.competence DESC
+        """, nativeQuery = true)
+    List<LatestAmount> findLatestAmounts(@Param("ownerId") UUID ownerId);
+
+    interface LatestAmount {
+        UUID getRecurringEntryId();
+        BigDecimal getAmount();
+        BigDecimal getPreviousAmount();
+
+        default boolean increased() {
+            return getAmount().compareTo(getPreviousAmount()) > 0;
+        }
+    }
+
     interface ConfirmedRow {
         UUID getId();
         UUID getEntryId();

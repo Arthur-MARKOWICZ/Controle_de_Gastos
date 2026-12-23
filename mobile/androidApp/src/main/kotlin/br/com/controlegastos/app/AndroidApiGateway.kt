@@ -15,8 +15,8 @@ class AndroidApiGateway(
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
-    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
-    SharedEnvelopeGateway {
+    RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
+    SharedEnvelopeGateway, SubscriptionsGateway {
 
     // ---------------------------------------------------------------- sessão
 
@@ -708,6 +708,79 @@ class AndroidApiGateway(
             .orThrow("Não foi possível descartar a pendência")
     }
 
+    // ------------------------------------------------------------ assinaturas
+
+    override suspend fun loadSubscriptions(): SubscriptionsView {
+        val body = client.requestJson(
+            "GET", "/api/v1/subscriptions", failure = "Não foi possível carregar as assinaturas",
+        )
+        return SubscriptionsView(
+            monthlyTotal = money(body.getJSONObject("monthlyTotal")),
+            items = body.getJSONArray("items").mapObjects { item ->
+                SubscriptionView(
+                    id = item.getString("id"),
+                    envelopeId = item.getString("envelopeId"),
+                    envelopeName = item.getString("envelopeName"),
+                    description = item.optStringOrNull("description"),
+                    amount = money(item.getJSONObject("amount")),
+                    dayOfMonth = item.getInt("dayOfMonth"),
+                    active = item.getBoolean("active"),
+                    nextDueDate = item.optStringOrNull("nextDueDate"),
+                    priceIncrease = item.optJSONObject("priceIncrease")?.let {
+                        PriceIncreaseView(
+                            money(it.getJSONObject("previousAmount")),
+                            money(it.getJSONObject("newAmount")),
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    override suspend fun listSubscriptionSuggestions(): List<SubscriptionSuggestionView> =
+        client.requestJson(
+            "GET", "/api/v1/subscriptions/suggestions", failure = "Não foi possível carregar as sugestões",
+        ).getJSONArray("items").mapObjects { item ->
+            SubscriptionSuggestionView(
+                envelopeId = item.getString("envelopeId"),
+                envelopeName = item.getString("envelopeName"),
+                description = item.getString("description"),
+                amount = money(item.getJSONObject("amount")),
+                dayOfMonth = item.getInt("dayOfMonth"),
+            )
+        }
+
+    override suspend fun acceptSuggestion(envelopeId: String, description: String, amount: Money, dayOfMonth: Int) {
+        val body = JSONObject()
+            .put("envelopeId", envelopeId)
+            .put("description", description)
+            .put("amount", moneyJson(amount))
+            .put("dayOfMonth", dayOfMonth)
+        client.request("POST", "/api/v1/subscriptions/suggestions/accept", jsonBody = body.toString())
+            .orThrow("Não foi possível aceitar a sugestão")
+    }
+
+    override suspend fun dismissSuggestion(envelopeId: String, description: String) {
+        val body = JSONObject().put("envelopeId", envelopeId).put("description", description)
+        client.request("POST", "/api/v1/subscriptions/suggestions/dismiss", jsonBody = body.toString())
+            .orThrow("Não foi possível ignorar a sugestão")
+    }
+
+    override suspend fun loadBills(month: YearMonth): List<BillView> =
+        client.requestJson(
+            "GET", "/api/v1/subscriptions/calendar?month=${month.toApiMonth()}",
+            failure = "Não foi possível carregar as contas do mês",
+        ).getJSONArray("items").mapObjects { item ->
+            BillView(
+                date = item.getString("date"),
+                title = item.getString("title"),
+                envelopeId = item.getString("envelopeId"),
+                envelopeName = item.getString("envelopeName"),
+                amount = money(item.getJSONObject("amount")),
+                status = BillStatus.valueOf(item.getString("status")),
+            )
+        }
+
     // ---------------------------------------------------------- rendas extras
 
     override suspend fun listExtraIncome(month: YearMonth): ExtraIncomeListView {
@@ -907,6 +980,52 @@ class AndroidApiGateway(
         pnl = money(json.getJSONObject("pnl")),
     )
 
+    // ---------------------------------------------------------------- projeção
+
+    override suspend fun project(
+        cuts: List<ProjectionAdjustment>,
+        extraContributions: List<ProjectionAdjustment>,
+    ): ProjectionView {
+        fun array(list: List<ProjectionAdjustment>) = JSONArray(
+            list.map { JSONObject().put("envelopeId", it.envelopeId).put("amount", it.amount.toApiAmount()) },
+        )
+        val json = client.requestJson(
+            "POST", "/api/v1/projections",
+            jsonBody = JSONObject().put("cuts", array(cuts))
+                .put("extraContributions", array(extraContributions)).toString(),
+            failure = "Não foi possível calcular a projeção",
+        )
+        return ProjectionView(
+            savedAmount = Money.fromApiAmount(json.getString("savedAmount")),
+            baseline = readScenario(json.getJSONObject("baseline")),
+            scenario = readScenario(json.getJSONObject("scenario")),
+        )
+    }
+
+    private fun readScenario(json: JSONObject) = ScenarioView(
+        monthlySurplus = Money.fromApiAmount(json.getString("monthlySurplus")),
+        freeAfterContributions = Money.fromApiAmount(json.getString("freeAfterContributions")),
+        balance12 = Money.fromApiAmount(json.getString("balance12")),
+        balance24 = Money.fromApiAmount(json.getString("balance24")),
+        goals = json.getJSONArray("goals").mapObjects { goal ->
+            GoalProjectionView(
+                envelopeId = goal.getString("envelopeId"),
+                name = goal.getString("name"),
+                monthlyContribution = Money.fromApiAmount(goal.getString("monthlyContribution")),
+                balance12 = Money.fromApiAmount(goal.getString("balance12")),
+                balance24 = Money.fromApiAmount(goal.getString("balance24")),
+                reachMonth = goal.optStringOrNull("reachMonth")?.let(YearMonth::parse),
+            )
+        },
+    )
+
+    private fun readDeadline(json: JSONObject) = SavingsDeadlineView(
+        targetMonth = YearMonth.parse(json.getString("targetMonth")),
+        status = DeadlineStatus.valueOf(json.getString("status")),
+        monthsLeft = json.getInt("monthsLeft"),
+        monthlyRequired = json.optJSONObject("monthlyRequired")?.let(::money),
+    )
+
     // ---------------------------------------------------------------- leitura
 
     private fun readEnvelope(json: JSONObject) = EnvelopeView(
@@ -942,6 +1061,7 @@ class AndroidApiGateway(
         participantProfile = ParticipantProfile.fromApiOrNull(json.optString("participantProfile")),
         shared = json.optBoolean("shared", false),
         pendingApprovalCount = json.optInt("pendingApprovalCount", 0),
+        deadline = json.optJSONObject("deadline")?.let(::readDeadline),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(
@@ -1005,11 +1125,12 @@ private fun NewEnvelope.toJson(): String = JSONObject()
         } else {
             put("baseAmount", moneyJson(baseAmount))
             targetAmount?.let { put("targetAmount", moneyJson(it)) }
+            targetMonth?.let { put("targetMonth", it) }
         }
     }
     .toString()
 
-private fun EnvelopeEdit.toJson(): String = JSONObject()
+internal fun EnvelopeEdit.toJson(): String = JSONObject()
     .put("version", version)
     .apply {
         name?.let { put("name", it) }
@@ -1020,6 +1141,7 @@ private fun EnvelopeEdit.toJson(): String = JSONObject()
         dueDay?.let { put("dueDay", it) }
         fundingMode?.let { put("fundingMode", it.api) }
         wealthAllocation?.let { put("wealthAllocation", it) }
+        targetMonth?.let { put("targetMonth", it) }
     }
     .toString()
 

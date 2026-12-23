@@ -37,6 +37,7 @@ internal fun EnvelopeFormDialog(
     var name by remember { mutableStateOf("") }
     var baseDigits by remember { mutableStateOf("") }
     var targetDigits by remember { mutableStateOf("") }
+    var targetMonth by remember { mutableStateOf("") }
     var annualDigits by remember { mutableStateOf("") }
     var dueMonth by remember { mutableStateOf("1") }
     var dueDay by remember { mutableStateOf("1") }
@@ -57,7 +58,8 @@ internal fun EnvelopeFormDialog(
     FormDialog(
         title = "Nova verba",
         confirmLabel = "Criar verba",
-        confirmEnabled = name.isNotBlank() && amountValid && dueValid,
+        confirmEnabled = name.isNotBlank() && amountValid && dueValid &&
+            (purpose != EnvelopePurpose.SAVINGS_TARGET || isDeadlineInput(targetMonth)),
         busy = busy,
         message = message,
         onConfirm = {
@@ -74,6 +76,7 @@ internal fun EnvelopeFormDialog(
                     dueMonth = dueMonthValue.takeIf { annual },
                     dueDay = dueDayValue.takeIf { annual },
                     fundingMode = fundingMode.takeIf { annual },
+                    targetMonth = targetMonth.takeIf { purpose == EnvelopePurpose.SAVINGS_TARGET && it.isNotEmpty() },
                 ),
             ) { error ->
                 busy = false
@@ -137,6 +140,7 @@ internal fun EnvelopeFormDialog(
                 )
                 if (purpose == EnvelopePurpose.SAVINGS_TARGET) {
                     AmountField(targetDigits, { targetDigits = it }, "Valor-alvo")
+                    DeadlineField(targetMonth) { targetMonth = it }
                 }
             }
         }
@@ -153,6 +157,8 @@ internal fun EnvelopeEditDialog(
     var name by remember { mutableStateOf(envelope.name) }
     var baseDigits by remember { mutableStateOf(envelope.baseAmount.cents.toString()) }
     var targetDigits by remember { mutableStateOf((envelope.targetAmount?.cents ?: 0L).toString()) }
+    val initialMonth = envelope.deadline?.targetMonth?.toApiMonth().orEmpty()
+    var targetMonth by remember { mutableStateOf(initialMonth) }
     var annualDigits by remember { mutableStateOf((envelope.annualExpense?.annualAmount?.cents ?: 0L).toString()) }
     var dueMonth by remember { mutableStateOf((envelope.annualExpense?.dueMonth ?: 1).toString()) }
     var dueDay by remember { mutableStateOf((envelope.annualExpense?.dueDay ?: 1).toString()) }
@@ -165,7 +171,7 @@ internal fun EnvelopeEditDialog(
     FormDialog(
         title = "Editar ${envelope.name}",
         confirmLabel = "Salvar",
-        confirmEnabled = name.isNotBlank(),
+        confirmEnabled = name.isNotBlank() && isDeadlineInput(targetMonth),
         busy = busy,
         message = message,
         onConfirm = {
@@ -187,6 +193,8 @@ internal fun EnvelopeEditDialog(
                     baseAmount = AmountInput.toMoney(baseDigits),
                     targetAmount = AmountInput.toMoney(targetDigits)
                         .takeIf { envelope.purpose == EnvelopePurpose.SAVINGS_TARGET.api && it.cents > 0 },
+                    // Só vai quando muda; vazio remove.
+                    targetMonth = targetMonth.takeIf { it != initialMonth },
                 )
             }
             onSubmit(edit) { error ->
@@ -229,9 +237,25 @@ internal fun EnvelopeEditDialog(
             AmountField(baseDigits, { baseDigits = it }, "Valor reservado por mês")
             if (envelope.purpose == EnvelopePurpose.SAVINGS_TARGET.api) {
                 AmountField(targetDigits, { targetDigits = it }, "Valor-alvo")
+                DeadlineField(targetMonth) { targetMonth = it }
             }
         }
     }
+}
+
+private fun isDeadlineInput(value: String) = value.isEmpty() || YearMonth.parseOrNull(value) != null
+
+@Composable
+private fun DeadlineField(value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.take(7)) },
+        label = { Text("Prazo (AAAA-MM)") },
+        supportingText = { Text("Opcional. Deixe vazio para ficar sem prazo.") },
+        isError = !isDeadlineInput(value),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Renda do mês corrente. */

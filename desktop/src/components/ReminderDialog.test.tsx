@@ -10,7 +10,7 @@ afterEach(() => {
   resetIpc();
 });
 
-const DESLIGADO = { dailyReminder: false, negativeBalance: false, sharedExpense: false, reminderTime: "20:00" };
+const DESLIGADO = { dailyReminder: false, negativeBalance: false, sharedExpense: false, priceIncrease: false, billDue: false, reminderTime: "20:00" };
 
 function corpoDoPut(ipc: ReturnType<typeof installFakeIpc>) {
   const put = ipc.apiCalls().filter((call) => call.args.method === "PUT").at(-1);
@@ -117,11 +117,33 @@ describe("lembrete diário no desktop", () => {
     expect(ipc.calls.some((call) => call.command === "reminder_permission")).toBe(false);
   });
 
+  it.each([
+    [/Reajuste de assinatura/i, "priceIncrease"],
+    [/Conta a vencer/i, "billDue"],
+  ] as const)("liga e desliga o aviso %s", async (name, field) => {
+    const ligado = { ...DESLIGADO, [field]: true };
+    const ipc = installFakeIpc()
+      .on("reminder_permission", () => true)
+      .onApi(NOTIFICATION_PREFERENCES_PATH, { status: 200, body: DESLIGADO })
+      .onApi(NOTIFICATION_PREFERENCES_PATH, { status: 200, body: ligado })
+      .onApi(NOTIFICATION_PREFERENCES_PATH, { status: 200, body: DESLIGADO });
+    render(<ReminderDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    const toggle = (await screen.findByRole("checkbox", { name })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    await userEvent.click(toggle);
+    await waitFor(() => expect(corpoDoPut(ipc)).toEqual(ligado));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    await userEvent.click(toggle);
+
+    await waitFor(() => expect(corpoDoPut(ipc)).toEqual(DESLIGADO));
+  });
+
   it("Esc fecha o diálogo", async () => {
     const onClose = vi.fn();
     installFakeIpc().onApi(NOTIFICATION_PREFERENCES_PATH, { status: 200, body: DESLIGADO });
     render(<ReminderDialog onClose={onClose} onSaved={vi.fn()} />);
-    await screen.findByRole("checkbox");
+    await screen.findByRole("checkbox", { name: /Lembrar todo dia/i });
 
     await userEvent.keyboard("{Escape}");
 

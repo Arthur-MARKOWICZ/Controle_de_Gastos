@@ -79,6 +79,19 @@ describe("alerta de gasto em verba compartilhada", () => {
   });
 });
 
+describe("alertas de assinaturas", () => {
+  it.each([
+    ["BILL_DUE", /conta a vencer/i],
+    ["PRICE_INCREASE", /reajuste/i],
+  ])("apresenta %s com texto próprio, não como saldo negativo", async (type, text) => {
+    montar(ipcCom(summary(), { items: [alert({ type, envelopeName: "Casa" })] }));
+
+    const item = await screen.findByText(text);
+    expect(item.textContent).toContain("Casa");
+    expect(item.textContent).not.toContain("saldo negativo");
+  });
+});
+
 describe("7.1 resumo do mês", () => {
   it("mostra renda e não alocado como vieram da API", async () => {
     montar(ipcCom(summary()));

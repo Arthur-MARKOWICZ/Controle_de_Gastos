@@ -39,13 +39,19 @@ vi.mock("../ExpenseForm/ExpenseForm", () => ({
     </form>
   ),
 }));
+vi.mock("../BalanceSimulation/BalanceSimulation", () => ({
+  BalanceSimulation: ({ envelopes }: { envelopes: EnvelopeDTO[] }) => (
+    <section aria-label="Simulação mock">{envelopes.map((e) => e.id).join(",")}</section>
+  ),
+}));
 vi.mock("../ParticipantsPanel/ParticipantsPanel", () => ({ ParticipantsPanel: () => <div /> }));
 vi.mock("../EnvelopeCard/EnvelopeCard", () => ({
-  EnvelopeCard: ({ envelope, onArchive, onToggleWealthAllocation, onRegisterExpense }: {
-    envelope: EnvelopeDTO; onArchive(e: EnvelopeDTO): void; onToggleWealthAllocation(e: EnvelopeDTO): void; onRegisterExpense(e: EnvelopeDTO): void;
+  EnvelopeCard: ({ envelope, onArchive, onToggleWealthAllocation, onRegisterExpense, onEditTarget }: {
+    envelope: EnvelopeDTO; onArchive(e: EnvelopeDTO): void; onToggleWealthAllocation(e: EnvelopeDTO): void; onRegisterExpense(e: EnvelopeDTO): void; onEditTarget?(e: EnvelopeDTO): void;
   }) => (
     <li>
       {envelope.name}
+      {onEditTarget && <button onClick={() => onEditTarget(envelope)}>Editar alvo {envelope.name}</button>}
       <button onClick={() => onArchive(envelope)}>Encerrar {envelope.name}</button>
       <button onClick={() => onToggleWealthAllocation(envelope)}>Patrimônio {envelope.name}</button>
       <button onClick={() => onRegisterExpense(envelope)}>Aportar {envelope.name}</button>
@@ -188,5 +194,47 @@ describe("MetasPage", () => {
       ),
     );
     expect(await screen.findByText("Lançamento desfeito.")).toBeDefined();
+  });
+
+  const withDeadline = (targetMonth: string): EnvelopeDTO => ({
+    ...envelope("alvo", "SAVINGS_TARGET"),
+    targetAmount: brl("1000.00"),
+    deadline: { targetMonth, status: "OPEN", monthsLeft: 3, monthlyRequired: brl("333.34") },
+  });
+
+  async function saveTarget(current: EnvelopeDTO, month?: string) {
+    withEnvelopes(current);
+    state.request.mockResolvedValue(new Response(JSON.stringify(current), { status: 200, headers: { "Content-Type": "application/json" } }));
+    renderPage();
+    fireEvent.click(screen.getByText("Editar alvo Meta alvo"));
+    if (month !== undefined) fireEvent.change(screen.getByLabelText(/Prazo/), { target: { value: month } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alvo" }));
+    await waitFor(() => expect(state.request).toHaveBeenCalled());
+    return JSON.parse(state.request.mock.calls[0][1].body);
+  }
+
+  it("proprietário informa o prazo da meta de acumulação", async () => {
+    const body = await saveTarget({ ...envelope("alvo", "SAVINGS_TARGET"), targetAmount: brl("1000.00") }, "2027-05");
+
+    expect(body.targetMonth).toBe("2027-05");
+  });
+
+  it("proprietário remove o prazo enviando vazio", async () => {
+    const body = await saveTarget(withDeadline("2027-02"), "");
+
+    expect(body.targetMonth).toBe("");
+  });
+
+  it("salvar sem mexer no prazo não o reenvia", async () => {
+    const body = await saveTarget(withDeadline("2027-02"));
+
+    expect(body).not.toHaveProperty("targetMonth");
+  });
+
+  it("oferece a simulação com as verbas do resumo", () => {
+    withEnvelopes(envelope("alvo", "SAVINGS_TARGET"), envelope("mercado", "LIMIT"));
+    renderPage();
+
+    expect(screen.getByRole("region", { name: "Simulação mock" }).textContent).toBe("alvo,mercado");
   });
 });

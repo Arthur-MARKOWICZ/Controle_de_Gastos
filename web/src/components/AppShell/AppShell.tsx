@@ -18,7 +18,7 @@ import {
 } from "../ui/NavIcons";
 import styles from "./AppShell.module.css";
 
-type Destination = "overview" | "envelopes" | "goals" | "annual" | "expenses" | "reports" | "carteira" | "settings" | "agents";
+type Destination = "overview" | "envelopes" | "goals" | "annual" | "subscriptions" | "expenses" | "reports" | "carteira" | "settings" | "agents";
 
 type NavItem = {
   id: Destination;
@@ -42,6 +42,7 @@ const budgetGroups: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { id: "goals", href: "/metas", label: "Metas", Icon: TargetIcon },
       { id: "annual", href: "/gastos-anuais", label: "Gastos anuais", Icon: CalendarIcon },
+      { id: "subscriptions", href: "/assinaturas", label: "Assinaturas", Icon: ReceiptIcon },
       { id: "reports", href: "/relatorios", label: "Relatórios", Icon: ChartBarIcon },
     ],
   },

@@ -25,16 +25,47 @@ export type EnvelopeDTO = {
   /** Gastos aguardando aprovação; só o proprietário vê um valor diferente de zero. */
   pendingApprovalCount?: number;
   wealthAllocation: boolean;
+  /** Verba de sistema ("Sem categoria"). */
+  system?: boolean;
   createdAt: string;
   archivedAt: string | null;
   version: number;
+  /** Prazo da meta de acumulação, calculado pela API; ausente sem prazo. */
+  deadline?: SavingsDeadlineDTO | null;
 };
+
+export type SavingsDeadlineDTO = {
+  targetMonth: string;
+  status: "OPEN" | "REACHED" | "OVERDUE";
+  monthsLeft: number;
+  monthlyRequired: MoneyDTO | null;
+};
+
+export type ProjectionAdjustment = { envelopeId: string; amount: string };
+export type ProjectionRequest = { cuts?: ProjectionAdjustment[]; extraContributions?: ProjectionAdjustment[] };
+export type ProjectionScenarioDTO = {
+  monthlySurplus: string;
+  freeAfterContributions: string;
+  balance12: string;
+  balance24: string;
+  goals: {
+    envelopeId: string;
+    name: string;
+    monthlyContribution: string;
+    balance12: string;
+    balance24: string;
+    reachMonth: string | null;
+  }[];
+};
+export type ProjectionDTO = { savedAmount: string; baseline: ProjectionScenarioDTO; scenario: ProjectionScenarioDTO };
 
 export type CreateEnvelopeRequest = {
   name: string;
   purpose: EnvelopePurpose;
   baseAmount: MoneyDTO;
   targetAmount?: MoneyDTO;
+  /** `YYYY-MM`; no PATCH, `""` remove o prazo. */
+  targetMonth?: string;
   annualAmount?: MoneyDTO;
   dueMonth?: number;
   dueDay?: number;
@@ -48,6 +79,8 @@ export type UpdateEnvelopeRequest = {
   baseAmount?: MoneyDTO;
   purpose?: EnvelopePurpose;
   targetAmount?: MoneyDTO;
+  /** `YYYY-MM`; no PATCH, `""` remove o prazo. */
+  targetMonth?: string;
   annualAmount?: MoneyDTO;
   dueMonth?: number;
   dueDay?: number;
@@ -91,7 +124,7 @@ export type HistoryFilters = { q?: string; envelopeId?: string; author?: History
 
 export type InAppAlertDTO = {
   id: string;
-  type: "NEGATIVE_BALANCE" | "SHARED_EXPENSE";
+  type: "NEGATIVE_BALANCE" | "SHARED_EXPENSE" | "EXPENSE_PENDING_APPROVAL" | "PRICE_INCREASE" | "BILL_DUE";
   envelopeId: string;
   envelopeName: string;
   referenceMonth: string;
@@ -105,7 +138,38 @@ export type NotificationPreferencesDTO = {
   dailyReminder: boolean;
   negativeBalance: boolean;
   sharedExpense: boolean;
+  priceIncrease: boolean;
+  billDue: boolean;
   reminderTime: string;
+};
+
+/** Assinaturas e contas do mês (ADR-0043). */
+export type SubscriptionDTO = {
+  id: string;
+  envelopeId: string;
+  envelopeName: string;
+  description: string | null;
+  amount: MoneyDTO;
+  dayOfMonth: number;
+  active: boolean;
+  nextDueDate: string | null;
+  priceIncrease: { previousAmount: MoneyDTO; newAmount: MoneyDTO } | null;
+};
+export type SubscriptionListDTO = { monthlyTotal: MoneyDTO; items: SubscriptionDTO[] };
+export type SubscriptionSuggestionDTO = {
+  envelopeId: string;
+  envelopeName: string;
+  description: string;
+  amount: MoneyDTO;
+  dayOfMonth: number;
+};
+export type BillDTO = {
+  date: string;
+  title: string;
+  envelopeId: string;
+  envelopeName: string;
+  amount: MoneyDTO;
+  status: "PAID" | "PENDING" | "SKIPPED" | "SCHEDULED";
 };
 
 /** Anotação livre da pessoa; `updatedAt` é nulo enquanto ela nunca gravou. */
@@ -601,6 +665,15 @@ export function createApiClient(authClient: AuthClient) {
         })
         .then(handleResponse<void>);
     },
+    projectBalance(dto: ProjectionRequest): Promise<ProjectionDTO> {
+      return authClient
+        .request("/api/v1/projections", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(dto),
+        })
+        .then(handleResponse<ProjectionDTO>);
+    },
     getExpenseSuggestions(): Promise<ExpenseSuggestionsDTO> {
       return authClient
         .request("/api/v1/ledger/expense-suggestions")
@@ -856,6 +929,42 @@ export function createApiClient(authClient: AuthClient) {
           body: JSON.stringify(body),
         })
         .then(handleResponse<NotificationPreferencesDTO>);
+    },
+    getSubscriptions(): Promise<SubscriptionListDTO> {
+      return authClient.request("/api/v1/subscriptions").then(handleResponse<SubscriptionListDTO>);
+    },
+    getSubscriptionSuggestions(): Promise<{ items: SubscriptionSuggestionDTO[] }> {
+      return authClient
+        .request("/api/v1/subscriptions/suggestions")
+        .then(handleResponse<{ items: SubscriptionSuggestionDTO[] }>);
+    },
+    getBillCalendar(month: string): Promise<{ month: string; items: BillDTO[] }> {
+      return authClient
+        .request(`/api/v1/subscriptions/calendar?month=${encodeURIComponent(month)}`)
+        .then(handleResponse<{ month: string; items: BillDTO[] }>);
+    },
+    acceptSubscriptionSuggestion(body: {
+      envelopeId: string;
+      description: string;
+      amount: MoneyDTO;
+      dayOfMonth: number;
+    }): Promise<void> {
+      return authClient
+        .request("/api/v1/subscriptions/suggestions/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<void>);
+    },
+    dismissSubscriptionSuggestion(envelopeId: string, description: string): Promise<void> {
+      return authClient
+        .request("/api/v1/subscriptions/suggestions/dismiss", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ envelopeId, description }),
+        })
+        .then(handleResponse<void>);
     },
     getUserNote(): Promise<UserNoteDTO> {
       return authClient.request("/api/v1/users/me/note").then(handleResponse<UserNoteDTO>);

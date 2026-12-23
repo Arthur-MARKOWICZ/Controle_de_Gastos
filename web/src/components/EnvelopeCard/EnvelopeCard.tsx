@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatBRL } from "../../lib/money";
+import { formatMonthLabel } from "../../lib/dates";
 import { ApiError } from "../../lib/api";
 import type { EnvelopeDTO, LimitSpendingPaceRowDTO } from "../../lib/api";
 import { spendingPaceLabel } from "../../lib/spendingPace";
@@ -108,6 +109,17 @@ export function EnvelopeCard({
       : `${pct}% reservado · vencimento em ${due}`;
   } else {
     status = envelope.role === "PARTICIPANT" ? "Compartilhada · Participante" : `${available} disponíveis`;
+  }
+
+  const deadline = envelope.deadline;
+  let deadlineText: string | null = null;
+  if (deadline) {
+    const until = formatMonthLabel(deadline.targetMonth);
+    deadlineText = deadline.status === "OVERDUE"
+      ? `Prazo vencido em ${until}`
+      : deadline.status === "OPEN" && deadline.monthlyRequired
+        ? `Faltam ${formatBRL(deadline.monthlyRequired.amount)} por mês até ${until}`
+        : `Prazo: ${until}`;
   }
 
   const registerActionLabel =
@@ -277,6 +289,7 @@ export function EnvelopeCard({
       >
         {status}
       </p>
+      {deadlineText && <p className={styles.statusText}>{deadlineText}</p>}
 
       <div className={styles.cardActions}>
         {(envelope.role === "PARTICIPANT" || envelope.shared) && (

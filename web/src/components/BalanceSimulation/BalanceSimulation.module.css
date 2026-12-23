@@ -1,0 +1,33 @@
+.simulation {
+  margin-top: 1rem;
+}
+
+.body {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  padding-bottom: 0.5rem;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.table th,
+.table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.table th:first-child {
+  text-align: left;
+}

@@ -22,4 +22,10 @@ class EnvelopeEditTest {
         assertFalse(EnvelopeEdit(version = 1, wealthAllocation = true).isEmpty)
         assertFalse(EnvelopeEdit(version = 1, wealthAllocation = false).isEmpty)
     }
+
+    @Test
+    fun `deadline change counts as an edit including removal`() {
+        assertFalse(EnvelopeEdit(version = 1, targetMonth = "2027-05").isEmpty)
+        assertFalse(EnvelopeEdit(version = 1, targetMonth = "").isEmpty)
+    }
 }
