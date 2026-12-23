@@ -151,7 +151,7 @@ export function ImportPage({ email, onLogout }: { email: string; onLogout(): voi
                     type="checkbox"
                     className={styles.check}
                     aria-label={`Importar ${row.description}`}
-                    aria-describedby={`import-row-${index}`}
+                    aria-describedby={`import-row-${index} import-amount-${index}`}
                     checked={row.checked}
                     disabled={!selectable(row) || busy}
                     onChange={(event) => update(index, { checked: event.target.checked })}
@@ -165,11 +165,12 @@ export function ImportPage({ email, onLogout }: { email: string; onLogout(): voi
                       {row.reason && `: ${row.reason}`}
                     </span>
                   </div>
-                  <span className={styles.amount}>{row.amount ? formatBRL(row.amount) : "—"}</span>
+                  <span className={styles.amount} id={`import-amount-${index}`}>{row.amount ? formatBRL(row.amount) : "—"}</span>
                   {selectable(row) && (
                     <select
                       className={styles.envelope}
                       aria-label={`Verba de ${row.description}`}
+                      aria-describedby={`import-row-${index} import-amount-${index}`}
                       value={row.envelopeId}
                       disabled={busy}
                       onChange={(event) => update(index, { envelopeId: event.target.value })}

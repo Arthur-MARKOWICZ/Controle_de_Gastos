@@ -145,6 +145,17 @@ class StatementParserTest {
     }
 
     @Test
+    void numerosDaDescricaoDistinguemTransacoesMasCaixaAcentoEEspacoNao() {
+        String header = "data;descrição;valor\n";
+        String first = single(header + "05/12/2026;PIX 111;-5,00\n", StatementSource.STATEMENT).fingerprint();
+
+        assertThat(single(header + "05/12/2026;PIX 222;-5,00\n", StatementSource.STATEMENT).fingerprint())
+                .isNotEqualTo(first);
+        assertThat(single(header + "05/12/2026;píx  111;-5,00\n", StatementSource.STATEMENT).fingerprint())
+                .isEqualTo(first);
+    }
+
+    @Test
     void descricaoNormalizadaIgnoraMaiusculasAcentosNumerosEEspacos() {
         assertThat(StatementParser.normalizeDescription("FARMÁCIA  X 0412"))
                 .isEqualTo(StatementParser.normalizeDescription("farmacia x 0599"))

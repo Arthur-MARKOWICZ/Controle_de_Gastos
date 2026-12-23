@@ -1,10 +1,10 @@
-# Spec Delta
+# ledger/statement-import Specification
 
 ## Purpose
 
 Permite que a pessoa traga gastos de um extrato bancário ou fatura de cartão (OFX ou CSV), revisando antes de gravar, sem duplicar lançamentos e sem que o arquivo seja guardado.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Arquivo aceito e validado
 O sistema SHALL aceitar arquivo OFX (SGML 1.x ou XML 2.x) ou CSV de no máximo 512 KB e 1.000 transações, em UTF-8 ou Windows-1252, informado como extrato (`STATEMENT`) ou fatura (`CARD`). Arquivo fora dos limites ou ilegível MUST ser recusado por inteiro, sem gravar nada.
@@ -55,7 +55,7 @@ O sistema MUST processar o arquivo apenas durante o pedido, sem persisti-lo, e M
 - **THEN** não resta cópia do arquivo no servidor
 
 ### Requirement: Verba sugerida pelo histórico
-O sistema SHALL sugerir, para cada gasto, a verba própria e ativa mais usada pela pessoa em gastos ativos com a mesma descrição, ignorando maiúsculas, acentos, números e espaços repetidos; empate vai para a mais recente. Sem correspondência, sugere "Sem categoria".
+O sistema SHALL sugerir, para cada gasto, a verba própria e ativa mais usada pela pessoa em gastos ativos dos últimos 365 dias com a mesma descrição, ignorando maiúsculas, acentos, números e espaços repetidos; empate vai para a mais recente. Sem correspondência, sugere "Sem categoria".
 
 #### Scenario: Descrição já vista
 - **WHEN** a pessoa já lançou "MERCADO X 0412" na verba Alimentação e importa "Mercado X 0599"

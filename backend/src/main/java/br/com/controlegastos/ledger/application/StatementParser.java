@@ -52,10 +52,14 @@ public final class StatementParser {
         return lines;
     }
 
-    /** Ignora maiúsculas, acentos, números e espaços repetidos. */
+    /** Para sugerir verba: ignora maiúsculas, acentos, números e espaços repetidos. */
     public static String normalizeDescription(String description) {
         if (description == null) return "";
-        return fold(description).replaceAll("\\d", "").replaceAll("\\s+", " ").trim();
+        return collapse(fold(description).replaceAll("\\d", ""));
+    }
+
+    private static String collapse(String text) {
+        return text.replaceAll("\\s+", " ").trim();
     }
 
     private static String fold(String text) {
@@ -207,7 +211,9 @@ public final class StatementParser {
         }
         String key = bankKey;
         if (key == null && reason == null) {
-            String content = occurredAt + "|" + value.setScale(Money.SCALE) + "|" + normalizeDescription(description);
+            String content = occurredAt + "|" + value.setScale(Money.SCALE) + "|"
+                    // Números ficam: "PIX 111" e "PIX 222" são transações diferentes.
+                    + collapse(fold(description));
             key = content + "|" + repeats.merge(content, 1, Integer::sum);
         }
         if (reason != null) key = "rejected|" + index;

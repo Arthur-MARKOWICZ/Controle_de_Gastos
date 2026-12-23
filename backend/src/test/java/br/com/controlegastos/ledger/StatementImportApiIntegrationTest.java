@@ -3,6 +3,7 @@ package br.com.controlegastos.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,7 +12,9 @@ import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
 import br.com.controlegastos.support.FixedClockTestConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -315,6 +318,92 @@ class StatementImportApiIntegrationTest {
 
         confirm(user, List.of(toConfirm(line))).andExpect(status().isOk());
         assertThat(entryCount(user)).isEqualTo(2);
+    }
+
+    @Test
+    void gastoImportadoEMovidoNaoERecriado() throws Exception {
+        User user = newUser("imp-moved");
+        String content = HEADER + "01/09/2026;Mercado;-10,00\n";
+        JsonNode line = preview(user, content, "STATEMENT").get(0);
+        confirm(user, List.of(toConfirm(line))).andExpect(status().isOk());
+        UUID entry = jdbc.queryForObject("SELECT id FROM ledger_entry WHERE owner_id = ?", UUID.class, userId(user));
+        mockMvc.perform(patch("/api/v1/ledger/entries/{id}", entry)
+                        .header("Authorization", "Bearer " + user.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "envelopeId", createEnvelope(user, "Destino"),
+                                "amount", Map.of("amount", "10.00", "currency", "BRL"),
+                                "description", "Outra"))))
+                .andExpect(status().isOk());
+
+        assertThat(preview(user, content, "STATEMENT").get(0).get("status").asString())
+                .isEqualTo("ALREADY_IMPORTED");
+        confirm(user, List.of(toConfirm(line))).andExpect(status().isOk());
+        assertThat(entryCount(user)).isOne();
+    }
+
+    @Test
+    void verbaArquivadaERecusada() throws Exception {
+        User user = newUser("imp-archived");
+        String archived = createEnvelope(user, "Arquivada");
+        mockMvc.perform(post("/api/v1/envelopes/{id}/archive", archived)
+                        .header("Authorization", "Bearer " + user.token()))
+                .andExpect(status().is2xxSuccessful());
+        Map<String, String> line = toConfirm(preview(user, HEADER + "01/09/2026;Mercado;-10,00\n", "STATEMENT").get(0));
+        line.put("envelopeId", archived);
+
+        confirm(user, List.of(line)).andExpect(status().isNotFound());
+        assertThat(entryCount(user)).isZero();
+    }
+
+    @Test
+    void logsNoCaminhoDeErroNaoTemConteudoDoArquivo(CapturedOutput output) throws Exception {
+        User user = newUser("imp-log-error");
+        Map<String, String> line = toConfirm(
+                preview(user, HEADER + "01/09/2026;Descricao Sigilosa;-987,65\n", "STATEMENT").get(0));
+        int start = output.getAll().length();
+
+        for (String content : List.of(
+                "Descricao Sigilosa 987,65",
+                HEADER + "01/09/2026;Descricao Sigilosa;-987,65\n".repeat(1001),
+                HEADER + "Descricao Sigilosa".repeat(30_000))) {
+            mockMvc.perform(multipart("/api/v1/imports/preview")
+                            .file(file(content)).param("source", "STATEMENT")
+                            .header("Authorization", "Bearer " + user.token()))
+                    .andExpect(status().is4xxClientError());
+        }
+        line.put("occurredAt", "987,65 Descricao Sigilosa");
+        confirm(user, List.of(line)).andExpect(status().isBadRequest());
+        line.put("occurredAt", "2026-09-01");
+        line.put("amount", "987,65");
+        confirm(user, List.of(line)).andExpect(status().isBadRequest());
+
+        assertThat(output.getAll().substring(start))
+                .doesNotContain("extrato-sigiloso.csv")
+                .doesNotContain("Descricao Sigilosa")
+                .doesNotContain("987.65")
+                .doesNotContain("987,65");
+    }
+
+    @Test
+    void confirmaLoteDe1000LinhasDentroDoLimiteDeCorpoDoNginx() throws Exception {
+        User user = newUser("imp-batch");
+        StringBuilder content = new StringBuilder(HEADER);
+        for (int i = 0; i < 1000; i++) {
+            content.append("01/09/2026;Compra de teste ").append(i).append(" ").append("x".repeat(100))
+                    .append(";-1,00\n");
+        }
+        List<Map<String, String>> request = new ArrayList<>();
+        preview(user, content.toString(), "STATEMENT").forEach(line -> request.add(toConfirm(line)));
+        assertThat(objectMapper.writeValueAsBytes(Map.of("lines", request)).length).isLessThan(1024 * 1024);
+
+        long started = System.nanoTime();
+        JsonNode response = body(confirm(user, request).andExpect(status().isOk()).andReturn());
+        System.out.println("Confirmação de 1.000 linhas: " + Duration.ofNanos(System.nanoTime() - started).toMillis()
+                + " ms");
+
+        assertThat(response.get("created").asInt()).isEqualTo(1000);
+        assertThat(entryCount(user)).isEqualTo(1000);
     }
 
     // ---- apoio
