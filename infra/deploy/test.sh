@@ -316,11 +316,11 @@ verifica "publica: compose validado antes do login" 'test "$(nlinha "config --qu
 novo_cenario; pubfonte; pub STUB_LOGIN_FALHAS=2
 verifica "login repetido: duas falhas e sucesso na terceira -> exit 0 com 3 logins" 'test "$RC" = 0 && test "$(grep -c "^docker login" "$STUB_LOG")" = 3'
 novo_cenario; pubfonte; pub STUB_LOGIN_FALHAS=99
-verifica "login falha sempre: exit 1, aviso explícito, nenhum push" 'test "$RC" = 1 && test "$(grep -c "^docker login" "$STUB_LOG")" = 3 && saida "::warning::produção atualizada pelo SSH; publicação no GHCR falhou" && ! logou "^docker push" && saida "login no GHCR falhou"'
+verifica "login falha sempre: exit 1, aviso explícito, nenhum push" 'test "$RC" = 1 && test "$(grep -c "^docker login" "$STUB_LOG")" = 3 && saida "::warning::publicação no GHCR falhou; produção segue" && ! logou "^docker push" && saida "login no GHCR falhou"'
 novo_cenario; pubfonte; pub STUB_PUSH_FALHAS=2
 verifica "push repetido: duas falhas e sucesso -> exit 0 e :main publicada" 'test "$RC" = 0 && test "$(grep -c "^docker push $BE:$A" "$STUB_LOG")" = 3 && reg_tem "$PAC:main"'
 novo_cenario; pubfonte; pub STUB_PUSH_FALHAS=99
-verifica "push falha sempre: exit 1, aviso, nenhuma tag :main criada" 'test "$RC" = 1 && saida "::warning::produção atualizada pelo SSH" && ! logou "create --tag" && ! reg_tem "$BE:main"'
+verifica "push falha sempre: exit 1, aviso, nenhuma tag :main criada" 'test "$RC" = 1 && saida "::warning::publicação no GHCR falhou" && ! logou "create --tag" && ! reg_tem "$BE:main"'
 # `imagetools inspect`: estes textos significam "não existe" (confirmar no primeiro run real); os demais abortam.
 for m in "manifest unknown" MANIFEST_UNKNOWN "name unknown" NAME_UNKNOWN "not found" "no such manifest"; do
   novo_cenario; pubfonte; pub "STUB_NF_MSG=$m"
@@ -343,7 +343,7 @@ verifica "rerun do mesmo commit: :main e IMAGENS.lock usam o digest original" 't
 novo_cenario; pubfonte; pub STUB_TOPO=$OUTRO
 verifica "commit que não é o topo da main: só :sha12, :main não é movida, aviso" 'test "$RC" = 0 && reg_tem "$BE:$A" && reg_tem "$PAC:$A" && ! logou "create --tag" && ! reg_tem "$BE:main" && saida "não é o topo"'
 novo_cenario; pubfonte; pub STUB_GIT_FALHA=1
-verifica "ls-remote falha 3x: exit 1 com mensagem clara, :main não é movida, :sha12 já publicado" 'test "$RC" = 1 && test "$(grep -c "^git ls-remote" "$STUB_LOG")" = 3 && saida "consulta à main de origin falhou" && ! saida "não é o topo" && ! logou "create --tag" && ! reg_tem "$BE:main" && reg_tem "$BE:$A" && saida "::warning::produção atualizada pelo SSH"'
+verifica "ls-remote falha 3x: exit 1 com mensagem clara, :main não é movida, :sha12 já publicado" 'test "$RC" = 1 && test "$(grep -c "^git ls-remote" "$STUB_LOG")" = 3 && saida "consulta à main de origin falhou" && ! saida "não é o topo" && ! logou "create --tag" && ! reg_tem "$BE:main" && reg_tem "$BE:$A" && saida "::warning::publicação no GHCR falhou"'
 verifica "ls-remote: consulta a main de origin sem token na linha de comando" 'logou "ls-remote https://github.com/$OWNER/controle-gastos.git refs/heads/main" && ! logou tok-secreto'
 
 # entradas inválidas

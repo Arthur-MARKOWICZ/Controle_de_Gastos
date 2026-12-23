@@ -12,6 +12,11 @@ arquivo de segredos na VPS. As demais cláusulas de ambos seguem em vigor.
 
 2026-12-21
 
+**2026-12-23:** fim da convivência, por decisão do usuário. O `deploy.yml` não usa
+mais SSH: publicar no GHCR é o deploy, e falha na publicação reprova o job. SSH
+fica só no `sincronizar-env.yml`. As cláusulas de convivência abaixo são histórico.
+Exige o puxador do Gastos em `MODO=agir`.
+
 ## Contexto
 
 O deploy constrói as imagens no runner e as envia para a VPS por

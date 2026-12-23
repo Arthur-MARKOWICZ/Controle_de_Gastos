@@ -80,7 +80,7 @@ openssl ec -in vapid.pem -outform DER | tail -c +8 | head -c 32 | base64 -w0 | t
 shred -u vapid.pem
 ```
 
-O deploy por SSH transmite os valores pelo `stdin` de uma sessão SSH e executa o
+O puxador executa o
 Compose com `COMPOSE_DISABLE_ENV_FILE=1`; o Compose nunca lê um `.env`. Pelo
 ADR-041, o workflow manual `Sincronizar env de produção` (só na `main`,
 `environment: production`) também grava `/srv/controle-gastos/runtime.env`
@@ -92,11 +92,10 @@ recrie os containers. O arquivo persiste na VPS e entra em backups e snapshots;
 contém também `AUTH_TOTP_ENCRYPTION_KEY` e a chave VAPID privada. O Docker
 precisa manter as variáveis no metadado dos containers para reiniciá-los; por
 isso, acesso ao socket Docker equivale a acesso aos segredos e deve continuar
-restrito. Durante a convivência o deploy por SSH cria
-`/srv/controle-gastos/.deploy-ssh-ativo`, que faz o puxador recusar agir;
-remova-o ao ativar o deploy por pull.
+restrito. Se existir `/srv/controle-gastos/.deploy-ssh-ativo` (resto do antigo
+deploy por SSH), o puxador recusa agir: apague o arquivo.
 
-No primeiro deploy seguro sobre um volume existente, o workflow também executa
+No primeiro deploy seguro sobre um volume existente, o `deploy-hook.sh` também executa
 `ALTER ROLE` para aplicar `POSTGRES_PASSWORD`. `POSTGRES_DB` e `POSTGRES_USER`
 não devem ser renomeados sem uma migração explícita.
 

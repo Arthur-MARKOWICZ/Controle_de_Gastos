@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Publica backend, web e o pacote de deploy no GHCR (ADR-0041), depois do deploy por SSH. Roda no runner, na raiz do repositório.
+# Publica backend, web e o pacote de deploy no GHCR (ADR-0041); é o deploy. Roda no runner, na raiz do repositório.
 # Ordem: login (3 tentativas) -> :<sha12> do backend e da web -> IMAGENS.lock -> pacote :<sha12> -> :main (backend, web, pacote por último).
 # Ambiente: GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER, GHCR_USER, GHCR_TOKEN, RUNNER_TEMP;
-#           DOCKER, GIT, TENTATIVAS e PAUSA (testes). Falha (inclusive a consulta ao topo da main) => exit 1 + ::warning:: (o passo usa continue-on-error: produção já foi atualizada por SSH).
+#           DOCKER, GIT, TENTATIVAS e PAUSA (testes). Falha (inclusive a consulta ao topo da main) => exit 1 + ::warning:: (o job reprova e a produção fica na versão anterior).
 set -Eeuo pipefail
 set +x # o token nunca vai a xtrace
 
@@ -14,7 +14,7 @@ AQUI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 RAIZ=$(cd "$AQUI/../.." && pwd)
 MONTAR=${MONTAR:-$AQUI/montar-pacote.sh}
 erro() { echo "ERRO: $*" >&2; exit 1; }
-trap 'rc=$?; [ -z "${logado:-}" ] || "$DOCKER" logout ghcr.io >/dev/null 2>&1 || true; [ "$rc" -eq 0 ] || echo "::warning::produção atualizada pelo SSH; publicação no GHCR falhou (exit $rc)"' EXIT
+trap 'rc=$?; [ -z "${logado:-}" ] || "$DOCKER" logout ghcr.io >/dev/null 2>&1 || true; [ "$rc" -eq 0 ] || echo "::warning::publicação no GHCR falhou; produção segue na versão anterior (exit $rc)"' EXIT
 
 [[ ${GITHUB_SHA:-} =~ ^[0-9a-f]{40}$ ]] || erro "GITHUB_SHA deve ter 40 hexadecimais minúsculos"
 for v in GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GHCR_USER GHCR_TOKEN RUNNER_TEMP; do [ -n "${!v:-}" ] || erro "$v ausente"; done
