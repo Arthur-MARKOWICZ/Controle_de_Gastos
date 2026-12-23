@@ -92,7 +92,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
                 return Registration.pending(held.get());
             }
         }
-        return persist(envelope, userId, kind, amount, occurredAt, description, true);
+        return persist(envelope, userId, kind, amount, occurredAt, description, true, null);
     }
 
     /** Lança o gasto aprovado pelo dono em nome do solicitante; não passa pelo gate nem avisa o dono de novo. */
@@ -100,11 +100,19 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     public Registration registerApproved(UUID envelopeId, UUID authorId, Money amount, LocalDate occurredAt,
                                          String description) {
         return persist(envelopes.getVisible(envelopeId), authorId, LedgerKind.EXPENSE, amount, occurredAt,
-                description, false);
+                description, false, null);
+    }
+
+    /** Gasto importado em verba própria (quem chama valida a propriedade); guarda a impressão digital. */
+    @Transactional
+    void registerImported(Envelope envelope, Money amount, LocalDate occurredAt, String description,
+                          String importFingerprint) {
+        persist(envelope, envelope.ownerId(), LedgerKind.EXPENSE, amount, occurredAt, description, true,
+                importFingerprint);
     }
 
     private Registration persist(Envelope envelope, UUID userId, LedgerKind kind, Money amount, LocalDate occurredAt,
-                                 String description, boolean announce) {
+                                 String description, boolean announce, String importFingerprint) {
         UUID envelopeId = envelope.id();
         Instant now = clock.instant();
         LocalDate today = LocalDate.now(clock.withZone(BUSINESS_ZONE));
@@ -115,6 +123,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         LedgerEntry entry = kind == LedgerKind.EXPENSE
                 ? LedgerEntry.expense(envelopeId, envelope.ownerId(), userId, amount, occurredAt, description, now)
                 : LedgerEntry.contribution(envelopeId, envelope.ownerId(), userId, amount, occurredAt, description, now);
+        entry.importedAs(importFingerprint);
         LedgerEntry saved = entries.saveAndFlush(entry);
         boolean targetJustReached = false;
         if (availableBefore != null) {

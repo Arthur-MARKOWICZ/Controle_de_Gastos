@@ -156,6 +156,13 @@ afterEach(() => {
 });
 
 describe("HistoryPage", () => {
+  it("dá acesso à importação de extrato", async () => {
+    render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    const link = await screen.findByRole("link", { name: "Importar extrato" });
+    expect(link.getAttribute("href")).toBe("/gastos/importar");
+  });
+
   it("exibe os quatro indicadores e os gastos do intervalo filtrado", async () => {
     render(<HistoryPage email="pessoa@example.com" onLogout={vi.fn()} />);
 

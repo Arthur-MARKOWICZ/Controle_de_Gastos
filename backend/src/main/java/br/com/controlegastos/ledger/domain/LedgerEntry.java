@@ -49,6 +49,9 @@ public class LedgerEntry {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    @Column(name = "import_fingerprint", length = 64, updatable = false)
+    private String importFingerprint;
+
     protected LedgerEntry() {
     }
 
@@ -83,6 +86,12 @@ public class LedgerEntry {
     public Instant createdAt() { return createdAt; }
     public Instant deletedAt() { return deletedAt; }
     public boolean isDeleted() { return deletedAt != null; }
+    public String importFingerprint() { return importFingerprint; }
+
+    /** Só antes da primeira gravação (ADR-0044). */
+    public void importedAs(String fingerprint) {
+        this.importFingerprint = fingerprint;
+    }
 
     public void edit(UUID destinationEnvelopeId, UUID destinationOwnerId, Money newAmount, String newDescription) {
         if (kind != LedgerKind.EXPENSE) {

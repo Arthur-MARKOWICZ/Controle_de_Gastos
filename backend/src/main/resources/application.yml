@@ -1,4 +1,10 @@
 spring:
+  # Importação de extrato (ADR-0044): o arquivo fica só em memória; cabe no client_max_body_size do nginx.
+  servlet:
+    multipart:
+      max-file-size: 512KB
+      max-request-size: 600KB
+      file-size-threshold: 600KB
   application:
     name: controle-gastos-api
   datasource:

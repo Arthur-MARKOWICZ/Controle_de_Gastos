@@ -404,6 +404,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/envelopes": {
         parameters: {
             query?: never;
@@ -1685,6 +1717,39 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             targetJustReached?: boolean;
+        };
+        ConfirmLine: {
+            fingerprint?: string;
+            /** Format: date */
+            occurredAt?: string;
+            amount?: string;
+            description?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+        };
+        ConfirmRequest: {
+            lines?: components["schemas"]["ConfirmLine"][];
+        };
+        ImportResult: {
+            /** Format: int32 */
+            created?: number;
+            /** Format: int32 */
+            skipped?: number;
+        };
+        PreviewLineResponse: {
+            fingerprint?: string;
+            /** Format: date */
+            occurredAt?: string | null;
+            amount?: string | null;
+            description?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            /** @enum {string} */
+            status?: "NEW" | "ALREADY_IMPORTED" | "POSSIBLE_DUPLICATE" | "IGNORED" | "REJECTED";
+            reason?: string | null;
+        };
+        PreviewResponse: {
+            lines?: components["schemas"]["PreviewLineResponse"][];
         };
         CreateEnvelopeBody: {
             name: string;
@@ -2990,6 +3055,59 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EntryResponse"];
+                };
+            };
+        };
+    };
+    confirmImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query: {
+                source: "STATEMENT" | "CARD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviewResponse"];
                 };
             };
         };

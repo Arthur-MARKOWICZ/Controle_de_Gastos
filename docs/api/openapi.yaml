@@ -616,6 +616,56 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/EntryResponse"
+  /api/v1/imports:
+    post:
+      tags:
+      - statement-import-controller
+      operationId: confirmImport
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+  /api/v1/imports/preview:
+    post:
+      tags:
+      - statement-import-controller
+      operationId: preview
+      parameters:
+      - name: source
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - STATEMENT
+          - CARD
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PreviewResponse"
   /api/v1/envelopes:
     get:
       tags:
@@ -2470,6 +2520,76 @@ components:
           format: date-time
         targetJustReached:
           type: boolean
+    ConfirmLine:
+      type: object
+      properties:
+        fingerprint:
+          type: string
+        occurredAt:
+          type: string
+          format: date
+        amount:
+          type: string
+        description:
+          type: string
+        envelopeId:
+          type: string
+          format: uuid
+    ConfirmRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfirmLine"
+    ImportResult:
+      type: object
+      properties:
+        created:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+    PreviewLineResponse:
+      type: object
+      properties:
+        fingerprint:
+          type: string
+        occurredAt:
+          type:
+          - string
+          - "null"
+          format: date
+        amount:
+          type:
+          - string
+          - "null"
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        description:
+          type: string
+        envelopeId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - NEW
+          - ALREADY_IMPORTED
+          - POSSIBLE_DUPLICATE
+          - IGNORED
+          - REJECTED
+        reason:
+          type:
+          - string
+          - "null"
+    PreviewResponse:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreviewLineResponse"
     CreateEnvelopeBody:
       type: object
       properties:
