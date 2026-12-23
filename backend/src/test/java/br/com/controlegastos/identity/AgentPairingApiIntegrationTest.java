@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -303,6 +304,96 @@ class AgentPairingApiIntegrationTest {
         mockMvc.perform(get(BASE + "/pairings/" + code).header("Authorization", "Bearer " + web))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.label").value("Pendente"));
         approveRequest(web, code).andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("permissão nasce desligada, o titular liga e desliga (204) e a lista informa o valor")
+    void titularLigaEDesliga() throws Exception {
+        String web = loginNewUser("permissao@example.com");
+        String mcp = pairAndRedeem(web, "Agente");
+        String id = onlySessionId(web);
+        expectPermission(web, mcp, false);
+
+        setUnconfirmedWrites(web, id, true).andExpect(status().isNoContent());
+        expectPermission(web, mcp, true);
+
+        setUnconfirmedWrites(web, id, false).andExpect(status().isNoContent());
+        expectPermission(web, mcp, false);
+    }
+
+    @Test
+    @DisplayName("sessão MCP não altera a permissão (403) e ela segue desligada")
+    void agenteNaoSeLibera() throws Exception {
+        String web = loginNewUser("autolibera@example.com");
+        String mcp = pairAndRedeem(web, "Agente");
+
+        setUnconfirmedWrites(mcp, onlySessionId(web), true).andExpect(status().isForbidden());
+
+        expectPermission(web, mcp, false);
+    }
+
+    @Test
+    @DisplayName("sessão de outra pessoa, inexistente ou revogada responde 404")
+    void permissaoDeSessaoAlheia() throws Exception {
+        String owner = loginNewUser("dono-perm@example.com");
+        String other = loginNewUser("outro-perm@example.com");
+        String mcp = pairAndRedeem(owner, "Agente");
+        String id = onlySessionId(owner);
+
+        setUnconfirmedWrites(other, id, true).andExpect(status().isNotFound());
+        setUnconfirmedWrites(owner, UUID.randomUUID().toString(), true).andExpect(status().isNotFound());
+        expectPermission(owner, mcp, false);
+        mockMvc.perform(delete(BASE + "/sessions/" + id).header("Authorization", "Bearer " + owner))
+                .andExpect(status().isNoContent());
+        setUnconfirmedWrites(owner, id, true).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("parear de novo começa com a permissão desligada")
+    void novoPareamentoComecaDesligado() throws Exception {
+        String web = loginNewUser("repareia@example.com");
+        pairAndRedeem(web, "Agente");
+        String id = onlySessionId(web);
+        setUnconfirmedWrites(web, id, true).andExpect(status().isNoContent());
+        mockMvc.perform(delete(BASE + "/sessions/" + id).header("Authorization", "Bearer " + web))
+                .andExpect(status().isNoContent());
+
+        String again = pairAndRedeem(web, "Agente");
+
+        expectPermission(web, again, false);
+    }
+
+    @Test
+    @DisplayName("sessão WEB recebe a própria permissão desligada e sem sessão responde 401")
+    void permissaoDeSessaoWeb() throws Exception {
+        String web = loginNewUser("web-current@example.com");
+
+        mockMvc.perform(get(BASE + "/sessions/current").header("Authorization", "Bearer " + web))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unconfirmedWrites").value(false));
+        mockMvc.perform(get(BASE + "/sessions/current")).andExpect(status().isUnauthorized());
+    }
+
+    private String onlySessionId(String webToken) throws Exception {
+        return json(mockMvc.perform(get(BASE + "/sessions").header("Authorization", "Bearer " + webToken))
+                .andReturn()).get(0).get("id").asText();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions setUnconfirmedWrites(
+            String token, String sessionId, boolean allowed) throws Exception {
+        return mockMvc.perform(put(BASE + "/sessions/" + sessionId + "/unconfirmed-writes")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("allowed", allowed))));
+    }
+
+    /** O valor visto pelo titular na lista e pelo próprio agente precisa ser o mesmo. */
+    private void expectPermission(String webToken, String agentToken, boolean allowed) throws Exception {
+        mockMvc.perform(get(BASE + "/sessions").header("Authorization", "Bearer " + webToken))
+                .andExpect(jsonPath("$[0].unconfirmedWrites").value(allowed));
+        mockMvc.perform(get(BASE + "/sessions/current").header("Authorization", "Bearer " + agentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unconfirmedWrites").value(allowed));
     }
 
     private String pairAndRedeem(String approverToken, String label) throws Exception {

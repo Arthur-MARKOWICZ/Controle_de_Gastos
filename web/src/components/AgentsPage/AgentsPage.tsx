@@ -115,6 +115,11 @@ export function AgentsPage({ client, email, initialCode = null, onLogout }: Prop
             await client.revokeAgent(id);
             setAgents((current) => current && current.filter((agent) => agent.id !== id));
           }}
+          onAllow={async (id, allowed) => {
+            await client.setAgentUnconfirmedWrites(id, allowed);
+            setAgents((current) =>
+              current && current.map((agent) => (agent.id === id ? { ...agent, unconfirmedWrites: allowed } : agent)));
+          }}
         />
       </div>
     </AppShell>
@@ -157,8 +162,8 @@ function ApprovalArea({
         <dl className={styles.facts}>
           <dt>Dispositivo</dt><dd>{request.label}</dd>
           <dt>Pedido</dt><dd>{agoLabel(request.requestedAt)}</dd>
-          <dt>Pode</dt><dd>ler gastos e verbas, registrar gasto</dd>
-          <dt>Não pode</dt><dd>editar perfil, apagar lançamentos</dd>
+          <dt>Pode</dt><dd>ler dados financeiros; criar, alterar e excluir lançamentos, verbas e renda com confirmação</dd>
+          <dt>Não pode</dt><dd>editar perfil, arquivar verba</dd>
         </dl>
         <Notice tone="warning">
           Não reconhece este pedido? Não autorize. Quem tem o código acessa seus gastos.
@@ -365,15 +370,31 @@ function IdeasGuide() {
 }
 
 function AgentList({
-  agents, loadFailed, onRevoke,
+  agents, loadFailed, onRevoke, onAllow,
 }: {
   agents: AgentSession[] | null;
   loadFailed: boolean;
   onRevoke(id: string): Promise<void>;
+  onAllow(id: string, allowed: boolean): Promise<void>;
 }) {
   const [target, setTarget] = useState<AgentSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [allowing, setAllowing] = useState<AgentSession | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function allow(id: string, allowed: boolean) {
+    setSaving(true);
+    try {
+      await onAllow(id, allowed);
+      setError(null);
+    } catch {
+      setError("Não foi possível salvar a permissão agora. Tente novamente.");
+    } finally {
+      setAllowing(null);
+      setSaving(false);
+    }
+  }
 
   async function confirmRevoke() {
     if (!target) return;
@@ -404,6 +425,10 @@ function AgentList({
           autorize o código aqui.
         </p>
       ) : (
+        <>
+        <p className={styles.supporting}>
+          Apps de IA que não pedem sua confirmação só consultam, a menos que você permita a escrita no agente.
+        </p>
         <ul className={styles.agents}>
           {agents.map((agent) => (
             <li key={agent.id} className={styles.agent}>
@@ -414,9 +439,20 @@ function AgentList({
               <Button variant="danger" aria-label={`Revogar ${agent.label}`} onClick={() => setTarget(agent)}>
                 Revogar
               </Button>
+              <label className={styles.permission}>
+                <input
+                  type="checkbox"
+                  checked={agent.unconfirmedWrites}
+                  disabled={saving}
+                  onChange={(event) =>
+                    event.target.checked ? setAllowing(agent) : void allow(agent.id, false)}
+                />
+                Permitir escrita e exclusão sem confirmação
+              </label>
             </li>
           ))}
         </ul>
+        </>
       )}
       <ConfirmDialog
         open={target !== null}
@@ -426,6 +462,15 @@ function AgentList({
         busy={busy}
         onConfirm={() => void confirmRevoke()}
         onCancel={() => setTarget(null)}
+      />
+      <ConfirmDialog
+        open={allowing !== null}
+        title="Permitir sem confirmação?"
+        message={`${allowing?.label ?? "O agente"} poderá criar, alterar e excluir seus dados sem perguntar. Uma exclusão pode não ter volta, e o risco é seu.`}
+        confirmLabel="Permitir"
+        busy={saving}
+        onConfirm={() => allowing && void allow(allowing.id, true)}
+        onCancel={() => setAllowing(null)}
       />
     </details>
   );

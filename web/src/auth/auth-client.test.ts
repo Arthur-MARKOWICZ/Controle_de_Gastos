@@ -166,6 +166,19 @@ describe("AuthClient - agentes MCP", () => {
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "DELETE" });
     expect(client().apiBaseUrl).toBe("http://api.test");
   });
+
+  it("altera a permissão de escrita sem confirmação e propaga a falha", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(response({}, 500));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await client().setAgentUnconfirmedWrites("s1", true);
+
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/api/v1/auth/agent/sessions/s1/unconfirmed-writes");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "PUT", body: JSON.stringify({ allowed: true }) });
+    await expect(client().setAgentUnconfirmedWrites("s1", false)).rejects.toBeInstanceOf(AuthError);
+  });
 });
 
 function response(body: unknown, status = 200): Response {

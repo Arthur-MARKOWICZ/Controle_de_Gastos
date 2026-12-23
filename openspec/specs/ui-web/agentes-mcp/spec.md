@@ -35,7 +35,7 @@ A página `/conta/agentes` SHALL exigir sessão e, ao abrir com um código de pa
 - **THEN** o titular é levado ao login e volta à mesma página, com o código preservado
 
 ### Requirement: Approval screen states what the agent can do
-A tela Autorizar agente SHALL informar o que o agente pode fazer (ler gastos e verbas, registrar gasto) e o que não pode (editar perfil, apagar lançamentos). Código desconhecido, expirado ou já usado MUST mostrar uma mensagem única, sem indicar o motivo.
+A tela Autorizar agente SHALL informar o que o agente pode fazer (ler dados financeiros; criar, alterar e excluir lançamentos, verbas e renda com confirmação) e o que não pode (editar perfil, arquivar verba). Código desconhecido, expirado ou já usado MUST mostrar uma mensagem única, sem indicar o motivo.
 
 #### Scenario: Limites do agente
 - **WHEN** a tela de autorização é exibida
@@ -74,3 +74,22 @@ A página SHALL exibir cards de ideias de uso do MCP, cada um com título, descr
 #### Scenario: Ideia ainda indisponível
 - **WHEN** a página exibe o card de importar o extrato da B3
 - **THEN** ele aparece como "em breve", sem botão de copiar, com o aviso de nunca passar a senha da B3 ao agente
+
+### Requirement: Unconfirmed writes toggle with warning
+Cada agente conectado SHALL ter a opção **Permitir escrita e exclusão sem confirmação**, desligada por padrão. A tela MUST explicar que, sem a opção, apps que não pedem confirmação só consultam; e, antes de ligar, avisar que o agente poderá criar, alterar e excluir dados sem perguntar, que uma exclusão pode não ter volta e que o risco é da pessoa.
+
+#### Scenario: Ligar
+- **WHEN** o titular liga a opção e confirma o aviso
+- **THEN** o agente aparece com a permissão ligada
+
+#### Scenario: Cancelar o aviso
+- **WHEN** o titular cancela o aviso
+- **THEN** a opção continua desligada
+
+#### Scenario: Desligar
+- **WHEN** o titular desliga a opção
+- **THEN** ela é desligada sem aviso
+
+#### Scenario: Falha ao salvar
+- **WHEN** a API falha
+- **THEN** a tela informa o erro e mostra o valor anterior

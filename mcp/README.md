@@ -1,7 +1,8 @@
 # MCP — controle de gastos
 
 Servidor [Model Context Protocol](https://modelcontextprotocol.io) em stdio que
-atua como cliente da API REST (`/api/v1`). Decisão: [ADR-023](../docs/decisions/0023-mcp-cliente-rest-stdio.md).
+atua como cliente da API REST (`/api/v1`). Decisões: [ADR-023](../docs/decisions/0023-mcp-cliente-rest-stdio.md)
+e [ADR-0046](../docs/decisions/0046-escrita-mcp-com-confirmacao.md).
 
 ## Autenticação (pareamento)
 
@@ -43,14 +44,48 @@ As tools e o CLI **não** devolvem tokens nem ecoam a senha.
 | `login` / `verify_mfa` / `logout` / `auth_status` | Sessão local (`login` sem argumentos inicia o pareamento) |
 | `get_user_email` | Consulta **somente** o e-mail da conta |
 | `list_envelopes` / `get_envelope` | Lista e detalha verbas |
-| `create_envelope` / `update_envelope` | Cria e edita verbas |
-| `list_expenses` | Histórico de gastos no intervalo |
+| `list_expenses` | Gastos no intervalo, com filtro por texto e verba e total (`matchedTotal`) |
 | `list_envelope_expenses` | Gastos de uma verba |
 | `get_ledger_summary` | Saldos autoritativos do mês |
-| `register_expense` | Registra gasto (`EXPENSE`) |
+| `get_period_summary` / `get_timeline` | Totais do período e linha do tempo |
+| `get_expense_suggestions` | Sugestões de gasto |
+| `list_recurring_entries` / `list_pending_recurring` | Recorrências e ocorrências pendentes |
+| `list_subscriptions` | Assinaturas |
+| `get_income` / `list_extra_income` | Renda mensal e renda extra |
+| `get_investment_summary` | Carteira |
+| `list_alerts` | Alertas |
+| `create_envelope` / `update_envelope` | **Escrita:** cria e edita verbas |
+| `register_expense` / `update_expense` / `delete_expense` | **Escrita:** registra, edita e exclui gasto |
+| `register_contribution` | **Escrita:** registra aporte |
+| `update_income` | **Escrita:** altera a renda mensal |
+| `register_extra_income` / `delete_extra_income` | **Escrita:** registra e exclui renda extra |
 
-Fora do escopo: mutação/consulta de perfil além do e-mail, editar/excluir
-lançamentos, aportes, renda, arquivar verba, OAuth social dentro do MCP.
+Listas paginadas trazem 20 itens por padrão (até 100) e indicam se há mais.
+
+Resource: `controle-gastos://resumo-do-mes`. Prompts: `resumo-mensal` e `onde-posso-cortar`.
+
+Fora do escopo: perfil além do e-mail, arquivar verba, editar renda extra, recorrências e
+investimentos (só consulta), OAuth social dentro do MCP.
+
+## Confirmação antes de escrever
+
+- Toda tool de escrita pergunta à pessoa (*elicitation*) e só grava com o aceite. Sem resposta em
+  5 minutos, cancela.
+- Se o app de IA não suporta a pergunta, a escrita é bloqueada (`CONFIRMATION_UNAVAILABLE`). O
+  agente fica só de leitura.
+- Para liberar nesses apps: `/conta/agentes` > Agentes conectados > **Permitir escrita e exclusão
+  sem confirmação**. Vem desligada; ligada, o agente cria, altera e exclui sem perguntar. Onde o
+  app suporta a pergunta, ela continua. A sessão do login por senha não tem essa opção.
+- Se o app aceita a pergunta sozinho (*auto-approve*), a confirmação perde o efeito: desligue isso
+  no app.
+- A API não bloqueia escritas da sessão do agente: a confirmação é deste servidor. Proteja o
+  arquivo de sessão.
+
+### O que ainda não foi testado
+
+A pergunta, o bloqueio e a permissão são cobertos por testes automatizados com um cliente MCP em
+memória. Não houve teste com apps de IA reais (nem um que suporta a pergunta, nem um que não
+suporta).
 
 ## Configuração
 
@@ -92,5 +127,7 @@ agente a tool `login` (sem argumentos) e autorize o código na tela web. Em dese
 ## Privacidade
 
 Não registre tokens, Authorization, cookies, senhas, e-mail em falhas de auth
-nem descrições de gastos em logs do host. O processo MCP só escreve banner em
+nem descrições de gastos em logs do host.
+As consultas entregam dados financeiros (gastos, renda, carteira, linha do tempo) ao app de IA, que
+os trata conforme a política dele. O processo MCP só escreve banner em
 **stderr**.
