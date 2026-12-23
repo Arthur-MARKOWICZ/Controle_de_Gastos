@@ -20,7 +20,7 @@ class AndroidApiGateway(
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
     SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway {
 
-    // ---------------------------------------------------------------- negócio (ADR-0048)
+    // ---------------------------------------------------------------- negócio (ADR-0049)
 
     override suspend fun loadBusinessProfile(): BusinessProfileView? {
         val response = client.request("GET", BUSINESS_PROFILE)

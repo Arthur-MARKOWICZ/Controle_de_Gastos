@@ -15,7 +15,7 @@ lugar, com fonte e data.
 
 ## Decisions
 
-1. **Módulo novo `business`** (perfil, receitas, limite, DAS), registrado no ADR-0048.
+1. **Módulo novo `business`** (perfil, receitas, limite, DAS), registrado no ADR-0049.
    `envelopes` e `ledger` dependem dele; ele não depende deles. A checagem de troca para
    `COMBINED` usa uma porta em `business` implementada por `envelopes`, como
    `IncomeChangeConstraint` faz com `income`. Alternativa rejeitada: colocar em

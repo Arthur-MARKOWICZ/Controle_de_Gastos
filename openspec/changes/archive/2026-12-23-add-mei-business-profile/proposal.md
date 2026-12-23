@@ -49,7 +49,7 @@ paga mais e tem menos concorrência.
 
 ## Impact
 
-- **ADR novo (0048):** módulo `business`, contrato público novo e dado financeiro novo.
+- **ADR novo (0049):** módulo `business`, contrato público novo e dado financeiro novo.
   Restrições: ADR-0001, 0003, 0006, 0022, 0023 (exclusão), 0033, 0037, 0038, 0043.
   Atualiza `docs/privacy/` (inventário). Sem cache, fila ou microserviço.
 - **Backend:** módulo `business`; `envelopes` (contexto e teto), `ledger` (projeção e

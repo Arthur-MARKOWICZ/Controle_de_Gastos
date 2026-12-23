@@ -72,7 +72,7 @@ const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense" 
   },
 ];
 
-/** Só para o perfil MEI (ADR-0048). */
+/** Só para o perfil MEI (ADR-0049). */
 const MEI_TYPES: typeof TYPES = [
   { key: "meiLimit", label: "Limite do MEI", hint: "Quando o faturamento do ano chega a 80% e a 100% do limite." },
   { key: "dasDue", label: "DAS a vencer", hint: "Do dia 15 ao 20, se o DAS do mês anterior não estiver marcado como pago." },

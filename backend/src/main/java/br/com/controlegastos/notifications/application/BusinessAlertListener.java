@@ -9,7 +9,7 @@ import java.time.ZoneId;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-/** Alertas do negócio, só com opt-in (ADR-0048). */
+/** Alertas do negócio, só com opt-in (ADR-0049). */
 @Component
 class BusinessAlertListener {
 

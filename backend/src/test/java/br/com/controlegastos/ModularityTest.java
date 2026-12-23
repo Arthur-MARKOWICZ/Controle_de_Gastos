@@ -32,7 +32,7 @@ class ModularityTest {
         assertThat(dependents).isEmpty();
     }
 
-    /** ADR-0048: o negócio não conhece verbas nem lançamentos; eles é que dependem dele. */
+    /** ADR-0049: o negócio não conhece verbas nem lançamentos; eles é que dependem dele. */
     @Test
     void businessDoesNotDependOnEnvelopesOrLedger() {
         ApplicationModule business = MODULES.getModuleByName("business").orElseThrow();

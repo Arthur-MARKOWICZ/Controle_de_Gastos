@@ -7,7 +7,7 @@ export type GoalProgressDTO = { plannedAmount: MoneyDTO; contributedAmount: Mone
 
 export type EnvelopeContext = "PERSONAL" | "BUSINESS";
 
-/** Perfil de negócio, receitas e DAS (ADR-0048). */
+/** Perfil de negócio, receitas e DAS (ADR-0049). */
 export type BusinessType = "MEI" | "AUTONOMOUS";
 export type BudgetMode = "SEPARATE" | "COMBINED";
 export type BusinessProfileDTO = { type: BusinessType; openingDate: string | null; budgetMode: BudgetMode };
@@ -49,7 +49,7 @@ export type EnvelopeDTO = {
   createdAt: string;
   archivedAt: string | null;
   version: number;
-  /** Verba pessoal ou do negócio (ADR-0048); ausente equivale a pessoal. */
+  /** Verba pessoal ou do negócio (ADR-0049); ausente equivale a pessoal. */
   context?: EnvelopeContext;
   /** Falso para verba do negócio que o dono mantém separada; calculado pela API. */
   countsInPersonalBudget?: boolean;

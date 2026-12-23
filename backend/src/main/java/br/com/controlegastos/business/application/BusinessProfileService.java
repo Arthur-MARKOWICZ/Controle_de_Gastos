@@ -15,7 +15,7 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Perfil de negócio do titular autenticado e as perguntas que as verbas fazem sobre ele (ADR-0048). */
+/** Perfil de negócio do titular autenticado e as perguntas que as verbas fazem sobre ele (ADR-0049). */
 @Service
 @NamedInterface("profile")
 public class BusinessProfileService {

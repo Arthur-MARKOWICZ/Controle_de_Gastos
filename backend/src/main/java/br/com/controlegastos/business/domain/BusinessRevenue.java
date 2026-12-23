@@ -12,7 +12,7 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Faturamento do negócio; não é renda pessoal (ADR-0048). Remoção lógica. */
+/** Faturamento do negócio; não é renda pessoal (ADR-0049). Remoção lógica. */
 @Entity
 @Table(name = "business_revenue")
 public class BusinessRevenue {

@@ -1,6 +1,6 @@
 package br.com.controlegastos.app
 
-/** Verba pessoal ou do negócio (ADR-0048). */
+/** Verba pessoal ou do negócio (ADR-0049). */
 enum class EnvelopeContext(val label: String) {
     PERSONAL("Pessoal"),
     BUSINESS("Negócio"),

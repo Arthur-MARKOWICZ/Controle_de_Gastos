@@ -1,4 +1,4 @@
--- Perfil de negócio, receitas, DAS, contexto PF/PJ da verba e avisos do MEI (ADR-0048).
+-- Perfil de negócio, receitas, DAS, contexto PF/PJ da verba e avisos do MEI (ADR-0049).
 CREATE TABLE business_profile (
     owner_id UUID PRIMARY KEY REFERENCES user_account(id) ON DELETE CASCADE,
     type VARCHAR(12) NOT NULL CHECK (type IN ('MEI', 'AUTONOMOUS')),

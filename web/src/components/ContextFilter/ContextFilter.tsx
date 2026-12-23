@@ -13,7 +13,7 @@ export function inContext<T extends { context?: EnvelopeContext }>(items: T[], c
   return choice === "ALL" ? items : items.filter((item) => (item.context ?? "PERSONAL") === choice);
 }
 
-/** Só aparece com perfil de negócio ativo (ADR-0048). */
+/** Só aparece com perfil de negócio ativo (ADR-0049). */
 export function ContextFilter({ active, onChange }: { active: ContextChoice; onChange(choice: ContextChoice): void }) {
   return (
     <div className={styles.tabs} role="tablist" aria-label="Filtrar por contexto">

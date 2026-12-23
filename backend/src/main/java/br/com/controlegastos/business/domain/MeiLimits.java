@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Limites de faturamento do MEI por vigência (ADR-0048). Mudança de lei é uma linha nova.
+ * Limites de faturamento do MEI por vigência (ADR-0049). Mudança de lei é uma linha nova.
  * Não cobre o MEI transportador de cargas.
  */
 public final class MeiLimits {

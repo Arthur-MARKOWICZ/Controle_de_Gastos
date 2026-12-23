@@ -2,8 +2,8 @@
 
 ## 1. Decisões e fontes
 
-- [x] 1.1 Escrever o ADR-0048 (módulo `business`, contrato, dados) e atualizar o inventário em `docs/privacy/`; verificar links e que o número 0048 segue livre
-- [x] 1.2 Conferir em fonte oficial os limites (LC 123/2006, LC 238/2026) e o vencimento do DAS no dia 20; registrar URL e data no ADR-0048
+- [x] 1.1 Escrever o ADR-0049 (módulo `business`, contrato, dados) e atualizar o inventário em `docs/privacy/`; verificar links e que o número segue livre (0048 foi usado pela #149)
+- [x] 1.2 Conferir em fonte oficial os limites (LC 123/2006, LC 238/2026) e o vencimento do DAS no dia 20; registrar URL e data no ADR-0049
 
 ## 2. Backend: perfil, contexto e orçamento (TDD)
 
