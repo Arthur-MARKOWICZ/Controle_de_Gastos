@@ -42,6 +42,10 @@ public class TitularRightsService {
         payload.put("webPushSubscriptions", exportWebPushSubscriptions(userId));
         payload.put("stockLots", exportStockLots(userId));
         payload.put("cdbPositions", exportCdbPositions(userId));
+        payload.put("treasuryPositions", exportTreasuryPositions(userId));
+        payload.put("savingsDeposits", exportSavingsDeposits(userId));
+        payload.put("investmentIncomes", exportInvestmentIncomes(userId));
+        payload.put("portfolioSnapshots", exportPortfolioSnapshots(userId));
         Map<String, Object> note = exportUserNote(userId);
         if (note != null) {
             payload.put("userNote", note);
@@ -59,6 +63,10 @@ public class TitularRightsService {
     private void eraseFinancialData(UUID userId) {
         jdbc.update("DELETE FROM cdb_position WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM stock_lot WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM treasury_position WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM savings_deposit WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM investment_income WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM portfolio_snapshot WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM envelope WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
@@ -69,11 +77,74 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM monthly_income WHERE owner_id = ?", userId);
     }
 
+    private List<Map<String, Object>> exportTreasuryPositions(UUID userId) {
+        return rows("""
+                SELECT id, type, maturity_date AS "maturityDate", quantity::text AS quantity,
+                       unit_price::text AS "unitPrice", 'BRL' AS currency, purchase_date AS "purchaseDate",
+                       created_at AS "createdAt"
+                FROM treasury_position
+                WHERE owner_id = ?
+                ORDER BY purchase_date, created_at
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportSavingsDeposits(UUID userId) {
+        return rows("""
+                SELECT id, amount::text AS amount, 'BRL' AS currency, deposit_date AS "depositDate",
+                       created_at AS "createdAt"
+                FROM savings_deposit
+                WHERE owner_id = ?
+                ORDER BY deposit_date, created_at
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportInvestmentIncomes(UUID userId) {
+        return rows("""
+                SELECT id, ticker, type, payment_date AS "paymentDate", gross_amount::text AS "grossAmount",
+                       'BRL' AS currency, created_at AS "createdAt"
+                FROM investment_income
+                WHERE owner_id = ?
+                ORDER BY payment_date, created_at
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportPortfolioSnapshots(UUID userId) {
+        return rows("""
+                SELECT month, complete, 'BRL' AS currency,
+                       fixed_income_cost::text AS "fixedIncomeCost", fixed_income_current::text AS "fixedIncomeCurrent",
+                       treasury_cost::text AS "treasuryCost", treasury_current::text AS "treasuryCurrent",
+                       savings_cost::text AS "savingsCost", savings_current::text AS "savingsCurrent",
+                       stocks_cost::text AS "stocksCost", stocks_current::text AS "stocksCurrent",
+                       fiis_cost::text AS "fiisCost", fiis_current::text AS "fiisCurrent"
+                FROM portfolio_snapshot
+                WHERE owner_id = ?
+                ORDER BY month
+                """, userId);
+    }
+
+    /** As colunas saem com o apelido da consulta; datas, instantes e ids viram texto ISO. */
+    private List<Map<String, Object>> rows(String sql, UUID userId) {
+        return jdbc.query(sql, (rs, rowNum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            var columns = rs.getMetaData();
+            for (int i = 1; i <= columns.getColumnCount(); i++) {
+                Object value = rs.getObject(i);
+                row.put(columns.getColumnLabel(i), switch (value) {
+                    case java.sql.Timestamp timestamp -> timestamp.toInstant().toString();
+                    case java.sql.Date date -> date.toLocalDate().toString();
+                    case UUID id -> id.toString();
+                    case null, default -> value;
+                });
+            }
+            return row;
+        }, userId);
+    }
+
     /** Lotes de ativos da B3 (ADR-0034); o custo de aquisição é derivado e fica fora. */
     private List<Map<String, Object>> exportStockLots(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, ticker, quantity, unit_price::text AS unit_price, purchase_date, created_at
+                SELECT id, ticker, asset_type, quantity, unit_price::text AS unit_price, purchase_date, created_at
                 FROM stock_lot
                 WHERE owner_id = ?
                 ORDER BY purchase_date, ticker, created_at
@@ -82,6 +153,7 @@ public class TitularRightsService {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", rs.getObject("id", UUID.class).toString());
                     row.put("ticker", rs.getString("ticker"));
+                    row.put("assetType", rs.getString("asset_type"));
                     row.put("quantity", rs.getLong("quantity"));
                     row.put("unitPrice", rs.getString("unit_price"));
                     row.put("currency", "BRL");
@@ -96,7 +168,7 @@ public class TitularRightsService {
     private List<Map<String, Object>> exportCdbPositions(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, principal::text AS principal, indexer, annual_rate::text AS annual_rate,
+                SELECT id, product, principal::text AS principal, indexer, annual_rate::text AS annual_rate,
                        cdi_percent::text AS cdi_percent,
                        start_date, maturity_date, created_at
                 FROM cdb_position
@@ -106,6 +178,7 @@ public class TitularRightsService {
                 (rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", rs.getObject("id", UUID.class).toString());
+                    row.put("product", rs.getString("product"));
                     row.put("principal", rs.getString("principal"));
                     row.put("currency", "BRL");
                     row.put("indexer", rs.getString("indexer"));

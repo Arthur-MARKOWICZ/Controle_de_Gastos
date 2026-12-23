@@ -412,6 +412,105 @@ export type PortfolioCdbPositionDTO = {
   cdiPercent: string | null;
   estimatedValue: MoneyDTO;
   pnl: MoneyDTO;
+  product?: FixedIncomeProduct;
+} & Partial<NetEstimateDTO>;
+
+export type FixedIncomeProduct = "CDB" | "LCI" | "LCA";
+
+/** Estimativa para resgate hoje; nula sem acesso premium. */
+export type NetEstimateDTO = {
+  iof: MoneyDTO | null;
+  incomeTax: MoneyDTO | null;
+  netValue: MoneyDTO | null;
+};
+
+export type TreasuryType = "PREFIXED" | "SELIC" | "IPCA";
+
+export type TreasuryBondDTO = {
+  type: TreasuryType;
+  maturityDate: string;
+  unitPrice: MoneyDTO;
+  priceDate: string;
+};
+
+export type TreasuryPositionDTO = NetEstimateDTO & {
+  id: string;
+  type: TreasuryType;
+  maturityDate: string;
+  quantity: string;
+  unitPrice: MoneyDTO;
+  cost: MoneyDTO;
+  purchaseDate: string;
+  currentValue: MoneyDTO | null;
+  priceDate: string | null;
+  pnl: MoneyDTO | null;
+};
+
+export type RegisterTreasuryPositionRequest = {
+  type: TreasuryType;
+  maturityDate: string;
+  quantity: string;
+  unitPrice: MoneyDTO;
+  purchaseDate: string;
+};
+
+export type SavingsDepositDTO = NetEstimateDTO & {
+  id: string;
+  amount: MoneyDTO;
+  depositDate: string;
+  balance: MoneyDTO;
+};
+
+export type RegisterSavingsDepositRequest = { amount: MoneyDTO; depositDate: string };
+
+export type IncomeType = "DIVIDEND" | "JCP" | "FII_INCOME" | "AMORTIZATION";
+
+export type InvestmentIncomeDTO = {
+  id: string;
+  ticker: string;
+  type: IncomeType;
+  paymentDate: string;
+  grossAmount: MoneyDTO;
+  incomeTax: MoneyDTO | null;
+  netAmount: MoneyDTO | null;
+};
+
+export type RegisterIncomeRequest = {
+  ticker: string;
+  type: IncomeType;
+  paymentDate: string;
+  grossAmount: MoneyDTO;
+};
+
+export type ComparisonItemRequest = {
+  product: FixedIncomeProduct | "SAVINGS";
+  indexer?: CdbIndexer;
+  annualRate?: string;
+  cdiPercent?: string;
+};
+
+export type CompareProductsRequest = { amount: MoneyDTO; days: number; items: ComparisonItemRequest[] };
+
+export type ComparisonDTO = {
+  items: {
+    product: FixedIncomeProduct | "SAVINGS";
+    grossValue: MoneyDTO;
+    iof: MoneyDTO;
+    incomeTax: MoneyDTO;
+    netValue: MoneyDTO;
+  }[];
+};
+
+export type EvolutionBucketDTO = { cost: MoneyDTO; current: MoneyDTO };
+
+export type EvolutionMonthDTO = {
+  month: string;
+  complete: boolean;
+  fixedIncome: EvolutionBucketDTO;
+  treasury: EvolutionBucketDTO;
+  savings: EvolutionBucketDTO;
+  stocks: EvolutionBucketDTO;
+  fiis: EvolutionBucketDTO;
 };
 
 export type PortfolioSummaryDTO = {
@@ -421,6 +520,11 @@ export type PortfolioSummaryDTO = {
   totalPnl: MoneyDTO;
   stocks: PortfolioStockPositionDTO[];
   cdbs: PortfolioCdbPositionDTO[];
+  totalNet?: MoneyDTO | null;
+  totalIncome?: MoneyDTO;
+  fiis?: PortfolioStockPositionDTO[];
+  treasuries?: TreasuryPositionDTO[];
+  savings?: SavingsDepositDTO[];
 };
 
 export type RegisterStockLotRequest = {
@@ -428,6 +532,7 @@ export type RegisterStockLotRequest = {
   quantity: number;
   unitPrice: MoneyDTO;
   purchaseDate: string;
+  assetType?: "STOCK" | "FII";
 };
 
 export type StockQuoteDTO = { price: MoneyDTO; quotedAt: string };
@@ -442,6 +547,7 @@ export type StockLotDTO = {
   createdAt: string;
   currentQuote: StockQuoteDTO | null;
   currentValue: MoneyDTO | null;
+  assetType?: "STOCK" | "FII";
 };
 
 /** Prefixado envia `annualRate` (decimal, "0.1250"); CDI envia `cdiPercent` (percentual, "110.00"). */
@@ -452,6 +558,7 @@ export type RegisterCdbRequest = {
   cdiPercent?: string;
   startDate: string;
   maturityDate: string;
+  product?: FixedIncomeProduct;
 };
 
 export type CdbPositionDTO = {
@@ -464,7 +571,8 @@ export type CdbPositionDTO = {
   maturityDate: string;
   estimatedValue: MoneyDTO;
   createdAt: string;
-};
+  product?: FixedIncomeProduct;
+} & Partial<NetEstimateDTO>;
 
 export type TimelineItemType =
   | "EXPENSE"
@@ -552,6 +660,22 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 export function createApiClient(authClient: AuthClient) {
+  const investments = "/api/v1/investments";
+  const getInvestments = <T,>(path: string) =>
+    authClient.request(`${investments}/${path}`).then(handleResponse<T>);
+  const postInvestments = <T,>(path: string, body: unknown) =>
+    authClient
+      .request(`${investments}/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      .then(handleResponse<T>);
+  const deleteInvestments = (path: string, id: string) =>
+    authClient
+      .request(`${investments}/${path}/${encodeURIComponent(id)}`, { method: "DELETE" })
+      .then(handleResponse<void>);
+
   return {
     getEnvelopes(month?: string): Promise<EnvelopeDTO[]> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
@@ -998,6 +1122,20 @@ export function createApiClient(authClient: AuthClient) {
         .request(`/api/v1/investments/cdbs/${encodeURIComponent(id)}`, { method: "DELETE" })
         .then(handleResponse<void>);
     },
+    listTreasuryBonds: () => getInvestments<TreasuryBondDTO[]>("treasury-bonds"),
+    listTreasuryPositions: () => getInvestments<TreasuryPositionDTO[]>("treasury-positions"),
+    registerTreasuryPosition: (body: RegisterTreasuryPositionRequest) =>
+      postInvestments<TreasuryPositionDTO>("treasury-positions", body),
+    deleteTreasuryPosition: (id: string) => deleteInvestments("treasury-positions", id),
+    listSavingsDeposits: () => getInvestments<SavingsDepositDTO[]>("savings-deposits"),
+    registerSavingsDeposit: (body: RegisterSavingsDepositRequest) =>
+      postInvestments<SavingsDepositDTO>("savings-deposits", body),
+    deleteSavingsDeposit: (id: string) => deleteInvestments("savings-deposits", id),
+    listIncomes: () => getInvestments<InvestmentIncomeDTO[]>("incomes"),
+    registerIncome: (body: RegisterIncomeRequest) => postInvestments<InvestmentIncomeDTO>("incomes", body),
+    deleteIncome: (id: string) => deleteInvestments("incomes", id),
+    compareProducts: (body: CompareProductsRequest) => postInvestments<ComparisonDTO>("comparisons", body),
+    getPortfolioEvolution: () => getInvestments<EvolutionMonthDTO[]>("evolution"),
   };
 }
 

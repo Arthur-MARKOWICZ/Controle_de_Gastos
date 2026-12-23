@@ -108,4 +108,39 @@ class BcbCdiRateProviderTest {
 
         assertThat(provider.fetchSince(FROM)).isEqualTo(new CdiSeriesResult.Unavailable("io"));
     }
+
+    private static final String SAVINGS_URL = "https://bcb.example/dados/serie/bcdata.sgs.195/dados"
+            + "?formato=json&dataInicial=04/05/2012&dataFinal=03/05/2022";
+
+    @Test
+    void savingsReadsSeries195WithinTheWindow() {
+        server.expect(once(), requestTo(SAVINGS_URL)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "[{\"data\":\"04/05/2012\",\"datafim\":\"04/06/2012\",\"valor\":\"0.5000\"}]",
+                        MediaType.APPLICATION_JSON));
+
+        var result = (CdiSeriesResult.Available) fetchSavings();
+
+        assertThat(result.rates()).containsExactly(
+                new CdiDailyRate(LocalDate.parse("2012-05-04"), new java.math.BigDecimal("0.5000")));
+        server.verify();
+    }
+
+    @Test
+    void savingsFailuresAreReportedByCode() {
+        server.expect(once(), requestTo(SAVINGS_URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(once(), requestTo(SAVINGS_URL))
+                .andRespond(withException(new SocketTimeoutException("slow")));
+        server.expect(once(), requestTo(SAVINGS_URL))
+                .andRespond(withSuccess("<html>", MediaType.APPLICATION_JSON));
+
+        assertThat(fetchSavings()).isEqualTo(new CdiSeriesResult.Unavailable("http_404"));
+        assertThat(fetchSavings()).isEqualTo(new CdiSeriesResult.Unavailable("io"));
+        assertThat(fetchSavings()).isEqualTo(new CdiSeriesResult.Unavailable("bad_payload"));
+        server.verify();
+    }
+
+    private CdiSeriesResult fetchSavings() {
+        return provider.fetchSavings(LocalDate.parse("2012-05-04"), LocalDate.parse("2022-05-03"));
+    }
 }

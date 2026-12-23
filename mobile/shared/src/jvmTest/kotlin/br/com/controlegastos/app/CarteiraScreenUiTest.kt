@@ -91,6 +91,18 @@ class CarteiraScreenUiTest {
             deletedCdbIds += id
             summary = emptyPortfolioSummary()
         }
+
+        // Produtos da carteira ampliada: fora do escopo destes testes (ver CarteiraExpandedScreenUiTest).
+        override suspend fun listTreasuryBonds(): List<TreasuryBondView> = emptyList()
+        override suspend fun registerTreasuryPosition(input: NewTreasuryPosition): Unit = error("não usado")
+        override suspend fun deleteTreasuryPosition(id: String): Unit = error("não usado")
+        override suspend fun registerSavingsDeposit(input: NewSavingsDeposit): Unit = error("não usado")
+        override suspend fun deleteSavingsDeposit(id: String): Unit = error("não usado")
+        override suspend fun listIncomes(): List<InvestmentIncomeView> = emptyList()
+        override suspend fun registerIncome(input: NewInvestmentIncome): Unit = error("não usado")
+        override suspend fun deleteIncome(id: String): Unit = error("não usado")
+        override suspend fun compare(input: ComparisonRequest): List<ComparisonResultView> = emptyList()
+        override suspend fun loadEvolution(): List<EvolutionMonthView> = emptyList()
     }
 
     @Test

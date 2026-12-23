@@ -5,6 +5,8 @@ import br.com.controlegastos.shared.money.MoneyJpaConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -36,6 +38,10 @@ public class StockLot {
     @Column(name = "purchase_date", nullable = false)
     private LocalDate purchaseDate;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "asset_type", nullable = false, length = 5)
+    private AssetType assetType = AssetType.STOCK;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -66,6 +72,15 @@ public class StockLot {
         lot.purchaseDate = purchaseDate;
         lot.createdAt = Objects.requireNonNull(now);
         return lot;
+    }
+
+    public StockLot as(AssetType chosen) {
+        this.assetType = Objects.requireNonNull(chosen, "O tipo do ativo é obrigatório");
+        return this;
+    }
+
+    public AssetType assetType() {
+        return assetType;
     }
 
     public Money acquisitionCost() {

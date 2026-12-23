@@ -2,6 +2,7 @@ package br.com.controlegastos.investments.web;
 
 import br.com.controlegastos.investments.application.StockLotService;
 import br.com.controlegastos.investments.application.StockLotView;
+import br.com.controlegastos.investments.domain.AssetType;
 import br.com.controlegastos.investments.domain.B3Ticker;
 import br.com.controlegastos.investments.domain.StockLot;
 import br.com.controlegastos.investments.domain.StockQuote;
@@ -63,19 +64,21 @@ class StockLotController {
             throw new IllegalArgumentException("O campo purchaseDate deve ser uma data ISO", exception);
         }
         return new StockLotService.Command(B3Ticker.of(body.get("ticker").asString()), body.get("quantity").asLong(),
-                MoneyJson.required(body, "unitPrice"), purchaseDate);
+                MoneyJson.required(body, "unitPrice"), purchaseDate,
+                JsonFields.choice(body, "assetType", AssetType.STOCK));
     }
 
     /** {@code currentQuote} e {@code currentValue} vêm sempre, nulos quando o ticker ainda não tem cotação. */
     record StockLotResponse(UUID id, String ticker, long quantity, MoneyJson.Dto unitPrice,
                             MoneyJson.Dto acquisitionCost, String purchaseDate, String createdAt,
-                            QuoteDto currentQuote, MoneyJson.Dto currentValue) {
+                            QuoteDto currentQuote, MoneyJson.Dto currentValue, String assetType) {
         static StockLotResponse from(StockLotView view) {
             StockLot lot = view.lot();
             Money currentValue = view.currentValue();
             return new StockLotResponse(lot.id(), lot.ticker(), lot.quantity(), MoneyJson.Dto.of(lot.unitPrice()),
                     MoneyJson.Dto.of(lot.acquisitionCost()), lot.purchaseDate().toString(), lot.createdAt().toString(),
-                    QuoteDto.of(view.quote()), currentValue == null ? null : MoneyJson.Dto.of(currentValue));
+                    QuoteDto.of(view.quote()), currentValue == null ? null : MoneyJson.Dto.of(currentValue),
+                    lot.assetType().name());
         }
     }
 

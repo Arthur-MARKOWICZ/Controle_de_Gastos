@@ -17,16 +17,21 @@ function authState(overrides: Record<string, unknown>) {
     user: null,
     error: null,
     client: {
-      request: vi.fn().mockResolvedValue(
+      // uma resposta por chamada; proventos e evolução são listas
+      request: vi.fn(async (url: string) =>
         new Response(
-          JSON.stringify({
-            complete: true,
-            totalCost: { amount: "0.00", currency: "BRL" },
-            totalCurrent: { amount: "0.00", currency: "BRL" },
-            totalPnl: { amount: "0.00", currency: "BRL" },
-            stocks: [],
-            cdbs: [],
-          }),
+          JSON.stringify(
+            /\/(incomes|evolution)$/.test(url)
+              ? []
+              : {
+                  complete: true,
+                  totalCost: { amount: "0.00", currency: "BRL" },
+                  totalCurrent: { amount: "0.00", currency: "BRL" },
+                  totalPnl: { amount: "0.00", currency: "BRL" },
+                  stocks: [],
+                  cdbs: [],
+                },
+          ),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       ),

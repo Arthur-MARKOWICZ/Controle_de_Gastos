@@ -35,7 +35,7 @@ public class StockQuoteRefresher {
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     public StockQuoteRefresher(StockQuoteRepository quotes, QuoteProvider provider, Clock clock,
-                               @Value("${app.investments.quotes.max-tickers:30}") int maxTickers) {
+                               @Value("${app.investments.quotes.max-tickers:45}") int maxTickers) {
         this.quotes = quotes;
         this.provider = provider;
         this.clock = clock;
