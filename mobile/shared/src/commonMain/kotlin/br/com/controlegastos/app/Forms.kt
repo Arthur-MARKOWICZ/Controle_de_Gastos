@@ -32,7 +32,10 @@ internal fun EnvelopeFormDialog(
     allowedPurposes: List<EnvelopePurpose> = EnvelopePurpose.entries,
     onSubmit: (NewEnvelope, FormResult) -> Unit,
     onDismiss: () -> Unit,
+    /** Só com perfil de negócio ativo. */
+    showContext: Boolean = false,
 ) {
+    var context by remember { mutableStateOf(EnvelopeContext.PERSONAL) }
     var purpose by remember { mutableStateOf(initialPurpose) }
     var name by remember { mutableStateOf("") }
     var baseDigits by remember { mutableStateOf("") }
@@ -77,6 +80,7 @@ internal fun EnvelopeFormDialog(
                     dueDay = dueDayValue.takeIf { annual },
                     fundingMode = fundingMode.takeIf { annual },
                     targetMonth = targetMonth.takeIf { purpose == EnvelopePurpose.SAVINGS_TARGET && it.isNotEmpty() },
+                    context = context,
                 ),
             ) { error ->
                 busy = false
@@ -97,6 +101,7 @@ internal fun EnvelopeFormDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (showContext) ChipRow(EnvelopeContext.entries, context, { context = it }, EnvelopeContext::label)
             if (allowedPurposes.size > 1) {
                 Text("Natureza", style = MaterialTheme.typography.labelLarge)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -153,7 +158,11 @@ internal fun EnvelopeEditDialog(
     envelope: EnvelopeView,
     onSubmit: (EnvelopeEdit, FormResult) -> Unit,
     onDismiss: () -> Unit,
+    /** Só com perfil de negócio ativo; "Sem categoria" e participantes nunca trocam. */
+    showContext: Boolean = false,
 ) {
+    var context by remember { mutableStateOf(envelope.context) }
+    val changesContext = showContext && envelope.isOwner && !envelope.system
     var name by remember { mutableStateOf(envelope.name) }
     var baseDigits by remember { mutableStateOf(envelope.baseAmount.cents.toString()) }
     var targetDigits by remember { mutableStateOf((envelope.targetAmount?.cents ?: 0L).toString()) }
@@ -197,7 +206,7 @@ internal fun EnvelopeEditDialog(
                     targetMonth = targetMonth.takeIf { it != initialMonth },
                 )
             }
-            onSubmit(edit) { error ->
+            onSubmit(edit.copy(context = context.takeIf { it != envelope.context })) { error ->
                 busy = false
                 message = error
                 if (error == null) onDismiss()
@@ -212,6 +221,7 @@ internal fun EnvelopeEditDialog(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (changesContext) ChipRow(EnvelopeContext.entries, context, { context = it }, EnvelopeContext::label)
         if (annual) {
             AmountField(annualDigits, { annualDigits = it }, "Valor anual")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

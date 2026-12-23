@@ -5,5 +5,7 @@ public enum AlertType {
     SHARED_EXPENSE,
     EXPENSE_PENDING_APPROVAL,
     PRICE_INCREASE,
-    BILL_DUE
+    BILL_DUE,
+    MEI_LIMIT,
+    DAS_DUE
 }

@@ -1,9 +1,11 @@
 package br.com.controlegastos.envelopes.application;
 
+import br.com.controlegastos.business.application.BusinessProfileService;
 import br.com.controlegastos.envelopes.domain.AllocationExceedsIncomeException;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
 import br.com.controlegastos.envelopes.domain.BaseAllocation;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.EnvelopeContext;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.ParticipantProfile;
@@ -48,13 +50,16 @@ public class EnvelopeService {
     private final IncomeQuery incomes;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final BusinessProfileService business;
 
     public EnvelopeService(EnvelopeRepository envelopes,
                            EnvelopeParticipantRepository participants,
                            AuthenticationService authentication,
                            IncomeQuery incomes,
                            Clock clock,
-                           ApplicationEventPublisher events) {
+                           ApplicationEventPublisher events,
+                           BusinessProfileService business) {
+        this.business = business;
         this.envelopes = envelopes;
         this.events = events;
         this.participants = participants;
@@ -72,15 +77,22 @@ public class EnvelopeService {
     @Transactional
     public Envelope create(String name, EnvelopePurpose purpose, Money baseAmount, Money targetAmount,
                            boolean wealthAllocation, YearMonth targetMonth) {
+        return create(name, purpose, baseAmount, targetAmount, wealthAllocation, targetMonth,
+                EnvelopeContext.PERSONAL);
+    }
+
+    @Transactional
+    public Envelope create(String name, EnvelopePurpose purpose, Money baseAmount, Money targetAmount,
+                           boolean wealthAllocation, YearMonth targetMonth, EnvelopeContext context) {
         Objects.requireNonNull(name);
         Objects.requireNonNull(purpose);
         Objects.requireNonNull(baseAmount);
         Instant now = clock.instant();
         UUID ownerId = authentication.currentUserId();
         YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
-        ensureFitsIncome(ownerId, month, null, MonthlyCommittedAllocation.amountFor(
-                Envelope.create(ownerId, name, purpose, baseAmount, targetAmount, now), month));
         Envelope envelope = Envelope.create(ownerId, name, purpose, baseAmount, targetAmount, now);
+        applyContext(envelope, context);
+        ensureFitsIncome(envelope, month);
         envelope.markWealthAllocation(wealthAllocation);
         if (targetMonth != null) envelope.changeTargetMonth(targetMonth, month);
         return envelopes.save(envelope);
@@ -89,12 +101,21 @@ public class EnvelopeService {
     @Transactional
     public Envelope createAnnualExpense(String name, Money annualAmount, MonthDay dueDate,
                                         AnnualExpenseFundingMode fundingMode, boolean wealthAllocation) {
+        return createAnnualExpense(name, annualAmount, dueDate, fundingMode, wealthAllocation,
+                EnvelopeContext.PERSONAL);
+    }
+
+    @Transactional
+    public Envelope createAnnualExpense(String name, Money annualAmount, MonthDay dueDate,
+                                        AnnualExpenseFundingMode fundingMode, boolean wealthAllocation,
+                                        EnvelopeContext context) {
         UUID ownerId = authentication.currentUserId();
         Instant now = clock.instant();
         YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
         Envelope candidate = Envelope.createAnnualExpense(ownerId, name, annualAmount, dueDate, fundingMode, now);
         candidate.markWealthAllocation(wealthAllocation);
-        ensureFitsIncome(ownerId, month, null, MonthlyCommittedAllocation.amountFor(candidate, month));
+        applyContext(candidate, context);
+        ensureFitsIncome(candidate, month);
         return envelopes.save(candidate);
     }
 
@@ -167,12 +188,21 @@ public class EnvelopeService {
     public Envelope update(UUID envelopeId, long expectedVersion, String newName, EnvelopePurpose newPurpose,
                            Money newBaseAmount, Money newTargetAmount, Boolean wealthAllocation,
                            Optional<YearMonth> newTargetMonth) {
+        return update(envelopeId, expectedVersion, newName, newPurpose, newBaseAmount, newTargetAmount,
+                wealthAllocation, newTargetMonth, null);
+    }
+
+    /** {@code newContext} nulo mantém o contexto. */
+    @Transactional
+    public Envelope update(UUID envelopeId, long expectedVersion, String newName, EnvelopePurpose newPurpose,
+                           Money newBaseAmount, Money newTargetAmount, Boolean wealthAllocation,
+                           Optional<YearMonth> newTargetMonth, EnvelopeContext newContext) {
         UUID userId = authentication.currentUserId();
         Envelope envelope = envelopes.findById(envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         if (!envelope.ownerId().equals(userId)) {
             // No prazo, terceiro recebe 404 para não revelar que a meta existe (ADR-0042).
-            if (newTargetMonth != null && !envelopes.isVisibleToUser(envelopeId, userId)) {
+            if ((newTargetMonth != null || newContext != null) && !envelopes.isVisibleToUser(envelopeId, userId)) {
                 throw new EnvelopeNotFoundException(envelopeId);
             }
             throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
@@ -194,7 +224,8 @@ public class EnvelopeService {
         if (wealthAllocation != null) envelope.markWealthAllocation(wealthAllocation);
         YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
         if (newTargetMonth != null) envelope.changeTargetMonth(newTargetMonth.orElse(null), month);
-        ensureFitsIncome(userId, month, envelope.id(), MonthlyCommittedAllocation.amountFor(envelope, month));
+        if (newContext != null) applyContext(envelope, newContext);
+        ensureFitsIncome(envelope, month);
         return envelopes.save(envelope);
     }
 
@@ -202,6 +233,14 @@ public class EnvelopeService {
     public Envelope updateAnnualExpense(UUID envelopeId, long expectedVersion, String newName, Money annualAmount,
                                         MonthDay dueDate, AnnualExpenseFundingMode fundingMode,
                                         Boolean wealthAllocation) {
+        return updateAnnualExpense(envelopeId, expectedVersion, newName, annualAmount, dueDate, fundingMode,
+                wealthAllocation, null);
+    }
+
+    @Transactional
+    public Envelope updateAnnualExpense(UUID envelopeId, long expectedVersion, String newName, Money annualAmount,
+                                        MonthDay dueDate, AnnualExpenseFundingMode fundingMode,
+                                        Boolean wealthAllocation, EnvelopeContext newContext) {
         Envelope envelope = envelopes.findById(envelopeId).orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         if (!envelope.isOwnedBy(authentication.currentUserId())) {
             throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
@@ -218,7 +257,8 @@ public class EnvelopeService {
         }
         if (wealthAllocation != null) envelope.markWealthAllocation(wealthAllocation);
         YearMonth month = YearMonth.now(clock.withZone(BUSINESS_ZONE));
-        ensureFitsIncome(envelope.ownerId(), month, envelope.id(), MonthlyCommittedAllocation.amountFor(envelope, month));
+        if (newContext != null) applyContext(envelope, newContext);
+        ensureFitsIncome(envelope, month);
         return envelopes.save(envelope);
     }
 
@@ -382,7 +422,23 @@ public class EnvelopeService {
     public record IncomeConsent(boolean useInSplit, boolean showAmount) {
     }
 
-    private void ensureFitsIncome(UUID ownerId, YearMonth month, UUID replacingEnvelopeId, Money candidateAmount) {
+    /** A verba não conta no orçamento pessoal de ninguém: é do negócio e o dono o mantém separado. */
+    @Transactional(readOnly = true)
+    public boolean isOutsidePersonalBudget(Envelope envelope) {
+        return envelope.context() == EnvelopeContext.BUSINESS && business.separatesBusiness(envelope.ownerId());
+    }
+
+    private void applyContext(Envelope envelope, EnvelopeContext context) {
+        if (context == envelope.context()) return;
+        if (context == EnvelopeContext.BUSINESS) business.requireBusinessEnvelopeAllowed();
+        envelope.changeContext(context);
+    }
+
+    private void ensureFitsIncome(Envelope candidate, YearMonth month) {
+        if (isOutsidePersonalBudget(candidate)) {
+            return;
+        }
+        UUID ownerId = candidate.ownerId();
         var incomeOpt = incomes.findEffective(ownerId, month);
         if (incomeOpt.isEmpty()) {
             return;
@@ -390,12 +446,12 @@ public class EnvelopeService {
         Money income = incomeOpt.get().amount();
         List<BaseAllocation> allocations = new ArrayList<>();
         for (Envelope existing : envelopes.findActiveByOwnerId(ownerId)) {
-            if (replacingEnvelopeId != null && existing.id().equals(replacingEnvelopeId)) {
+            if (existing.id().equals(candidate.id()) || isOutsidePersonalBudget(existing)) {
                 continue;
             }
             allocations.add(new BaseAllocation(existing.id().toString(), MonthlyCommittedAllocation.amountFor(existing, month)));
         }
-        allocations.add(new BaseAllocation("candidate", candidateAmount));
+        allocations.add(new BaseAllocation("candidate", MonthlyCommittedAllocation.amountFor(candidate, month)));
         MonthlyAllocationPlan.create(income, allocations);
     }
 

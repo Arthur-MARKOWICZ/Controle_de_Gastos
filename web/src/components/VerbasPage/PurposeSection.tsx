@@ -14,6 +14,8 @@ const PURPOSE_META: Record<Purpose, { label: string; hint: string }> = {
 };
 
 type Props = {
+  /** Quais verbas entram nos totais do cabeçalho. */
+  countsInTotals?(envelope: EnvelopeDTO): boolean;
   purpose: Purpose;
   envelopes: EnvelopeDTO[];
   paceById?: Record<string, LimitSpendingPaceRowDTO>;
@@ -24,6 +26,7 @@ type Props = {
   onManageRecurring?: (e: EnvelopeDTO) => void;
   onArchive: (e: EnvelopeDTO) => void;
   onToggleWealthAllocation: (e: EnvelopeDTO) => void;
+  onChangeContext?: (e: EnvelopeDTO) => Promise<void>;
   onResetGoal?: (e: EnvelopeDTO) => Promise<void>;
   onCreate: (purpose: Purpose) => void;
 };
@@ -31,6 +34,7 @@ type Props = {
 export function PurposeSection({
   purpose,
   envelopes,
+  countsInTotals = () => true,
   paceById = {},
   onRegisterExpense,
   onManageParticipants,
@@ -39,12 +43,14 @@ export function PurposeSection({
   onManageRecurring,
   onArchive,
   onToggleWealthAllocation,
+  onChangeContext,
   onResetGoal,
   onCreate,
 }: Props) {
   const meta = PURPOSE_META[purpose];
-  const totalBase = envelopes.reduce((acc, e) => acc + Number(e.baseAmount.amount), 0);
-  const totalAvailable = envelopes.reduce((acc, e) => acc + Number(e.available.amount), 0);
+  const counted = envelopes.filter(countsInTotals);
+  const totalBase = counted.reduce((acc, e) => acc + Number(e.baseAmount.amount), 0);
+  const totalAvailable = counted.reduce((acc, e) => acc + Number(e.available.amount), 0);
   const count = envelopes.length;
   const negativeCount = envelopes.filter(e => e.isNegative).length;
 
@@ -88,6 +94,7 @@ export function PurposeSection({
               onManageRecurring={onManageRecurring}
               onArchive={onArchive}
               onToggleWealthAllocation={onToggleWealthAllocation}
+              onChangeContext={onChangeContext}
               onResetGoal={onResetGoal}
             />
           ))}

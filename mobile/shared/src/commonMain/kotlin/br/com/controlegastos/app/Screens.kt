@@ -92,7 +92,10 @@ internal fun MonthWorkspaceScreen(
     onQuickExpenseHandled: () -> Unit = {},
     /** Incrementado pela casca após Desfazer, para espelhar o controller no estado local. */
     panelSyncToken: Int = 0,
+    /** Perfil de negócio ativo; nulo não mostra filtro nem campo de contexto. */
+    business: BusinessProfileView? = null,
 ) {
+    var contextChoice by remember { mutableStateOf<EnvelopeContext?>(null) }
     var state by remember(controller) { mutableStateOf(controller.state) }
     var alerts by remember(controller) { mutableStateOf(controller.activeAlerts) }
     var spendingPaceById by remember(controller) { mutableStateOf(controller.spendingPaceById) }
@@ -217,6 +220,14 @@ internal fun MonthWorkspaceScreen(
             }
         },
     ) { dashboard ->
+        val filter = contextChoice.takeIf { business != null }
+        @Suppress("NAME_SHADOWING")
+        val dashboard = dashboard.copy(envelopes = dashboard.envelopes.inContext(filter))
+        if (business != null && (route == Route.Envelopes || route == Route.Overview)) {
+            item {
+                ChipRow(listOf(null) + EnvelopeContext.entries, filter, { contextChoice = it }) { it?.label ?: "Tudo" }
+            }
+        }
         when (route) {
             Route.Envelopes -> {
                 item {
@@ -421,6 +432,7 @@ internal fun MonthWorkspaceScreen(
         )
         is MonthDialog.Edit -> EnvelopeEditDialog(
             envelope = open.envelope,
+            showContext = business != null,
             onSubmit = { edit, result ->
                 submit(result) {
                     if (edit.isEmpty) null else { controller.updateEnvelope(open.envelope.id, edit); null }
@@ -508,6 +520,7 @@ internal fun MonthWorkspaceScreen(
             allowedPurposes = open.allowed,
             onSubmit = { envelope, result -> submit(result) { controller.createEnvelope(envelope); null } },
             onDismiss = { dialog = null },
+            showContext = business != null,
         )
         MonthDialog.Income -> IncomeFormDialog(
             current = controller.dashboard?.income?.amount,

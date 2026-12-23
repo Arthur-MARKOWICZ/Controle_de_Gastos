@@ -97,6 +97,10 @@ function AlertText({ alert }: { alert: InAppAlertDTO }) {
           Conta a vencer na verba {envelope} ({alert.referenceMonth}). Confira o calendário em Assinaturas.
         </>
       );
+    case "MEI_LIMIT":
+      return <>Seu faturamento chegou perto ou passou do limite anual do MEI. Confira na área Negócio.</>;
+    case "DAS_DUE":
+      return <>O DAS de {alert.referenceMonth} ainda não está marcado como pago. Confira na área Negócio.</>;
     default:
       return (
         <>

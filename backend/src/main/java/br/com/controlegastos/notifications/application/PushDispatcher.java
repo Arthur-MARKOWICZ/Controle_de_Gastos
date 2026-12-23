@@ -50,8 +50,8 @@ public class PushDispatcher {
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("category", type.name());
-        payload.put("purpose", envelopePurpose);
-        payload.put("path", "/");
+        if (envelopePurpose != null) payload.put("purpose", envelopePurpose);
+        payload.put("path", type == AlertType.MEI_LIMIT || type == AlertType.DAS_DUE ? "/negocio" : "/");
         int failures = deliver(ownerId, payload);
         if (failures > 0) {
             throw new PushDeliveryException(failures);

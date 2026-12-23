@@ -7,6 +7,9 @@ import styles from "./Verbas.module.css";
 import { useEnvelopes } from "../../hooks/useEnvelopes";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
+import { contextChanger } from "../../lib/envelope-context";
+import { useBusinessProfile } from "../../hooks/useBusinessProfile";
+import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { currentMonthSaoPaulo, formatMonthLabel, parseMonthParam } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
 import { BalanceSummary } from "../BalanceSummary/BalanceSummary";
@@ -81,7 +84,15 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const busy = envelopesBusy || summaryBusy;
   const error = envelopesError || summaryError;
 
-  const source = (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "LIMIT" || envelope.purpose === "FIXED");
+  const { profile } = useBusinessProfile();
+  const [contextChoice, setContextChoice] = useState<ContextChoice>("ALL");
+  const choice = profile ? contextChoice : "ALL";
+  const source = inContext(
+    (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "LIMIT" || envelope.purpose === "FIXED"),
+    choice,
+  );
+  // Sem filtro, os totais somados na tela seguem o modo do dono de cada verba, informado pela API.
+  const countsInTotals = (envelope: EnvelopeDTO) => choice !== "ALL" || envelope.countsInPersonalBudget !== false;
 
   const counts = useMemo(() => {
     const c: Record<PurposeFilter, number> = { ALL: source.length, LIMIT: 0, FIXED: 0 };
@@ -120,7 +131,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
 
   const distribution = useMemo(() => {
     const totals: Record<string, number> = { LIMIT: 0, FIXED: 0 };
-    for (const e of source) totals[e.purpose] += Number(e.baseAmount.amount);
+    for (const e of source.filter(countsInTotals)) totals[e.purpose] += Number(e.baseAmount.amount);
     const total = totals.LIMIT + totals.FIXED;
     return { totals, total };
   }, [source]);
@@ -273,6 +284,8 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               </div>
             )}
 
+            {profile && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
+
             <VerbasFilters
               active={purposeFilter}
               onChangePurpose={setPurposeFilter}
@@ -307,6 +320,9 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   key={p}
                   purpose={p}
                   envelopes={byPurpose[p]}
+                  countsInTotals={countsInTotals}
+                  onChangeContext={contextChanger(client, profile, () =>
+                    Promise.all([refreshEnvelopes(), refreshSummary(), refreshPace()]))}
                   paceById={paceById}
                   onRegisterExpense={(target) => { setFeedback(null); setExpenseTarget(target); }}
                   onManageParticipants={(target) => { setFeedback(null); setParticipantsTarget(target); }}

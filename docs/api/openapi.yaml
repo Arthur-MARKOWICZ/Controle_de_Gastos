@@ -314,6 +314,69 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/EnvelopeResponse"
+  /api/v1/business/profile:
+    get:
+      tags:
+      - business-controller
+      operationId: profile
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BusinessProfileResponse"
+    put:
+      tags:
+      - business-controller
+      operationId: save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessProfileRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BusinessProfileResponse"
+    delete:
+      tags:
+      - business-controller
+      operationId: deactivate
+      responses:
+        "204":
+          description: No Content
+  /api/v1/business/das/{competence}:
+    put:
+      tags:
+      - business-controller
+      operationId: markPaid
+      parameters:
+      - name: competence
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+    delete:
+      tags:
+      - business-controller
+      operationId: unmarkPaid
+      parameters:
+      - name: competence
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
   /api/v1/auth/agent/sessions/{id}/unconfirmed-writes:
     put:
       tags:
@@ -1102,11 +1165,47 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApprovalResponse"
+  /api/v1/business/revenues:
+    get:
+      tags:
+      - business-controller
+      operationId: list_10
+      parameters:
+      - name: year
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BusinessRevenueListResponse"
+    post:
+      tags:
+      - business-controller
+      operationId: register_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessRevenueRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BusinessRevenueResponse"
   /api/v1/auth/register:
     post:
       tags:
       - auth-controller
-      operationId: register_2
+      operationId: register_3
       requestBody:
         content:
           application/json:
@@ -2020,6 +2119,37 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApprovalListResponse"
+  /api/v1/business/revenues/summary:
+    get:
+      tags:
+      - business-controller
+      operationId: summary_2
+      parameters:
+      - name: year
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BusinessSummaryResponse"
+  /api/v1/business/das:
+    get:
+      tags:
+      - business-controller
+      operationId: das
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DasListResponse"
   /api/v1/auth/oauth/{provider}/start:
     get:
       tags:
@@ -2079,7 +2209,7 @@ paths:
     get:
       tags:
       - agent-controller
-      operationId: list_10
+      operationId: list_11
       responses:
         "200":
           description: OK
@@ -2123,7 +2253,7 @@ paths:
     get:
       tags:
       - alert-controller
-      operationId: list_11
+      operationId: list_12
       responses:
         "200":
           description: OK
@@ -2256,6 +2386,21 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/business/revenues/{id}:
+    delete:
+      tags:
+      - business-controller
+      operationId: remove_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
   /api/v1/auth/oauth/{provider}:
     delete:
       tags:
@@ -2329,6 +2474,10 @@ components:
           type: boolean
         billDue:
           type: boolean
+        meiLimit:
+          type: boolean
+        dasDue:
+          type: boolean
     PreferencesResponse:
       type: object
       properties:
@@ -2343,6 +2492,10 @@ components:
         priceIncrease:
           type: boolean
         billDue:
+          type: boolean
+        meiLimit:
+          type: boolean
+        dasDue:
           type: boolean
     JsonNode: {}
     IncomeResponse:
@@ -2518,6 +2671,13 @@ components:
           format: int32
         deadline:
           $ref: "#/components/schemas/DeadlineDTO"
+        context:
+          type: string
+          enum:
+          - PERSONAL
+          - BUSINESS
+        countsInPersonalBudget:
+          type: boolean
     GoalProgressDTO:
       type: object
       properties:
@@ -2543,6 +2703,45 @@ components:
       required:
       - amount
       - currency
+    BusinessProfileRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - MEI
+          - AUTONOMOUS
+        openingDate:
+          type:
+          - string
+          - "null"
+          format: date
+        budgetMode:
+          type:
+          - string
+          - "null"
+          enum:
+          - SEPARATE
+          - COMBINED
+      required:
+      - type
+    BusinessProfileResponse:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - MEI
+          - AUTONOMOUS
+        openingDate:
+          type:
+          - string
+          - "null"
+        budgetMode:
+          type: string
+          enum:
+          - SEPARATE
+          - COMBINED
     UnconfirmedWritesRequest:
       type: object
       properties:
@@ -2927,6 +3126,11 @@ components:
         targetMonth:
           type: string
           pattern: "^(\\d{4}-\\d{2})?$"
+        context:
+          type: string
+          enum:
+          - PERSONAL
+          - BUSINESS
       required:
       - name
       - purpose
@@ -3027,6 +3231,40 @@ components:
           type: string
           enum:
           - BRL
+    BusinessMoney:
+      type: object
+      properties:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+      required:
+      - amount
+      - currency
+    BusinessRevenueRequest:
+      type: object
+      properties:
+        amount:
+          $ref: "#/components/schemas/BusinessMoney"
+        description:
+          type: string
+        receivedOn:
+          type: string
+    BusinessRevenueResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/BusinessMoney"
+        description:
+          type: string
+        receivedOn:
+          type: string
     RegisterRequest:
       type: object
       properties:
@@ -3257,6 +3495,11 @@ components:
         targetMonth:
           type: string
           pattern: "^(\\d{4}-\\d{2})?$"
+        context:
+          type: string
+          enum:
+          - PERSONAL
+          - BUSINESS
       required:
       - version
     CurrentUserResponse:
@@ -3930,6 +4173,55 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovalResponse"
+    BusinessRevenueListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BusinessRevenueResponse"
+    BusinessSummaryResponse:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+        revenue:
+          $ref: "#/components/schemas/BusinessMoney"
+        limit:
+          type: "null"
+          $ref: "#/components/schemas/BusinessMoney"
+        percent:
+          type:
+          - number
+          - "null"
+        remaining:
+          type: "null"
+          $ref: "#/components/schemas/BusinessMoney"
+        law:
+          type:
+          - string
+          - "null"
+        checkedOn:
+          type:
+          - string
+          - "null"
+    DasItem:
+      type: object
+      properties:
+        competence:
+          type: string
+        dueDate:
+          type: string
+        paid:
+          type: boolean
+    DasListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DasItem"
     LoginMethodsResponse:
       type: object
       properties:
@@ -3990,10 +4282,14 @@ components:
         type:
           type: string
         envelopeId:
-          type: string
+          type:
+          - string
+          - "null"
           format: uuid
         envelopeName:
-          type: string
+          type:
+          - string
+          - "null"
         referenceMonth:
           type: string
         createdAt:

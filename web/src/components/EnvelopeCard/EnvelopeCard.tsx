@@ -26,6 +26,8 @@ type Props = {
   onEditTarget?: (envelope: EnvelopeDTO) => void;
   onEditAnnual?: (envelope: EnvelopeDTO) => void;
   onToggleWealthAllocation?: (envelope: EnvelopeDTO) => void;
+  /** Move a verba entre Pessoal e Negócio e recarrega; rejeita se a API recusar. */
+  onChangeContext?: (envelope: EnvelopeDTO) => Promise<void>;
   /** Reinicia a meta de aporte no servidor e recarrega os valores; rejeita se o servidor recusar. */
   onResetGoal?: (envelope: EnvelopeDTO) => Promise<void>;
   /** Mantido por compatibilidade; o estilo do card é único. */
@@ -59,8 +61,10 @@ export function EnvelopeCard({
   onEditTarget,
   onEditAnnual,
   onToggleWealthAllocation,
+  onChangeContext,
   onResetGoal,
 }: Props) {
+  const [contextError, setContextError] = useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetResult, setResetResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -187,6 +191,15 @@ export function EnvelopeCard({
       onClick: () => onToggleWealthAllocation(envelope),
     });
   }
+  if (onChangeContext && isOwner && !envelope.system) {
+    const target = envelope.context === "BUSINESS" ? "Pessoal" : "Negócio";
+    menuItems.push({
+      key: "context",
+      label: `Mover para ${target}`,
+      ariaLabel: `Mover ${envelope.name} para ${target}`,
+      onClick: () => void changeContext(),
+    });
+  }
   if (onArchive && isOwner) {
     menuItems.push({
       key: "archive",
@@ -195,6 +208,19 @@ export function EnvelopeCard({
       danger: true,
       onClick: () => onArchive(envelope),
     });
+  }
+
+  async function changeContext() {
+    setContextError(null);
+    try {
+      await onChangeContext?.(envelope);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "allocation.exceeds_income") {
+        setContextError(`Sem renda disponível para trazer a verba ao orçamento pessoal${e.excess ? ` (faltam ${formatBRL(e.excess)})` : ""}.`);
+      } else {
+        setContextError(e instanceof ApiError && e.detail ? e.detail : "Não foi possível mudar o contexto.");
+      }
+    }
   }
 
   async function confirmReset() {
@@ -316,6 +342,7 @@ export function EnvelopeCard({
         )}
       </div>
 
+      {contextError && <p className={styles.statusText} role="alert">{contextError}</p>}
       {resetResult && (
         <p
           className={styles.statusText}

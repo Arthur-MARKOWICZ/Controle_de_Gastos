@@ -219,6 +219,11 @@ function alertText({ type, envelopeName, referenceMonth }: Alert): string {
       return `Reajuste em uma assinatura da verba ${where}.`;
     case "BILL_DUE":
       return `Conta a vencer na verba ${where}.`;
+    // Avisos do negócio não têm verba (ADR-0048).
+    case "MEI_LIMIT":
+      return "Seu faturamento está perto ou acima do limite anual do MEI.";
+    case "DAS_DUE":
+      return `O DAS de ${referenceMonth} ainda não está marcado como pago.`;
     default:
       return `A verba ${envelopeName} está com saldo negativo em ${referenceMonth}.`;
   }

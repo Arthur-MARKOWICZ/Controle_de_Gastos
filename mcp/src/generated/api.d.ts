@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["profile"];
+        put: operations["save"];
+        post?: never;
+        delete: operations["deactivate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/das/{competence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["markPaid"];
+        post?: never;
+        delete: operations["unmarkPaid"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/agent/sessions/{id}/unconfirmed-writes": {
         parameters: {
             query?: never;
@@ -660,6 +692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/revenues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_10"];
+        put?: never;
+        post: operations["register_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -669,7 +717,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["register_2"];
+        post: operations["register_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1380,6 +1428,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/revenues/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["summary_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/das": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["das"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/{provider}/start": {
         parameters: {
             query?: never;
@@ -1435,7 +1515,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_10"];
+        get: operations["list_11"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1483,7 +1563,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_11"];
+        get: operations["list_12"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1620,6 +1700,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/revenues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_3"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/{provider}": {
         parameters: {
             query?: never;
@@ -1679,6 +1775,8 @@ export interface components {
             reminderTime?: string;
             priceIncrease?: boolean;
             billDue?: boolean;
+            meiLimit?: boolean;
+            dasDue?: boolean;
         };
         PreferencesResponse: {
             dailyReminder?: boolean;
@@ -1687,6 +1785,8 @@ export interface components {
             reminderTime?: string;
             priceIncrease?: boolean;
             billDue?: boolean;
+            meiLimit?: boolean;
+            dasDue?: boolean;
         };
         JsonNode: unknown;
         IncomeResponse: {
@@ -1781,6 +1881,9 @@ export interface components {
             /** Format: int32 */
             pendingApprovalCount?: number;
             deadline?: components["schemas"]["DeadlineDTO"];
+            /** @enum {string} */
+            context?: "PERSONAL" | "BUSINESS";
+            countsInPersonalBudget?: boolean;
         };
         GoalProgressDTO: {
             plannedAmount?: components["schemas"]["MoneyDTO"];
@@ -1793,6 +1896,21 @@ export interface components {
             amount: string;
             /** @enum {string} */
             currency: "BRL";
+        };
+        BusinessProfileRequest: {
+            /** @enum {string} */
+            type: "MEI" | "AUTONOMOUS";
+            /** Format: date */
+            openingDate?: string | null;
+            /** @enum {string|null} */
+            budgetMode?: "SEPARATE" | "COMBINED" | null;
+        };
+        BusinessProfileResponse: {
+            /** @enum {string} */
+            type?: "MEI" | "AUTONOMOUS";
+            openingDate?: string | null;
+            /** @enum {string} */
+            budgetMode?: "SEPARATE" | "COMBINED";
         };
         UnconfirmedWritesRequest: {
             allowed: boolean;
@@ -1986,6 +2104,8 @@ export interface components {
             fundingMode?: "MONTHLY" | "ONE_TIME";
             wealthAllocation?: boolean;
             targetMonth?: string;
+            /** @enum {string} */
+            context?: "PERSONAL" | "BUSINESS";
         };
         RegisterEntryBody: {
             /** @enum {string} */
@@ -2036,6 +2156,23 @@ export interface components {
             amount?: string;
             /** @enum {string} */
             currency?: "BRL";
+        };
+        BusinessMoney: {
+            amount: string;
+            /** @enum {string} */
+            currency: "BRL";
+        };
+        BusinessRevenueRequest: {
+            amount?: components["schemas"]["BusinessMoney"];
+            description?: string;
+            receivedOn?: string;
+        };
+        BusinessRevenueResponse: {
+            /** Format: uuid */
+            id?: string;
+            amount?: components["schemas"]["BusinessMoney"];
+            description?: string;
+            receivedOn?: string;
         };
         RegisterRequest: {
             /** Format: email */
@@ -2136,6 +2273,8 @@ export interface components {
             fundingMode?: "MONTHLY" | "ONE_TIME";
             wealthAllocation?: boolean;
             targetMonth?: string;
+            /** @enum {string} */
+            context?: "PERSONAL" | "BUSINESS";
         };
         CurrentUserResponse: {
             /** Format: uuid */
@@ -2486,6 +2625,27 @@ export interface components {
         ApprovalListResponse: {
             items?: components["schemas"]["ApprovalResponse"][];
         };
+        BusinessRevenueListResponse: {
+            items?: components["schemas"]["BusinessRevenueResponse"][];
+        };
+        BusinessSummaryResponse: {
+            /** Format: int32 */
+            year?: number;
+            revenue?: components["schemas"]["BusinessMoney"];
+            limit?: components["schemas"]["BusinessMoney"];
+            percent?: number | null;
+            remaining?: components["schemas"]["BusinessMoney"];
+            law?: string | null;
+            checkedOn?: string | null;
+        };
+        DasItem: {
+            competence?: string;
+            dueDate?: string;
+            paid?: boolean;
+        };
+        DasListResponse: {
+            items?: components["schemas"]["DasItem"][];
+        };
         LoginMethodsResponse: {
             hasPassword?: boolean;
             linkedProviders?: ("GOOGLE" | "GITHUB")[];
@@ -2518,8 +2678,8 @@ export interface components {
             id?: string;
             type?: string;
             /** Format: uuid */
-            envelopeId?: string;
-            envelopeName?: string;
+            envelopeId?: string | null;
+            envelopeName?: string | null;
             referenceMonth?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -2898,6 +3058,108 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["EnvelopeResponse"];
                 };
+            };
+        };
+    };
+    profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusinessProfileResponse"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusinessProfileResponse"];
+                };
+            };
+        };
+    };
+    deactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competence: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unmarkPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competence: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3860,7 +4122,53 @@ export interface operations {
             };
         };
     };
+    list_10: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusinessRevenueListResponse"];
+                };
+            };
+        };
+    };
     register_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessRevenueRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusinessRevenueResponse"];
+                };
+            };
+        };
+    };
+    register_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -4923,6 +5231,48 @@ export interface operations {
             };
         };
     };
+    summary_2: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusinessSummaryResponse"];
+                };
+            };
+        };
+    };
+    das: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DasListResponse"];
+                };
+            };
+        };
+    };
     start_1: {
         parameters: {
             query?: {
@@ -4988,7 +5338,7 @@ export interface operations {
             };
         };
     };
-    list_10: {
+    list_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -5050,7 +5400,7 @@ export interface operations {
             };
         };
     };
-    list_11: {
+    list_12: {
         parameters: {
             query?: never;
             header?: never;
@@ -5219,6 +5569,26 @@ export interface operations {
             path: {
                 envelopeId: string;
                 userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };

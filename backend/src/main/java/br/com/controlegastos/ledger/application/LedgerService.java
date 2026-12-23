@@ -343,6 +343,12 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
 
     @Transactional(readOnly = true)
     public HistorySummary historySummary(LocalDate from, LocalDate to) {
+        return historySummary(from, to, java.util.Set.of());
+    }
+
+    /** Ignora os gastos das verbas em {@code excluded}. */
+    @Transactional(readOnly = true)
+    public HistorySummary historySummary(LocalDate from, LocalDate to, java.util.Set<UUID> excluded) {
         validateHistoryRange(from, to, 0, 10);
         UUID userId = authentication.currentUserId();
         List<LedgerEntry> expenses = entries.findActiveHistory(userId, from, to);
@@ -356,6 +362,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         Map<br.com.controlegastos.envelopes.domain.EnvelopePurpose, Money> byPurpose =
                 new java.util.EnumMap<>(br.com.controlegastos.envelopes.domain.EnvelopePurpose.class);
         for (LedgerEntry entry : expenses) {
+            if (excluded.contains(entry.envelopeId())) continue;
             Envelope envelope = envelopesById.get(entry.envelopeId());
             if (envelope != null && envelope.wealthAllocation()) {
                 applied = applied.add(entry.amount());

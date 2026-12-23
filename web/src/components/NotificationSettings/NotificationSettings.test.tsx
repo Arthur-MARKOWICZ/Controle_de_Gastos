@@ -152,3 +152,47 @@ describe("NotificationSettings", () => {
     expect(screen.queryByRole("button", { name: "Ativar neste navegador" })).toBeNull();
   });
 });
+
+describe("NotificationSettings: avisos do negócio", () => {
+  const preferences = { ...DEFAULTS, meiLimit: false, dasDue: false };
+
+  function setupBusiness(mei: boolean) {
+    const update = vi.fn().mockImplementation(async (body) => body);
+    const api = {
+      getNotificationPreferences: vi.fn().mockResolvedValue(preferences),
+      updateNotificationPreferences: update,
+      getWebPushPublicKey: vi.fn().mockResolvedValue("CHAVE"),
+      registerWebPushSubscription: vi.fn(),
+      removeWebPushSubscription: vi.fn(),
+    } as unknown as NotificationApi;
+    const push = {
+      support: () => "supported",
+      currentEndpoint: vi.fn().mockResolvedValue(null),
+      subscribe: vi.fn().mockResolvedValue({ endpoint: "https://push.example.com/x", keys: { p256dh: "P", auth: "A" } }),
+      unsubscribe: vi.fn(),
+    } as unknown as PushBrowser;
+    render(<NotificationSettings api={api} push={push} mei={mei} />);
+    return { update };
+  }
+
+  it("sem perfil MEI os dois avisos não aparecem", async () => {
+    setupBusiness(false);
+
+    await screen.findByRole("checkbox", { name: /Lembrete diário/i });
+    expect(screen.queryByRole("checkbox", { name: /limite do MEI/i })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /DAS/ })).toBeNull();
+  });
+
+  it.each([
+    [/limite do MEI/i, "meiLimit"],
+    [/DAS/, "dasDue"],
+  ] as const)("o aviso %s começa desligado e pode ser ligado", async (name, field) => {
+    const { update } = setupBusiness(true);
+    const toggle = (await screen.findByRole("checkbox", { name })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ ...preferences, [field]: true }));
+  });
+});

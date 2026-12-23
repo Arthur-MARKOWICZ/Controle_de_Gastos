@@ -255,3 +255,52 @@ describe("VerbasPage", () => {
     expect(await screen.findByText("Lançamento desfeito.")).toBeDefined();
   });
 });
+
+const businessState = vi.hoisted(() => ({ profile: null as null | { type: "MEI"; budgetMode: "SEPARATE" } }));
+
+vi.mock("../../hooks/useBusinessProfile", () => ({
+  useBusinessProfile: () => ({ profile: businessState.profile, loading: false }),
+}));
+
+describe("VerbasPage: filtro Pessoal/Negócio", () => {
+  afterEach(() => {
+    businessState.profile = null;
+  });
+
+  it("sem perfil não há filtro", () => {
+    renderPage();
+
+    expect(screen.queryByRole("tab", { name: /Negócio/ })).toBeNull();
+  });
+
+  it("com perfil filtra as verbas pelo contexto", () => {
+    businessState.profile = { type: "MEI", budgetMode: "SEPARATE" };
+    ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
+      ...e, context: e.id === "1" ? "BUSINESS" : "PERSONAL",
+    }));
+    renderPage();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Negócio/ }));
+
+    expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
+    expect(screen.queryByRole("progressbar", { name: "Progresso de Aluguel" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Pessoal/ }));
+    expect(screen.queryByRole("progressbar", { name: "Progresso de Combustível" })).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Progresso de Aluguel" })).toBeDefined();
+  });
+});
+
+describe("VerbasPage: totais seguem o modo do dono", () => {
+  it("participante sem perfil não soma a verba que a API marca como fora do orçamento pessoal", () => {
+    ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
+      ...e, role: "PARTICIPANT", context: e.id === "1" ? "BUSINESS" : "PERSONAL", countsInPersonalBudget: e.id !== "1",
+    }));
+    renderPage();
+
+    const limit = screen.getByRole("region", { name: /Limite de gasto/ });
+    // Só "Lazer" (300,00) entra; "Combustível" (400,00) continua listada.
+    expect(limit.textContent).toMatch(/de R\$\s*300,00 · 2 verbas/);
+    expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
+  });
+});

@@ -7,6 +7,9 @@ import styles from "./Dashboard.module.css";
 import { useEnvelopes } from "../../hooks/useEnvelopes";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
+import { contextChanger } from "../../lib/envelope-context";
+import { useBusinessProfile } from "../../hooks/useBusinessProfile";
+import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { useIncome, useIncomeHistory } from "../../hooks/useIncome";
 import { currentMonthSaoPaulo, formatDateLabel, formatMonthLabel, parseMonthParam } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
@@ -184,7 +187,16 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   }
 
   const balanceEnvelopes = useMemo(() => summary?.envelopes ?? [], [summary]);
-  const priorityEnvelopes = useMemo(() => prioritizeEnvelopes(balanceEnvelopes), [balanceEnvelopes]);
+  const { profile } = useBusinessProfile();
+  const [contextChoice, setContextChoice] = useState<ContextChoice>("ALL");
+  const choice = profile ? contextChoice : "ALL";
+  const priorityEnvelopes = useMemo(() => prioritizeEnvelopes(inContext(balanceEnvelopes, choice)), [balanceEnvelopes, choice]);
+  // O fechamento compara a soma das bases com a renda: verba do negócio separada não entra.
+  const closingEnvelopes = useMemo(
+    () => balanceEnvelopes.filter((envelope) => envelope.countsInPersonalBudget !== false),
+    [balanceEnvelopes],
+  );
+  const paces = Object.values(paceById).filter((pace) => priorityEnvelopes.some((envelope) => envelope.id === pace.envelopeId));
 
   const expenseKind = expenseTarget
     && expenseTarget.role === "OWNER"
@@ -289,7 +301,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
             <PersistentAlerts client={api} refreshKey={alertsRefreshKey} />
             <MonthClosingGate
               client={api}
-              envelopes={balanceEnvelopes}
+              envelopes={closingEnvelopes}
               onSettled={() => {
                 setAlertsRefreshKey((key) => key + 1);
                 void refreshEnvelopes();
@@ -315,7 +327,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               onConfigureIncome={() => { clearFeedback(); setShowIncomeForm(true); }}
               onManageExtraIncome={() => { clearFeedback(); setShowExtraIncome(true); }}
             />
-            {Object.keys(paceById).length > 0 && (
+            {paces.length > 0 && (
               <section className={styles.panel} aria-label="Ritmo das verbas de limite">
                 <div className={styles.panelHeader}>
                   <div>
@@ -324,7 +336,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                   </div>
                 </div>
                 <ul className={styles.envelopeList}>
-                  {Object.values(paceById).map((pace) => (
+                  {paces.map((pace) => (
                     <li key={pace.envelopeId}>
                       <strong>{pace.name}</strong>
                       {" — "}
@@ -351,12 +363,15 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               <div><h2 id="verbas-titulo">Verbas prioritárias</h2><p>Negativas e mais próximas do limite primeiro</p></div>
               <Link href={`/verbas?month=${month}`}>Ver todas →</Link>
             </div>
+            {profile && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
             {loading ? (
               <div role="status" aria-busy="true" className={styles.loadingState}>
                 <div className={styles.skeleton} />
                 <div className={styles.skeleton} />
               </div>
-            ) : !summary ? null : priorityEnvelopes.length === 0 ? (
+            ) : !summary ? null : balanceEnvelopes.length > 0 && priorityEnvelopes.length === 0 ? (
+              <p className={styles.listState}>Nenhuma verba neste filtro.</p>
+            ) : priorityEnvelopes.length === 0 ? (
               <div className={styles.emptyState}>
                 <p>Nenhuma verba neste mês — crie a primeira para começar a reservar.</p>
                 <Button onClick={() => { clearFeedback(); setShowNewEnvelope(true); }}>Criar primeira verba</Button>
@@ -375,6 +390,8 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                     onManageRecurring={(target) => { clearFeedback(); setRecurringTarget(target); }}
                     onArchive={(target) => { clearFeedback(); setPendingArchive(target); }}
                     onResetGoal={resetGoal}
+                    onChangeContext={contextChanger(client, profile, () =>
+                      Promise.all([refreshEnvelopes(), refreshSummary(), refreshPace()]))}
                   />
                 ))}
               </ul>

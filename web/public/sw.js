@@ -28,6 +28,10 @@ function messageFor(payload) {
       return "Reajuste em uma assinatura";
     case "BILL_DUE":
       return "Você tem uma conta a vencer";
+    case "MEI_LIMIT":
+      return "Faturamento perto do limite do MEI";
+    case "DAS_DUE":
+      return "Lembrete do DAS do MEI";
     default:
       return "Você tem um novo aviso";
   }

@@ -5,6 +5,25 @@ export type EnvelopePurpose = "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "A
 export type AnnualExpenseDTO = { annualAmount: MoneyDTO; dueMonth: number; dueDay: number; fundingMode: "MONTHLY" | "ONE_TIME" };
 export type GoalProgressDTO = { plannedAmount: MoneyDTO; contributedAmount: MoneyDTO; remainingAmount: MoneyDTO; percent: number };
 
+export type EnvelopeContext = "PERSONAL" | "BUSINESS";
+
+/** Perfil de negócio, receitas e DAS (ADR-0048). */
+export type BusinessType = "MEI" | "AUTONOMOUS";
+export type BudgetMode = "SEPARATE" | "COMBINED";
+export type BusinessProfileDTO = { type: BusinessType; openingDate: string | null; budgetMode: BudgetMode };
+export type BusinessRevenueDTO = { id: string; amount: MoneyDTO; description: string; receivedOn: string };
+export type BusinessRevenueRequest = Omit<BusinessRevenueDTO, "id">;
+export type BusinessSummaryDTO = {
+  year: number;
+  revenue: MoneyDTO;
+  limit: MoneyDTO | null;
+  percent: number | null;
+  remaining: MoneyDTO | null;
+  law: string | null;
+  checkedOn: string | null;
+};
+export type DasDTO = { competence: string; dueDate: string; paid: boolean };
+
 export type EnvelopeDTO = {
   id: string;
   ownerId: string;
@@ -30,6 +49,10 @@ export type EnvelopeDTO = {
   createdAt: string;
   archivedAt: string | null;
   version: number;
+  /** Verba pessoal ou do negócio (ADR-0048); ausente equivale a pessoal. */
+  context?: EnvelopeContext;
+  /** Falso para verba do negócio que o dono mantém separada; calculado pela API. */
+  countsInPersonalBudget?: boolean;
   /** Prazo da meta de acumulação, calculado pela API; ausente sem prazo. */
   deadline?: SavingsDeadlineDTO | null;
 };
@@ -71,10 +94,12 @@ export type CreateEnvelopeRequest = {
   dueDay?: number;
   fundingMode?: "MONTHLY" | "ONE_TIME";
   wealthAllocation?: boolean;
+  context?: EnvelopeContext;
 };
 
 export type UpdateEnvelopeRequest = {
   version: number;
+  context?: EnvelopeContext;
   name?: string;
   baseAmount?: MoneyDTO;
   purpose?: EnvelopePurpose;
@@ -124,9 +149,11 @@ export type HistoryFilters = { q?: string; envelopeId?: string; author?: History
 
 export type InAppAlertDTO = {
   id: string;
-  type: "NEGATIVE_BALANCE" | "SHARED_EXPENSE" | "EXPENSE_PENDING_APPROVAL" | "PRICE_INCREASE" | "BILL_DUE";
-  envelopeId: string;
-  envelopeName: string;
+  type: "NEGATIVE_BALANCE" | "SHARED_EXPENSE" | "EXPENSE_PENDING_APPROVAL" | "PRICE_INCREASE" | "BILL_DUE"
+    | "MEI_LIMIT" | "DAS_DUE";
+  /** Nulos nos avisos do negócio. */
+  envelopeId: string | null;
+  envelopeName: string | null;
   referenceMonth: string;
   createdAt: string;
 };
@@ -140,6 +167,8 @@ export type NotificationPreferencesDTO = {
   sharedExpense: boolean;
   priceIncrease: boolean;
   billDue: boolean;
+  meiLimit?: boolean;
+  dasDue?: boolean;
   reminderTime: string;
 };
 
@@ -694,7 +723,37 @@ export function createApiClient(authClient: AuthClient) {
       .request(`${investments}/${path}/${encodeURIComponent(id)}`, { method: "DELETE" })
       .then(handleResponse<void>);
 
+  const business = "/api/v1/business";
+  const sendJson = (method: string, body: unknown) => ({
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
   return {
+    /** Nulo sem perfil ativo (404). */
+    getBusinessProfile(): Promise<BusinessProfileDTO | null> {
+      return authClient.request(`${business}/profile`).then((response) =>
+        response.status === 404 ? null : handleResponse<BusinessProfileDTO>(response));
+    },
+    saveBusinessProfile(body: BusinessProfileDTO): Promise<BusinessProfileDTO> {
+      return authClient.request(`${business}/profile`, sendJson("PUT", body)).then(handleResponse<BusinessProfileDTO>);
+    },
+    deleteBusinessProfile: () =>
+      authClient.request(`${business}/profile`, { method: "DELETE" }).then(handleResponse<void>),
+    listBusinessRevenues: (year: number) =>
+      authClient.request(`${business}/revenues?year=${year}`).then(handleResponse<{ items: BusinessRevenueDTO[] }>),
+    createBusinessRevenue: (body: BusinessRevenueRequest) =>
+      authClient.request(`${business}/revenues`, sendJson("POST", body)).then(handleResponse<BusinessRevenueDTO>),
+    deleteBusinessRevenue: (id: string) =>
+      authClient.request(`${business}/revenues/${encodeURIComponent(id)}`, { method: "DELETE" }).then(handleResponse<void>),
+    getBusinessSummary: (year: number) =>
+      authClient.request(`${business}/revenues/summary?year=${year}`).then(handleResponse<BusinessSummaryDTO>),
+    listDas: () => authClient.request(`${business}/das`).then(handleResponse<{ items: DasDTO[] }>),
+    setDasPaid: (competence: string, paid: boolean) =>
+      authClient
+        .request(`${business}/das/${encodeURIComponent(competence)}`, { method: paid ? "PUT" : "DELETE" })
+        .then(handleResponse<void>),
     previewStatementImport(file: File, source: StatementSource): Promise<{ lines: ImportPreviewLineDTO[] }> {
       const body = new FormData();
       body.set("file", file);

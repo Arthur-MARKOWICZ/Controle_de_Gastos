@@ -436,3 +436,34 @@ describe("Dashboard", () => {
     noteState.month = null;
   });
 });
+
+const businessState = vi.hoisted(() => ({ profile: null as null | { type: "MEI"; budgetMode: "SEPARATE" } }));
+
+vi.mock("../../hooks/useBusinessProfile", () => ({
+  useBusinessProfile: () => ({ profile: businessState.profile, loading: false }),
+}));
+
+describe("Dashboard: filtro Pessoal/Negócio", () => {
+  afterEach(() => {
+    businessState.profile = null;
+  });
+
+  it("sem perfil não há filtro", () => {
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect(screen.queryByRole("tab", { name: /Negócio/ })).toBeNull();
+  });
+
+  it("com perfil filtra a visão geral pelo contexto", () => {
+    businessState.profile = { type: "MEI", budgetMode: "SEPARATE" };
+    ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
+      ...e, context: e.name === "Combustível" ? "BUSINESS" : "PERSONAL",
+    }));
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Negócio/ }));
+
+    expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
+    expect(screen.queryByRole("progressbar", { name: "Progresso de Investimentos" })).toBeNull();
+  });
+});
