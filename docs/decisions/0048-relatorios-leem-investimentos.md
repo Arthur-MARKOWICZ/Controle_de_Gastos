@@ -1,4 +1,4 @@
-# ADR-0047: Relatórios passam a ler investimentos
+# ADR-0048: Relatórios passam a ler investimentos
 
 ## Status
 

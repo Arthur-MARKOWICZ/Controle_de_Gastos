@@ -19,7 +19,7 @@ class ModularityTest {
         MODULES.verify();
     }
 
-    /** ADR-0034 e ADR-0047: investimentos só conhece dinheiro e identidade; só relatórios o lê. */
+    /** ADR-0034 e ADR-0048: investimentos só conhece dinheiro e identidade; só relatórios o lê. */
     @Test
     void investmentsIsIsolatedFromTheBudget() {
         ApplicationModule investments = MODULES.getModuleByName("investments").orElseThrow();

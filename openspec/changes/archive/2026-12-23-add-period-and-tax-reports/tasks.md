@@ -4,7 +4,7 @@ Comece cada tarefa de regra pelo teste falhando (TDD), com dados sintéticos.
 
 ## 1. Arquitetura
 
-- [x] 1.1 Escrever o ADR-0047 (reporting lê investments, emenda o ADR-0034) e verificar o link nos dois ADRs
+- [x] 1.1 Escrever o ADR-0048 (reporting lê investments, emenda o ADR-0034) e verificar o link nos dois ADRs
 - [x] 1.2 Expor a leitura nomeada em `investments` e ajustar `ModularityTest`; verificar que ele passa e que só `reporting` depende de `investments`
 
 ## 2. Documento e formatos

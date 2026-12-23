@@ -30,6 +30,6 @@ Nenhuma.
 ## Impact
 
 - Backend: módulo `reporting` passa a consultar `income` e `investments`; dois endpoints novos; dependência nova para gerar PDF.
-- ADRs: novo ADR-0047, que emenda o ADR-0034 (hoje nenhum módulo do orçamento depende de `investments`). Restringem a mudança: ADR-0028 (consumo x alocação), ADR-0041 (dependente fora dos relatórios) e ADR-0043 (ponto premium).
+- ADRs: novo ADR-0048, que emenda o ADR-0034 (hoje nenhum módulo do orçamento depende de `investments`). Restringem a mudança: ADR-0028 (consumo x alocação), ADR-0041 (dependente fora dos relatórios) e ADR-0043 (ponto premium).
 - Contrato: `docs/api/openapi.yaml` e tipos gerados.
 - Sem tabela, migração, cache ou fila.

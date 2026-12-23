@@ -13,7 +13,7 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Leitura das posições do titular autenticado, consumida só pelos relatórios (ADR-0047). */
+/** Leitura das posições do titular autenticado, consumida só pelos relatórios (ADR-0048). */
 @Service
 @NamedInterface("positions")
 public class InvestmentPositionsQuery {

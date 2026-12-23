@@ -12,7 +12,7 @@
 
 ## Decisions
 
-- **ADR-0047: `reporting` passa a ler `investments`** por uma interface nomeada só de leitura. `investments` segue sem depender de ninguém além de `identity` e `shared`, e nenhum outro módulo depende dele. Alternativas: relatório de IR dentro de `investments` (exigiria `investments` → `income`, pior) ou montar o arquivo no cliente (duas implementações e regra fora da API).
+- **ADR-0048: `reporting` passa a ler `investments`** por uma interface nomeada só de leitura. `investments` segue sem depender de ninguém além de `identity` e `shared`, e nenhum outro módulo depende dele. Alternativas: relatório de IR dentro de `investments` (exigiria `investments` → `income`, pior) ou montar o arquivo no cliente (duas implementações e regra fora da API).
 - **Leitura de investimentos:** a interface devolve lotes e CDBs do usuário autenticado e o valor estimado do CDB numa data dada, reutilizando `CdbPosition.estimatedValue(date, rates)`. Nada de cotação.
 - **Renda:** `IncomeQuery.findEffective(userId, mês)` mais as rendas extras ativas; sem consulta nova no `ledger` além de `activeEntries` desde o mês anterior ao intervalo.
 - **Documento com seções:** `ReportDocument` passa a ter título, aviso opcional e uma lista de tabelas (abas no XLSX, blocos no PDF). Células são texto ou número (`BigDecimal`/inteiro). Os três relatórios atuais viram um documento de uma tabela; o CSV continua igual, com vírgula decimal.
