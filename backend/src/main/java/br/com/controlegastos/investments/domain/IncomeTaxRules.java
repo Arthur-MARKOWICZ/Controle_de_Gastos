@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Estimativa de IOF e IR (ADR-0044). Tabelas e datas de corte ficam no código:
+ * Estimativa de IOF e IR (ADR-0047). Tabelas e datas de corte ficam no código:
  * Lei 11.033/2004, Decreto 6.306/2007 (anexo), Lei 15.588/2026, LC 224/2025 e Lei 15.270/2025.
  */
 public final class IncomeTaxRules {

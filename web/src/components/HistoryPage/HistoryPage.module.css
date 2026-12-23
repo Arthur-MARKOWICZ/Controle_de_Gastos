@@ -4,6 +4,24 @@
   gap: 1.25rem;
 }
 
+.importLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9375rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.importLink:hover {
+  border-color: var(--accent);
+}
+
 .periodChips {
   display: flex;
   flex-wrap: wrap;

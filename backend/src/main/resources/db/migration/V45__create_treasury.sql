@@ -1,4 +1,4 @@
--- Tesouro Direto (ADR-0044). treasury_price guarda só o último preço de resgate de cada
+-- Tesouro Direto (ADR-0047). treasury_price guarda só o último preço de resgate de cada
 -- título (dado público) e é o catálogo do cadastro. Posições nunca entram em logs.
 CREATE TABLE treasury_price (
     type VARCHAR(8) NOT NULL CHECK (type IN ('PREFIXED', 'SELIC', 'IPCA')),

@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/agent/sessions/{id}/unconfirmed-writes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setUnconfirmedWrites"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscriptions/suggestions/dismiss": {
         parameters: {
             query?: never;
@@ -462,6 +478,38 @@ export interface paths {
         get: operations["list_5"];
         put?: never;
         post: operations["register_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1396,6 +1444,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/agent/sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/agent/pairings/{userCode}": {
         parameters: {
             query?: never;
@@ -1730,6 +1794,9 @@ export interface components {
             /** @enum {string} */
             currency: "BRL";
         };
+        UnconfirmedWritesRequest: {
+            allowed: boolean;
+        };
         ConfirmationResponse: {
             /** Format: uuid */
             id?: string;
@@ -1870,6 +1937,39 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             targetJustReached?: boolean;
+        };
+        ConfirmLine: {
+            fingerprint?: string;
+            /** Format: date */
+            occurredAt?: string;
+            amount?: string;
+            description?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+        };
+        ConfirmRequest: {
+            lines?: components["schemas"]["ConfirmLine"][];
+        };
+        ImportResult: {
+            /** Format: int32 */
+            created?: number;
+            /** Format: int32 */
+            skipped?: number;
+        };
+        PreviewLineResponse: {
+            fingerprint?: string;
+            /** Format: date */
+            occurredAt?: string | null;
+            amount?: string | null;
+            description?: string;
+            /** Format: uuid */
+            envelopeId?: string;
+            /** @enum {string} */
+            status?: "NEW" | "ALREADY_IMPORTED" | "POSSIBLE_DUPLICATE" | "IGNORED" | "REJECTED";
+            reason?: string | null;
+        };
+        PreviewResponse: {
+            lines?: components["schemas"]["PreviewLineResponse"][];
         };
         CreateEnvelopeBody: {
             name: string;
@@ -2398,6 +2498,10 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             lastUsedAt?: string;
+            unconfirmedWrites?: boolean;
+        };
+        CurrentAgentSessionResponse: {
+            unconfirmedWrites?: boolean;
         };
         PairingRequestResponse: {
             label?: string;
@@ -2794,6 +2898,30 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["EnvelopeResponse"];
                 };
+            };
+        };
+    };
+    setUnconfirmedWrites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnconfirmedWritesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3359,6 +3487,59 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EntryResponse"];
+                };
+            };
+        };
+    };
+    confirmImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query: {
+                source: "STATEMENT" | "CARD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviewResponse"];
                 };
             };
         };
@@ -4823,6 +5004,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AgentSessionResponse"][];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CurrentAgentSessionResponse"];
                 };
             };
         };

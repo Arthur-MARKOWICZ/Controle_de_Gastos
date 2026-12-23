@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -108,23 +109,45 @@ public class SessionService {
     public List<AgentSession> listAgentSessions(UUID userId) {
         return sessions.findActiveByUserIdAndClientKind(userId, SessionClientKind.MCP, clock.instant()).stream()
                 .map(session -> new AgentSession(
-                        session.id(), session.clientLabel(), session.createdAt(), session.lastUsedAt()))
+                        session.id(), session.clientLabel(), session.createdAt(), session.lastUsedAt(),
+                        session.unconfirmedWrites()))
                 .toList();
     }
 
     /** Revoga a sessão MCP ativa do titular; devolve false para inexistente, de terceiro ou de outro tipo. */
     @Transactional
     public boolean revokeAgentSession(UUID userId, UUID sessionId) {
+        return activeAgentSession(userId, sessionId)
+                .map(session -> {
+                    session.revoke(clock.instant(), "AGENT_REVOKED");
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /** Liga ou desliga a escrita sem confirmação; mesmas condições de {@link #revokeAgentSession}. */
+    @Transactional
+    public boolean setUnconfirmedWrites(UUID userId, UUID sessionId, boolean allowed) {
+        return activeAgentSession(userId, sessionId)
+                .map(session -> {
+                    session.allowUnconfirmedWrites(allowed);
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /** Só sessões MCP recebem a permissão, então as demais respondem sempre false. */
+    @Transactional(readOnly = true)
+    public boolean unconfirmedWrites(UUID sessionId) {
+        return sessions.findById(sessionId).map(AuthSession::unconfirmedWrites).orElse(false);
+    }
+
+    private Optional<AuthSession> activeAgentSession(UUID userId, UUID sessionId) {
         Instant now = clock.instant();
         return sessions.findLockedById(sessionId)
                 .filter(session -> session.userId().equals(userId)
                         && session.clientKind() == SessionClientKind.MCP
-                        && session.isActiveAt(now))
-                .map(session -> {
-                    session.revoke(now, "AGENT_REVOKED");
-                    return true;
-                })
-                .orElse(false);
+                        && session.isActiveAt(now));
     }
 
     @Transactional
@@ -190,7 +213,8 @@ public class SessionService {
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
-    public record AgentSession(UUID id, String label, Instant createdAt, Instant lastUsedAt) {
+    public record AgentSession(
+            UUID id, String label, Instant createdAt, Instant lastUsedAt, boolean unconfirmedWrites) {
     }
 
     public record AuthenticatedSession(String accessToken, long expiresIn, String refreshToken) {

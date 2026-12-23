@@ -1,4 +1,4 @@
--- Proventos lançados à mão (ADR-0044). Não geram receita no orçamento; nunca entram em logs.
+-- Proventos lançados à mão (ADR-0047). Não geram receita no orçamento; nunca entram em logs.
 CREATE TABLE investment_income (
     id UUID PRIMARY KEY,
     owner_id UUID NOT NULL REFERENCES user_account(id),

@@ -29,6 +29,8 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     location /api/ {
+        # Importação de extrato (ADR-0044): o corpo nunca vai para arquivo temporário (>= client_max_body_size).
+        client_body_buffer_size 1m;
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

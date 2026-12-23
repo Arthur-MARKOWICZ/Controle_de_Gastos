@@ -6,6 +6,9 @@ import {
   ControleGastosApiClient,
   TemporaryApiError,
   type EnvelopePurpose,
+  type ExtraIncome,
+  type HistoryExpense,
+  type Money,
 } from "./api-client.js";
 
 const moneySchema = z.object({
@@ -32,6 +35,137 @@ const monthSchema = z
   .optional()
   .describe("Mês YYYY-MM; padrão = mês corrente na API");
 
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+const pageSchema = z.number().int().min(0).optional();
+
+const sizeSchema = z.number().int().min(1).max(100).default(20);
+
+const CONFIRMATION_TIMEOUT_MS = 5 * 60_000;
+
+const SUMMARY_URI = "controle-gastos://resumo-do-mes";
+
+/** Recusa decidida pelo próprio MCP, antes de qualquer escrita. */
+class ToolError extends Error {
+  constructor(
+    readonly code: "ACTION_CANCELLED" | "CONFIRMATION_UNAVAILABLE" | "TARGET_NOT_FOUND",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type CallContext = { signal: AbortSignal; requestId: string | number };
+
+/**
+ * Única porta de toda escrita. O app pergunta à pessoa; se não souber perguntar,
+ * só a permissão ligada na tela web (e nunca um argumento do modelo) libera.
+ */
+async function confirmWrite(
+  server: McpServer,
+  client: ControleGastosApiClient,
+  summary: string,
+  { signal, requestId }: CallContext,
+): Promise<void> {
+  if (server.server.getClientCapabilities()?.elicitation?.form) {
+    const answer = await server.server
+      .elicitInput(
+        {
+          message: summary,
+          requestedSchema: {
+            type: "object",
+            properties: { confirm: { type: "boolean", title: "Confirmar" } },
+            required: ["confirm"],
+          },
+        },
+        { timeout: CONFIRMATION_TIMEOUT_MS, signal, relatedRequestId: requestId },
+      )
+      .catch(() => undefined);
+    if (answer?.action !== "accept" || answer.content?.confirm !== true) {
+      throw new ToolError("ACTION_CANCELLED", "Ação cancelada: a pessoa não confirmou. Nada foi alterado.");
+    }
+  } else {
+    await requirePermission(client);
+  }
+  assertNotAborted(signal);
+}
+
+/** O app desistiu da chamada: um aceite ou permissão que chega depois não grava. */
+function assertNotAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new ToolError("ACTION_CANCELLED", "Ação cancelada: o app interrompeu a chamada. Nada foi alterado.");
+  }
+}
+
+async function requirePermission(client: ControleGastosApiClient): Promise<void> {
+  const allowed = await client.mayWriteUnconfirmed().catch((error: unknown) => {
+    if (error instanceof AuthRequiredError) throw error;
+    return false;
+  });
+  if (!allowed) {
+    throw new ToolError(
+      "CONFIRMATION_UNAVAILABLE",
+      "Este app não pede confirmação, então nada foi alterado. Para liberar, a pessoa abre a tela Agentes de IA (/conta/agentes) no app web e liga “Permitir escrita e exclusão sem confirmação” neste agente.",
+    );
+  }
+}
+
+/**
+ * Todo texto vindo de fora entra na pergunta por aqui: entre aspas e sem quebras de linha nem
+ * controles bidirecionais, para não forjar nem reordenar o que a pessoa lê.
+ */
+function literal(value: unknown): string {
+  return JSON.stringify((value as Money | null)?.amount ?? value ?? null).replace(
+    /[\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16)}`,
+  );
+}
+
+/** Campos informados, para o resumo; com `current`, mostra o valor de antes. */
+function describeFields(fields: Record<string, unknown>, current?: Record<string, unknown>): string {
+  return Object.entries(fields)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) =>
+      current ? `${key}: de ${literal(current[key])} para ${literal(value)}` : `${key}: ${literal(value)}`,
+    )
+    .join(", ");
+}
+
+function quoted(description: string | null | undefined): string {
+  return description ? ` (${literal(description)})` : "";
+}
+
+/** Não há GET de um lançamento: procura no histórico do dia, página a página. */
+async function findExpense(client: ControleGastosApiClient, id: string, date: string): Promise<HistoryExpense> {
+  for (let page = 0; ; page++) {
+    const result = (await client.listExpenses({ from: date, to: date, page, size: 100 })) as {
+      items: HistoryExpense[];
+      hasNext: boolean;
+    };
+    const found = result.items.find((item) => item.entry.id === id);
+    if (found) return found;
+    if (!result.hasNext) {
+      throw new ToolError("TARGET_NOT_FOUND", `Gasto não encontrado em ${date}. Nada foi alterado.`);
+    }
+  }
+}
+
+type CurrentEnvelope = Record<string, unknown> & { name: string; annualExpense?: Record<string, unknown> };
+
+async function envelopeName(client: ControleGastosApiClient, id: string): Promise<string> {
+  return literal(((await client.getEnvelope(id)) as CurrentEnvelope).name);
+}
+
+/** Renda ainda não informada responde 404 e não impede a primeira definição. */
+async function currentIncome(client: ControleGastosApiClient): Promise<string> {
+  try {
+    return ((await client.getIncome()) as { amount: string }).amount;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return "não informada";
+    throw error;
+  }
+}
+
 function textResult(data: unknown) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
@@ -39,6 +173,12 @@ function textResult(data: unknown) {
 }
 
 function errorResult(error: unknown) {
+  if (error instanceof ToolError) {
+    return {
+      content: [{ type: "text" as const, text: JSON.stringify({ code: error.code, message: error.message }, null, 2) }],
+      isError: true as const,
+    };
+  }
   if (error instanceof AuthRequiredError) {
     return {
       content: [
@@ -110,6 +250,22 @@ export const MCP_TOOL_NAMES = [
   "list_envelope_expenses",
   "get_ledger_summary",
   "register_expense",
+  "update_expense",
+  "delete_expense",
+  "register_contribution",
+  "update_income",
+  "register_extra_income",
+  "delete_extra_income",
+  "get_period_summary",
+  "get_timeline",
+  "get_expense_suggestions",
+  "list_recurring_entries",
+  "list_pending_recurring",
+  "list_subscriptions",
+  "get_income",
+  "list_extra_income",
+  "get_investment_summary",
+  "list_alerts",
 ] as const;
 
 export function createMcpServer(client: ControleGastosApiClient): McpServer {
@@ -275,8 +431,9 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
         ),
       },
     },
-    async (input) => {
+    async (input, extra) => {
       try {
+        await confirmWrite(server, client, `Criar verba: ${describeFields(input)}`, extra);
         return textResult(
           await client.createEnvelope({
             name: input.name,
@@ -316,9 +473,14 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
         wealthAllocation: z.boolean().optional(),
       },
     },
-    async (input) => {
+    async (input, extra) => {
       try {
         const { id, ...body } = input;
+        const { version: _version, ...changes } = body;
+        const current = (await client.getEnvelope(id)) as CurrentEnvelope;
+        // Os dados de gasto anual vêm aninhados na API; a edição os recebe soltos.
+        const summary = `Editar verba ${literal(current.name)}: ${describeFields(changes, { ...current, ...current.annualExpense })}`;
+        await confirmWrite(server, client, summary, extra);
         return textResult(
           await client.updateEnvelope(id, {
             version: body.version,
@@ -330,29 +492,9 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
             dueMonth: body.dueMonth,
             dueDay: body.dueDay,
             fundingMode: body.fundingMode,
+            wealthAllocation: body.wealthAllocation,
           }),
         );
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
-  );
-
-  server.registerTool(
-    "list_expenses",
-    {
-      title: "Listar gastos",
-      description: "Lista gastos no intervalo [from, to] (datas YYYY-MM-DD).",
-      inputSchema: {
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        page: z.number().int().min(0).optional(),
-        size: z.number().int().min(1).max(100).optional(),
-      },
-    },
-    async (input) => {
-      try {
-        return textResult(await client.listExpenses(input));
       } catch (error) {
         return errorResult(error);
       }
@@ -367,8 +509,8 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
       inputSchema: {
         envelopeId: uuidSchema,
         month: monthSchema,
-        page: z.number().int().min(0).optional(),
-        size: z.number().int().min(1).max(100).optional(),
+        page: pageSchema,
+        size: sizeSchema,
       },
     },
     async (input) => {
@@ -405,36 +547,220 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     },
   );
 
-  server.registerTool(
-    "register_expense",
-    {
-      title: "Registrar gasto",
-      description:
-        "Registra um gasto (EXPENSE) em uma verba. Não altera nem exclui lançamentos existentes.",
-      inputSchema: {
-        envelopeId: uuidSchema,
-        amount: moneySchema,
-        occurredAt: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .describe("Data do gasto YYYY-MM-DD"),
-        description: z.string().max(140).optional(),
-      },
-    },
-    async (input) => {
+  const tool = <S extends z.ZodRawShape>(
+    name: (typeof MCP_TOOL_NAMES)[number],
+    title: string,
+    description: string,
+    inputSchema: S,
+    run: (input: z.objectOutputType<S, z.ZodTypeAny>, context: CallContext) => Promise<unknown>,
+  ) => {
+    const handler = async (input: z.objectOutputType<S, z.ZodTypeAny>, context: CallContext) => {
       try {
-        return textResult(
-          await client.registerExpense(input.envelopeId, {
-            amount: input.amount,
-            occurredAt: input.occurredAt,
-            description: input.description,
-          }),
-        );
+        return textResult(await run(input, context));
       } catch (error) {
         return errorResult(error);
       }
+    };
+    // O tipo condicional do SDK não resolve com o shape genérico.
+    server.registerTool(name, { title, description, inputSchema: inputSchema as z.ZodRawShape }, handler as never);
+  };
+
+  const entryShape = {
+    envelopeId: uuidSchema,
+    amount: moneySchema,
+    occurredAt: dateSchema.describe("Data do lançamento YYYY-MM-DD"),
+    description: z.string().max(140).optional(),
+  };
+
+  for (const [name, kind, noun, register] of [
+    ["register_expense", "EXPENSE", "gasto", client.registerExpense.bind(client)],
+    ["register_contribution", "CONTRIBUTION", "aporte", client.registerContribution.bind(client)],
+  ] as const) {
+    tool(
+      name,
+      `Registrar ${noun}`,
+      `Registra um ${noun} (${kind}) em uma verba, após a confirmação da pessoa.`,
+      entryShape,
+      async ({ envelopeId, ...entry }, context) => {
+        const summary = `Registrar ${noun} de ${entry.amount.amount} em ${await envelopeName(client, envelopeId)}, ${entry.occurredAt}${quoted(entry.description)}`;
+        await confirmWrite(server, client, summary, context);
+        return register(envelopeId, entry);
+      },
+    );
+  }
+
+  const targetShape = {
+    id: uuidSchema.describe("UUID do gasto"),
+    occurredAt: dateSchema.describe("Data atual do gasto YYYY-MM-DD (não é alterada)"),
+  };
+
+  tool(
+    "update_expense",
+    "Editar gasto",
+    "Altera valor, verba ou descrição de um gasto, após a confirmação da pessoa. O que não for informado é mantido.",
+    {
+      ...targetShape,
+      envelopeId: uuidSchema.optional().describe("Nova verba"),
+      amount: moneySchema.optional(),
+      description: z.string().max(140).optional(),
+    },
+    async (input, context) => {
+      const { entry, envelopeName: current } = await findExpense(client, input.id, input.occurredAt);
+      const next = {
+        envelopeId: input.envelopeId ?? entry.envelopeId,
+        amount: input.amount ?? entry.amount,
+        description: input.description ?? entry.description ?? null,
+      };
+      const from = literal(current);
+      const target = next.envelopeId === entry.envelopeId ? from : await envelopeName(client, next.envelopeId);
+      const summary = `Editar gasto de ${entry.amount.amount} em ${from}, ${entry.occurredAt}${quoted(entry.description)}. Fica ${next.amount.amount} em ${target}${quoted(next.description)}`;
+      await confirmWrite(server, client, summary, context);
+      // A API substitui os três campos: o que foi preenchido antes da pergunta pode ter envelhecido.
+      const { entry: latest } = await findExpense(client, input.id, input.occurredAt);
+      if (
+        latest.amount.amount !== entry.amount.amount ||
+        latest.description !== entry.description ||
+        latest.envelopeId !== entry.envelopeId
+      ) {
+        throw new ToolError(
+          "ACTION_CANCELLED",
+          "Ação cancelada: o gasto mudou enquanto a confirmação era pedida. Nada foi alterado; consulte e tente de novo.",
+        );
+      }
+      assertNotAborted(context.signal);
+      return client.editExpense(input.id, next);
     },
   );
+
+  tool(
+    "delete_expense",
+    "Excluir gasto",
+    "Exclui um gasto, após a confirmação da pessoa.",
+    targetShape,
+    async ({ id, occurredAt }, context) => {
+      const { entry, envelopeName: name } = await findExpense(client, id, occurredAt);
+      const summary = `Excluir gasto de ${entry.amount.amount} em ${literal(name)}, ${entry.occurredAt}${quoted(entry.description)}`;
+      await confirmWrite(server, client, summary, context);
+      await client.deleteExpense(id);
+      return { deleted: true };
+    },
+  );
+
+  tool(
+    "update_income",
+    "Alterar renda mensal",
+    "Define a renda mensal a partir do mês corrente, após a confirmação da pessoa.",
+    { amount: moneySchema },
+    async ({ amount }, context) => {
+      const summary = `Alterar a renda mensal de ${await currentIncome(client)} para ${amount.amount}`;
+      await confirmWrite(server, client, summary, context);
+      return client.changeIncome(amount.amount);
+    },
+  );
+
+  tool(
+    "register_extra_income",
+    "Registrar renda extra",
+    "Registra uma renda avulsa (13º, férias, freela), após a confirmação da pessoa.",
+    { amount: moneySchema, description: z.string().min(1).max(140), date: dateSchema },
+    async ({ amount, description, date }, context) => {
+      const summary = `Registrar renda extra de ${amount.amount}, ${date}${quoted(description)}`;
+      await confirmWrite(server, client, summary, context);
+      return client.registerExtraIncome({ amount: amount.amount, description, date });
+    },
+  );
+
+  tool(
+    "delete_extra_income",
+    "Excluir renda extra",
+    "Exclui uma renda extra, após a confirmação da pessoa.",
+    { id: uuidSchema, month: monthSchema.unwrap().describe("Mês YYYY-MM em que a renda extra está") },
+    async ({ id, month }, context) => {
+      const { entries } = (await client.listExtraIncome(month)) as { entries: ExtraIncome[] };
+      const found = entries.find((entry) => entry.id === id);
+      if (!found) {
+        throw new ToolError("TARGET_NOT_FOUND", `Renda extra não encontrada em ${month}. Nada foi alterado.`);
+      }
+      const summary = `Excluir renda extra de ${found.amount}, ${found.date}${quoted(found.description)}`;
+      await confirmWrite(server, client, summary, context);
+      await client.deleteExtraIncome(id);
+      return { deleted: true };
+    },
+  );
+
+  const period = { from: dateSchema, to: dateSchema };
+
+  tool(
+    "list_expenses",
+    "Listar gastos",
+    "Gastos no intervalo [from, to], filtrados por texto e verba. matchedTotal soma tudo que casa com o filtro, não só a página; hasNext indica mais itens.",
+    { ...period, q: z.string().optional(), envelopeId: uuidSchema.optional(), page: pageSchema, size: sizeSchema },
+    (input) => client.listExpenses(input),
+  );
+  tool("get_period_summary", "Resumo do período", "Totais por mês e por finalidade no intervalo.", period, (input) =>
+    client.getPeriodSummary(input),
+  );
+  tool(
+    "get_timeline",
+    "Linha do tempo",
+    "Eventos financeiros do intervalo. Para a próxima página, repita com cursor = nextCursor.",
+    { ...period, types: z.string().optional(), q: z.string().optional(), cursor: z.string().optional(), size: sizeSchema },
+    (input) => client.getTimeline(input),
+  );
+  tool("get_expense_suggestions", "Sugestões de gasto", "Verbas e valores sugeridos para lançar.", {}, () =>
+    client.getExpenseSuggestions(),
+  );
+  tool(
+    "list_recurring_entries",
+    "Recorrências da verba",
+    "Lançamentos recorrentes de uma verba.",
+    { envelopeId: uuidSchema },
+    ({ envelopeId }) => client.listRecurringEntries(envelopeId),
+  );
+  tool("list_pending_recurring", "Ocorrências pendentes", "Recorrências aguardando confirmação.", {}, () =>
+    client.listPendingRecurring(),
+  );
+  tool("list_subscriptions", "Assinaturas", "Assinaturas e total mensal.", {}, () => client.listSubscriptions());
+  tool("get_income", "Renda mensal", "Renda mensal vigente no mês.", { month: monthSchema }, ({ month }) =>
+    client.getIncome(month),
+  );
+  tool("list_extra_income", "Renda extra", "Rendas avulsas do mês e o total.", { month: monthSchema }, ({ month }) =>
+    client.listExtraIncome(month),
+  );
+  tool("get_investment_summary", "Carteira", "Resumo dos investimentos.", {}, () => client.getInvestmentSummary());
+  tool("list_alerts", "Alertas", "Alertas ativos.", {}, () => client.listAlerts());
+
+  server.registerResource(
+    "resumo-do-mes",
+    SUMMARY_URI,
+    { title: "Resumo do mês", description: "Saldos autoritativos das verbas no mês corrente.", mimeType: "application/json" },
+    async (uri) => {
+      try {
+        const summary = await client.getLedgerSummary();
+        return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(summary) }] };
+      } catch (error) {
+        if (error instanceof AuthRequiredError) throw new Error(`AUTH_REQUIRED: ${error.message}`);
+        throw error;
+      }
+    },
+  );
+
+  for (const [name, description, text] of [
+    [
+      "resumo-mensal",
+      "Resumo mensal: o que foi gasto, o que sobra e onde está apertado.",
+      "Faça o resumo do meu mês. Consulte get_ledger_summary e get_period_summary e diga o total gasto, o saldo de cada verba e quais estão perto do limite ou negativas. Apenas consulte: não altere nada.",
+    ],
+    [
+      "onde-posso-cortar",
+      "Onde posso cortar: maiores gastos, assinaturas e verbas estouradas.",
+      "Onde posso cortar gastos? Consulte get_ledger_summary, list_expenses, get_period_summary e list_subscriptions dos últimos três meses e aponte os maiores gastos e as opções de corte, com os valores. Apenas consulte: não altere nada.",
+    ],
+  ] as const) {
+    server.registerPrompt(name, { description }, () => ({
+      messages: [{ role: "user" as const, content: { type: "text" as const, text } }],
+    }));
+  }
 
   return server;
 }

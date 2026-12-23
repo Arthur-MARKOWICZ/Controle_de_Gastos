@@ -46,7 +46,7 @@ A carteira só conhece CDB e ações e mostra valores brutos, então o titular n
 
 ## Impact
 
-- ADRs: novo ADR-0044, que emenda o ADR-0034 (IR/IOF, produtos e histórico passam a existir), o ADR-0035 (orçamento da brapi) e o ADR-0039 (CDB passa a cobrir LCI/LCA). Sem cache, fila ou microserviço.
+- ADRs: novo ADR-0047, que emenda o ADR-0034 (IR/IOF, produtos e histórico passam a existir), o ADR-0035 (orçamento da brapi) e o ADR-0039 (CDB passa a cobrir LCI/LCA). Sem cache, fila ou microserviço.
 - Backend `investments`: migrações a partir da V35, duas fontes públicas novas (CSV do Tesouro Transparente, BCB SGS 195), rotas novas em `/api/v1/investments/`.
 - Contrato OpenAPI e clientes gerados (ADR-0037); web e Android.
 - Privacidade: inventário, exportação do titular e exclusão de conta.

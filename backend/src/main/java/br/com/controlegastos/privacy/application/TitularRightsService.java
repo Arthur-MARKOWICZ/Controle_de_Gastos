@@ -242,7 +242,7 @@ public class TitularRightsService {
         return jdbc.query(
                 """
                 SELECT id, envelope_id, kind, amount::text AS amount, occurred_at, description,
-                       author_id, created_at, deleted_at
+                       author_id, created_at, deleted_at, import_fingerprint
                 FROM ledger_entry
                 WHERE owner_id = ? OR author_id = ?
                 ORDER BY occurred_at, created_at
@@ -257,6 +257,7 @@ public class TitularRightsService {
                     row.put("occurredAt", rs.getDate("occurred_at").toLocalDate().toString());
                     row.put("description", rs.getString("description"));
                     row.put("authorId", rs.getObject("author_id", UUID.class).toString());
+                    row.put("importFingerprint", rs.getString("import_fingerprint"));
                     row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
                     row.put("deletedAt", rs.getTimestamp("deleted_at") == null
                             ? null

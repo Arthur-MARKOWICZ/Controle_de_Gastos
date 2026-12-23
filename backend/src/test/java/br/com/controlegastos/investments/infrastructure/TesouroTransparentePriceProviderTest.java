@@ -25,7 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** Resposta do Tesouro Transparente para {@link TreasuryPriceResult} (ADR-0044). */
+/** Resposta do Tesouro Transparente para {@link TreasuryPriceResult} (ADR-0047). */
 class TesouroTransparentePriceProviderTest {
 
     private static final String URL = "https://tesouro.example/precotaxatesourodireto.csv";

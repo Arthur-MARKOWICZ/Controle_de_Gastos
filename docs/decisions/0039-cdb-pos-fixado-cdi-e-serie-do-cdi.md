@@ -8,7 +8,7 @@ Aceito
 
 2026-12-17
 
-> **Emenda (2026-12-23):** pelo [ADR-0044](0044-carteira-ampliada.md), o cadastro de CDB passa a cobrir LCI e LCA.
+> **Emenda (2026-12-23):** pelo [ADR-0047](0047-carteira-ampliada.md), o cadastro de CDB passa a cobrir LCI e LCA.
 
 ## Contexto
 

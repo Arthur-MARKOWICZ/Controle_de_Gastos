@@ -1,4 +1,4 @@
--- Histórico mensal da carteira (ADR-0044): a última gravação do mês vale.
+-- Histórico mensal da carteira (ADR-0047): a última gravação do mês vale.
 CREATE TABLE portfolio_snapshot (
     owner_id UUID NOT NULL REFERENCES user_account(id),
     month DATE NOT NULL,

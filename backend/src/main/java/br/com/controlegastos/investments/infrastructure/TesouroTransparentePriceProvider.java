@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/** CSV de preços do Tesouro Transparente (ODbL), cerca de 15 MB, lido em fluxo (ADR-0044). */
+/** CSV de preços do Tesouro Transparente (ODbL), cerca de 15 MB, lido em fluxo (ADR-0047). */
 @Component
 class TesouroTransparentePriceProvider implements TreasuryPriceProvider {
 

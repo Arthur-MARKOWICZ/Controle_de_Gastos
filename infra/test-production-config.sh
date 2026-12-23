@@ -71,6 +71,7 @@ assert_contains "$NGINX_HTTP_TEMPLATE" 'return 503;' 'estágio HTTP não deve ex
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'proxy_pass http://127.0.0.1:8080;' 'Nginx deve encaminhar /api ao backend somente após habilitar TLS'
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'proxy_pass http://127.0.0.1:3000;' 'Nginx deve encaminhar a web ao Next.js somente após habilitar TLS'
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'proxy_set_header X-Forwarded-For $remote_addr;' 'Nginx não deve aceitar cadeia X-Forwarded-For fornecida pelo cliente'
+assert_contains "$NGINX_HTTPS_TEMPLATE" 'client_body_buffer_size 1m;' 'upload de extrato não pode ir para arquivo temporário no Nginx (ADR-0044)'
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'listen 443 ssl;' 'configuração final deve publicar HTTPS'
 assert_contains "$NGINX_HTTPS_TEMPLATE" 'return 308 https://__PUBLIC_APP_DOMAIN__$request_uri;' 'HTTP deve redirecionar para o domínio configurado'
 

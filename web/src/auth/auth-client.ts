@@ -50,6 +50,7 @@ export type AgentSession = {
   label: string;
   createdAt: string;
   lastUsedAt: string;
+  unconfirmedWrites: boolean;
 };
 
 export class AuthError extends Error {
@@ -99,6 +100,15 @@ export class AuthClient {
   async revokeAgent(id: string): Promise<void> {
     const response = await this.request(`/api/v1/auth/agent/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!response.ok && response.status !== 404) throw await this.error(response);
+  }
+
+  async setAgentUnconfirmedWrites(id: string, allowed: boolean): Promise<void> {
+    const response = await this.request(`/api/v1/auth/agent/sessions/${encodeURIComponent(id)}/unconfirmed-writes`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allowed }),
+    });
+    if (!response.ok) throw await this.error(response);
   }
 
   private async decideAgent(action: "approve" | "deny", userCode: string): Promise<void> {

@@ -3,7 +3,7 @@
 - [ ] 1.1 Conferir com o token do titular que a brapi gratuita cota um FII (ex.: MXRF11); se não, parar e perguntar
       pendente: conferir em produção (sem token nesta máquina; o titular decidiu seguir). Se a brapi não cotar FII, ele aparece "Sem cotação".
 - [x] 1.2 Conferir no Planalto a Lei 15.588/2026 (LCI/LCA), a LC 224/2025 (JCP), a Lei 15.270/2025 (dividendos) e o decreto do IOF; corrigir specs se divergirem
-- [x] 1.3 Escrever o ADR-0044 (emendas aos ADRs 0034, 0035 e 0039, fontes, licença de dados) e marcar as emendas nos três
+- [x] 1.3 Escrever o ADR-0047 (emendas aos ADRs 0034, 0035 e 0039, fontes, licença de dados) e marcar as emendas nos três
 
 ## 2. Imposto (domínio, TDD)
 

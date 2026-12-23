@@ -1,4 +1,4 @@
--- Poupança (ADR-0044). savings_rate é a série 195 do BCB, dado público sem titular.
+-- Poupança (ADR-0047). savings_rate é a série 195 do BCB, dado público sem titular.
 -- Valores dos depósitos nunca entram em logs.
 CREATE TABLE savings_rate (
     start_date DATE PRIMARY KEY,

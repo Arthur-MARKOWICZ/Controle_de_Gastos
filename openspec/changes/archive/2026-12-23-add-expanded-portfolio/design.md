@@ -34,7 +34,7 @@ Canais: API, web e Android. MCP e desktop ficam fora e só recebem tipos regener
 - [Dividendos: a regra de transição da Lei 15.270 e o imposto mínimo anual são ignorados] → rótulo "estimativa".
 - [`data de início` é usada como emissão e integralização da LCI/LCA] → texto de ajuda no formulário.
 - [Limite de 45 tickers é global] → suficiente para uso pessoal; o log já avisa o excesso.
-- [brapi e B3 vedam redistribuição] → antes de abrir o app a terceiros, resolver a licença. Registrar no ADR-0044.
+- [brapi e B3 vedam redistribuição] → antes de abrir o app a terceiros, resolver a licença. Registrar no ADR-0047.
 - [CSV do Tesouro muda de formato ou fica fora] → mantém o último preço e mostra a data dele.
 - [A change `update-stock-quotes-once-daily-at-close` está implementada e não arquivada] → arquivá-la antes do sync desta.
 

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Telas dos produtos, líquido, comparação e evolução da carteira (ADR-0044). */
+/** Telas dos produtos, líquido, comparação e evolução da carteira (ADR-0047). */
 
 internal enum class ProductDialog { TREASURY, SAVINGS, INCOME }
 
