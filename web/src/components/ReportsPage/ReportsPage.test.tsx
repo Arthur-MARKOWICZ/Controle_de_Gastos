@@ -1,11 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../lib/api";
 import { ReportsPage } from "./ReportsPage";
 
 const downloadReport = vi.fn().mockResolvedValue({ blob: new Blob(["relatorio"]), filename: "gastos.csv" });
 
 vi.mock("../../auth/auth-context", () => ({ useAuth: () => ({ client: {} }) }));
-vi.mock("../../lib/api", () => ({ createApiClient: () => ({ downloadReport }) }));
+vi.mock("../../lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/api")>()),
+  createApiClient: () => ({ downloadReport }),
+}));
 vi.mock("../AppShell/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 afterEach(() => {
@@ -107,5 +111,62 @@ describe("ReportsPage", () => {
     expect(await screen.findByText("Não foi possível gerar o relatório. Revise o período e tente novamente.")).toBeDefined();
     expect(createObjectURL).not.toHaveBeenCalled();
     expect(click).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReportsPage — resumo por período e apoio ao IR", () => {
+  const aviso = "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo custo de compra e o rendimento de CDB é uma estimativa.";
+
+  const choose = (value: string) => fireEvent.change(screen.getByLabelText("Tipo de relatório"), { target: { value } });
+  const formats = () => Array.from((screen.getByLabelText("Formato") as HTMLSelectElement).options, (o) => o.value).sort();
+
+  it("mostra só os formatos válidos para cada tipo", () => {
+    render(<ReportsPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect(formats()).toEqual(["csv", "xlsx"]);
+    choose("period-summary");
+    expect(formats()).toEqual(["pdf", "xlsx"]);
+    choose("tax-support");
+    expect(formats()).toEqual(["pdf", "xlsx"]);
+    choose("goals-below-target");
+    expect(formats()).toEqual(["csv", "xlsx"]);
+  });
+
+  it("apoio ao IR pede ano em vez de datas e baixa o PDF", async () => {
+    vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<ReportsPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    choose("tax-support");
+    expect(screen.queryByLabelText("Data inicial")).toBeNull();
+    expect(screen.queryByLabelText("Data final")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Ano"), { target: { value: "2025" } });
+    fireEvent.change(screen.getByLabelText("Formato"), { target: { value: "pdf" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+
+    await waitFor(() => expect(downloadReport).toHaveBeenCalledWith("tax-support", "2025-01-01", "2025-12-31", "pdf"));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+  });
+
+  it("mostra o aviso de limitação, acessível e antes do botão, só no apoio ao IR", () => {
+    render(<ReportsPage email="pessoa@example.com" onLogout={vi.fn()} />);
+    expect(screen.queryByText(aviso)).toBeNull();
+
+    choose("tax-support");
+
+    const notice = screen.getByText(aviso);
+    expect(notice.closest('[aria-hidden="true"], [hidden]')).toBeNull();
+    const button = screen.getByRole("button", { name: "Gerar relatório" });
+    expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("informa que o relatório é do plano pago quando a API responde PREMIUM_REQUIRED", async () => {
+    downloadReport.mockRejectedValueOnce(new ApiError(403, "PREMIUM_REQUIRED", "", ""));
+    render(<ReportsPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    choose("period-summary");
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+
+    expect(await screen.findByText(/plano pago/i)).toBeDefined();
   });
 });

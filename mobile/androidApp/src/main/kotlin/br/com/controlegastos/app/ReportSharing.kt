@@ -35,5 +35,6 @@ internal fun mimeTypeOf(fileName: String): String = when {
     fileName.endsWith(".csv", ignoreCase = true) -> "text/csv"
     fileName.endsWith(".xlsx", ignoreCase = true) ->
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    fileName.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
     else -> "application/octet-stream"
 }

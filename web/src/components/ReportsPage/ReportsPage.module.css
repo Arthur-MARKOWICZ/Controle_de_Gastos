@@ -103,6 +103,15 @@
   justify-content: flex-start;
 }
 
+.notice {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
 .error {
   color: var(--danger);
   font-size: var(--text-sm);

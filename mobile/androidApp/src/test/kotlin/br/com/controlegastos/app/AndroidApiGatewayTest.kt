@@ -130,6 +130,38 @@ class AndroidApiGatewayTest {
     }
 
     @Test
+    fun `resumo por periodo em PDF envia o intervalo e grava o arquivo`() = runBlocking {
+        server.on("GET", "/api/v1/reports/period-summary", FakeApiServer.Reply(200, "pdf sintetico",
+            mapOf("Content-Disposition" to "attachment; filename=\"resumo.pdf\"")))
+
+        val report = gateway.downloadReport(ReportId.PERIOD_SUMMARY, "2026-01-01", "2026-12-31", ReportFormat.PDF)
+
+        assertEquals("resumo.pdf", report.fileName)
+        assertEquals("from=2026-01-01&to=2026-12-31&format=pdf", server.requests.single().query)
+    }
+
+    @Test
+    fun `apoio ao IR envia o ano em vez do intervalo`() = runBlocking {
+        server.on("GET", "/api/v1/reports/tax-support", FakeApiServer.Reply(200, "pdf sintetico",
+            mapOf("Content-Disposition" to "attachment; filename=\"ir.pdf\"")))
+
+        gateway.downloadReport(ReportId.TAX_SUPPORT, "2025-01-01", "2025-12-31", ReportFormat.PDF)
+
+        assertEquals("year=2025&format=pdf", server.requests.single().query)
+    }
+
+    @Test
+    fun `relatorio premium negado chega com o codigo PREMIUM_REQUIRED`() = runBlocking {
+        server.on("GET", "/api/v1/reports/tax-support", FakeApiServer.Reply(403, problem("PREMIUM_REQUIRED", "Recurso premium")))
+
+        val error = assertFailsWith<ApiException> {
+            gateway.downloadReport(ReportId.TAX_SUPPORT, "2025-01-01", "2025-12-31", ReportFormat.XLSX)
+        }
+
+        assertEquals("PREMIUM_REQUIRED", error.code)
+    }
+
+    @Test
     fun `falha do servidor no relatorio nao grava arquivo`() = runBlocking {
         server.on("GET", "/api/v1/reports/expenses-by-purpose", FakeApiServer.Reply(503, ""))
 

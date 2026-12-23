@@ -12,6 +12,9 @@ Aceito
 > aceita o CDB pós-fixado em % do CDI e o cálculo em dias úteis só para o CDI.
 > As alternativas "CDB pós-fixado" e "Base de 252 dias úteis" abaixo não valem
 > mais para esse indexador; o CDB prefixado segue como descrito aqui.
+>
+> **Emenda (2026-12-23):** o [ADR-0047](0047-relatorios-leem-investimentos.md)
+> permite que `reporting`, e só ele, leia as posições por uma interface de leitura.
 
 ## Contexto
 

@@ -3,6 +3,7 @@ package br.com.controlegastos.app
 enum class ReportFormat(val api: String, val label: String, val extension: String) {
     XLSX("xlsx", "Planilha (XLSX)", "xlsx"),
     CSV("csv", "Texto separado por vírgula (CSV)", "csv"),
+    PDF("pdf", "Documento (PDF)", "pdf"),
 }
 
 enum class ReportId(val api: String, val label: String, val description: String) {
@@ -21,6 +22,23 @@ enum class ReportId(val api: String, val label: String, val description: String)
         "Metas abaixo do esperado",
         "Metas que não atingiram o aporte planejado no mês.",
     ),
+    PERIOD_SUMMARY(
+        "period-summary",
+        "Resumo por período",
+        "Mês a mês, com comparativo, em até 12 meses.",
+    ),
+    TAX_SUPPORT(
+        "tax-support",
+        "Apoio ao imposto de renda",
+        "Rendimentos e investimentos registrados no ano.",
+    ),
+    ;
+
+    val formats: List<ReportFormat>
+        get() = when (this) {
+            PERIOD_SUMMARY, TAX_SUPPORT -> listOf(ReportFormat.XLSX, ReportFormat.PDF)
+            else -> listOf(ReportFormat.XLSX, ReportFormat.CSV)
+        }
 }
 
 /** Arquivo já gravado no dispositivo, pronto para abrir ou compartilhar. */

@@ -109,6 +109,12 @@ class AndroidPlatformHelpersTest {
     }
 
     @Test
+    fun `relatorio em PDF e compartilhado como application pdf`() {
+        assertEquals("application/pdf", mimeTypeOf("resumo.pdf"))
+        assertEquals("application/pdf", mimeTypeOf("ir.PDF"))
+    }
+
+    @Test
     fun `extensao desconhecida ou disfarcada vira binario generico`() {
         assertEquals("application/octet-stream", mimeTypeOf("gastos.csv.exe"))
         assertEquals("application/octet-stream", mimeTypeOf("gastos"))

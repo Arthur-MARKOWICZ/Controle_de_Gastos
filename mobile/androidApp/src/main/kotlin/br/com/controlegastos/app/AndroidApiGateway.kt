@@ -827,7 +827,12 @@ class AndroidApiGateway(
         format: ReportFormat,
     ): DownloadedReport = client.download(
         path = "/api/v1/reports/${report.api}",
-        query = mapOf("from" to from, "to" to to, "format" to format.api),
+        // o apoio ao IR é anual: a API recebe só o ano
+        query = if (report == ReportId.TAX_SUPPORT) {
+            mapOf("year" to from.take(4), "format" to format.api)
+        } else {
+            mapOf("from" to from, "to" to to, "format" to format.api)
+        },
         failure = "Não foi possível gerar o relatório",
     ) { suggestedName, stream ->
         // Diretório privado do app: compartilhar por FileProvider dispensa

@@ -129,4 +129,69 @@ class ReportsScreenUiTest {
 
         onNodeWithText("Período acima de 12 meses.").assertExists()
     }
+
+    private val taxNotice = "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, " +
+        "da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, " +
+        "proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo custo de compra e o " +
+        "rendimento de CDB é uma estimativa."
+
+    @Test
+    fun `formatos seguem o tipo escolhido`() = runComposeUiTest {
+        setContent { VerbasTheme(darkTheme = false) { ReportsScreen(FakeReports(), november, {}, {}) } }
+
+        onNodeWithText(ReportFormat.CSV.label).assertExists()
+        onNodeWithText(ReportFormat.PDF.label).assertDoesNotExist()
+
+        onAllNodesWithText(ReportId.PERIOD_SUMMARY.label)[0].performClick()
+
+        onNodeWithText(ReportFormat.PDF.label).assertExists()
+        onNodeWithText(ReportFormat.CSV.label).assertDoesNotExist()
+    }
+
+    @Test
+    fun `resumo por periodo em PDF e entregue para compartilhar`() = runComposeUiTest {
+        val gateway = FakeReports()
+        val opened = mutableListOf<DownloadedReport>()
+        setContent { VerbasTheme(darkTheme = false) { ReportsScreen(gateway, november, { opened += it }, {}) } }
+
+        onAllNodesWithText(ReportId.PERIOD_SUMMARY.label)[0].performClick()
+        onNodeWithText(ReportFormat.PDF.label).performClick()
+        onAllNodesWithText("Baixar PDF")[0].performClick()
+        waitForIdle()
+
+        assertEquals(listOf<Any>(ReportId.PERIOD_SUMMARY, "2026-11-01", "2026-11-30", ReportFormat.PDF), gateway.calls.single())
+        assertTrue(opened.single().fileName.endsWith(".pdf"))
+    }
+
+    @Test
+    fun `apoio ao IR mostra o aviso antes de gerar e pede o ano`() = runComposeUiTest {
+        val gateway = FakeReports()
+        setContent { VerbasTheme(darkTheme = false) { ReportsScreen(gateway, november, {}, {}) } }
+        onNodeWithText(taxNotice).assertDoesNotExist()
+
+        onAllNodesWithText(ReportId.TAX_SUPPORT.label)[0].performClick()
+
+        onNodeWithText(taxNotice).assertExists()
+        assertTrue(gateway.calls.isEmpty())
+        onAllNodesWithContentDescription("Ano anterior")[0].performClick()
+        onNodeWithText(ReportFormat.PDF.label).performClick()
+        onAllNodesWithText("Baixar PDF")[0].performClick()
+        waitForIdle()
+        assertEquals(listOf<Any>(ReportId.TAX_SUPPORT, "2025-01-01", "2025-12-31", ReportFormat.PDF), gateway.calls.single())
+    }
+
+    @Test
+    fun `premium negado informa que o relatorio e do plano pago`() = runComposeUiTest {
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                ReportsScreen(FakeReports(ApiException(403, "PREMIUM_REQUIRED", "")), november, {}, {})
+            }
+        }
+
+        onAllNodesWithText(ReportId.PERIOD_SUMMARY.label)[0].performClick()
+        onAllNodesWithText("Baixar XLSX")[0].performClick()
+        waitForIdle()
+
+        onNodeWithText("plano pago", substring = true).assertExists()
+    }
 }
