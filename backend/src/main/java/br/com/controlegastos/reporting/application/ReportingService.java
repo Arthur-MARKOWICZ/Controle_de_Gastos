@@ -4,8 +4,6 @@ import br.com.controlegastos.ledger.application.LedgerReportingQuery;
 import br.com.controlegastos.reporting.domain.LimitSpendingPaceCalculator;
 import br.com.controlegastos.reporting.domain.ReportRange;
 import br.com.controlegastos.shared.money.Money;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -13,7 +11,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -24,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportingService {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
-    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
     private final LedgerReportingQuery ledger;
     private final Clock clock;
 
@@ -34,11 +30,13 @@ public class ReportingService {
     }
 
     public ReportDocument prepare(ReportType type, ReportRange range, ReportFormat format) {
+        type.require(format);
         if (type.monthly()) range.requireWholeMonths();
         return switch (type) {
             case EXPENSES_BY_PURPOSE -> expensesByPurpose(range, format);
             case LIMIT_EXCEEDED_MONTHS -> limitExceededMonths(range, format);
             case GOALS_BELOW_TARGET -> goalsBelowTarget(range, format);
+            case PERIOD_SUMMARY, TAX_SUPPORT -> throw new IllegalArgumentException("Relatório de outro serviço");
         };
     }
 
@@ -83,12 +81,12 @@ public class ReportingService {
         for (LedgerReportingQuery.ReportEnvelope envelope : consumptionEnvelopes) {
             byPurpose.merge(envelope.purpose(), expenses.getOrDefault(envelope.id(), Money.zero()), Money::add);
         }
-        List<List<String>> rows = consumptionEnvelopes.stream()
+        List<List<Object>> rows = consumptionEnvelopes.stream()
                 .sorted(Comparator.comparing(LedgerReportingQuery.ReportEnvelope::purpose).thenComparing(LedgerReportingQuery.ReportEnvelope::name))
-                        .map(envelope -> List.of(envelope.purpose(), safeText(envelope.name()),
-                        money(expenses.getOrDefault(envelope.id(), Money.zero())),
-                        String.valueOf(expenseCount.getOrDefault(envelope.id(), 0)),
-                        money(byPurpose.getOrDefault(envelope.purpose(), Money.zero()))))
+                .map(envelope -> List.<Object>of(envelope.purpose(), SpreadsheetText.safe(envelope.name()),
+                        expenses.getOrDefault(envelope.id(), Money.zero()).amount(),
+                        expenseCount.getOrDefault(envelope.id(), 0),
+                        byPurpose.getOrDefault(envelope.purpose(), Money.zero()).amount()))
                 .toList();
         return document(ReportType.EXPENSES_BY_PURPOSE, range, format, "Gastos por tipo",
                 List.of("tipo", "verba", "gastos_brl", "quantidade_de_gastos", "total_do_tipo_brl"), rows);
@@ -96,15 +94,15 @@ public class ReportingService {
 
     private ReportDocument limitExceededMonths(ReportRange range, ReportFormat format) {
         List<LedgerReportingQuery.ReportEntry> entries = ledger.activeEntries(range.from(), range.to());
-        List<List<String>> rows = new ArrayList<>();
+        List<List<Object>> rows = new ArrayList<>();
         for (LedgerReportingQuery.ReportEnvelope envelope : ledger.visibleEnvelopes()) {
             if (!"LIMIT".equals(envelope.purpose())) continue;
             for (YearMonth month : eligibleMonths(envelope, range)) {
                 Money closing = ledger.availableAt(envelope.id(), month.atEndOfMonth());
                 if (!closing.isNegative()) continue;
-                rows.add(List.of(month.toString(), safeText(envelope.name()), money(envelope.baseAmount()),
-                        money(total(entries, envelope.id(), month, "CONTRIBUTION")),
-                        money(total(entries, envelope.id(), month, "EXPENSE")), money(closing)));
+                rows.add(List.<Object>of(month.toString(), SpreadsheetText.safe(envelope.name()), envelope.baseAmount().amount(),
+                        total(entries, envelope.id(), month, "CONTRIBUTION").amount(),
+                        total(entries, envelope.id(), month, "EXPENSE").amount(), closing.amount()));
             }
         }
         return document(ReportType.LIMIT_EXCEEDED_MONTHS, range, format, "Limites extrapolados",
@@ -113,15 +111,15 @@ public class ReportingService {
 
     private ReportDocument goalsBelowTarget(ReportRange range, ReportFormat format) {
         List<LedgerReportingQuery.ReportEntry> entries = ledger.activeEntries(range.from(), range.to());
-        List<List<String>> rows = new ArrayList<>();
+        List<List<Object>> rows = new ArrayList<>();
         for (LedgerReportingQuery.ReportEnvelope envelope : ledger.visibleEnvelopes()) {
             if (!"GOAL".equals(envelope.purpose())) continue;
             List<YearMonth> months = eligibleMonths(envelope, range);
             Money expected = repeat(envelope.baseAmount(), months.size());
             Money contributed = total(entries, envelope.id(), null, "CONTRIBUTION");
             if (contributed.compareTo(expected) < 0) {
-                rows.add(List.of(safeText(envelope.name()), String.valueOf(months.size()), money(expected),
-                        money(contributed), money(expected.subtract(contributed))));
+                rows.add(List.<Object>of(SpreadsheetText.safe(envelope.name()), months.size(), expected.amount(),
+                        contributed.amount(), expected.subtract(contributed).amount()));
             }
         }
         return document(ReportType.GOALS_BELOW_TARGET, range, format, "Metas abaixo",
@@ -158,20 +156,9 @@ public class ReportingService {
     }
 
     private ReportDocument document(ReportType type, ReportRange range, ReportFormat format, String sheetName,
-                                    List<String> headers, List<List<String>> rows) {
+                                    List<String> headers, List<List<Object>> rows) {
         String filename = type.filenamePrefix() + "_" + range.from() + "_" + range.to() + "." + format.extension();
-        return new ReportDocument(filename, format, sheetName, headers, rows);
-    }
-
-    private String money(Money value) {
-        DecimalFormat formatter = new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(PT_BR));
-        formatter.setGroupingUsed(false);
-        return formatter.format(value.amount());
-    }
-
-    private String safeText(String value) {
-        // Prefixos que planilhas interpretam como fórmula (OWASP CSV injection).
-        if (value != null && !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0) return "'" + value;
-        return value;
+        return new ReportDocument(filename, format, sheetName, List.of(),
+                List.of(new ReportDocument.Table(sheetName, headers, rows, null)));
     }
 }

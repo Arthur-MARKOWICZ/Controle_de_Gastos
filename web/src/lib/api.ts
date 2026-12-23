@@ -271,8 +271,13 @@ export type IncomeDTO = {
 
 export type IncomeHistoryItemDTO = IncomeDTO & { id: string; changedBy: string };
 export type IncomeHistoryPageDTO = { items: IncomeHistoryItemDTO[]; page: number; size: number; hasNext: boolean };
-export type ReportId = "expenses-by-purpose" | "limit-exceeded-months" | "goals-below-target";
-export type ReportFormat = "csv" | "xlsx";
+export type ReportId =
+  | "expenses-by-purpose"
+  | "limit-exceeded-months"
+  | "goals-below-target"
+  | "period-summary"
+  | "tax-support";
+export type ReportFormat = "csv" | "xlsx" | "pdf";
 
 export type LimitSpendingPaceRowDTO = {
   envelopeId: string;
@@ -850,7 +855,8 @@ export function createApiClient(authClient: AuthClient) {
       return authClient.request(`/api/v1/history/summary?${params}`).then(handleResponse<HistorySummaryDTO>);
     },
     async downloadReport(type: ReportId, from: string, to: string, format: ReportFormat): Promise<{ blob: Blob; filename: string }> {
-      const params = new URLSearchParams({ from, to, format });
+      // o apoio ao IR é anual: a API recebe só o ano
+      const params = new URLSearchParams(type === "tax-support" ? { year: from.slice(0, 4), format } : { from, to, format });
       const response = await authClient.request(`/api/v1/reports/${type}?${params}`);
       if (!response.ok) throw await parseProblem(response);
       const disposition = response.headers.get("Content-Disposition") ?? "";

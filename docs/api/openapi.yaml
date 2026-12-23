@@ -1550,6 +1550,60 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/BillCalendarResponse"
+  /api/v1/reports/tax-support:
+    get:
+      tags:
+      - reporting-controller
+      operationId: taxSupport
+      parameters:
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      - name: format
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+  /api/v1/reports/period-summary:
+    get:
+      tags:
+      - reporting-controller
+      operationId: periodSummary
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
   /api/v1/reports/limit-spending-pace:
     get:
       tags:

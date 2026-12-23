@@ -40,6 +40,7 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-starter-jpa")
     implementation("org.bouncycastle:bcprov-jdk18on:1.84")
     implementation("org.apache.poi:poi-ooxml:5.5.1")
+    implementation("com.github.librepdf:openpdf:3.0.8")
     implementation("dev.samstevens.totp:totp:1.7.1")
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.google.zxing:javase:3.5.4")

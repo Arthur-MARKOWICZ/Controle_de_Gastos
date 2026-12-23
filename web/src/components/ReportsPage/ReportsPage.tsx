@@ -2,7 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, type ReportFormat, type ReportId } from "../../lib/api";
+import { ApiError, createApiClient, type ReportFormat, type ReportId } from "../../lib/api";
 import { currentMonthSaoPaulo } from "../../lib/dates";
 import { AppShell } from "../AppShell/AppShell";
 import { Button } from "../ui/Button";
@@ -15,7 +15,15 @@ const reports: Array<{ id: ReportId; title: string; description: string; monthly
   { id: "expenses-by-purpose", title: "Gastos por tipo", description: "Totais por tipo e uma linha para cada verba.", monthly: false },
   { id: "limit-exceeded-months", title: "Limites extrapolados", description: "Meses em que uma verba de limite fechou negativa.", monthly: true },
   { id: "goals-below-target", title: "Metas abaixo do esperado", description: "Metas de aporte com valor realizado abaixo do esperado.", monthly: true },
+  { id: "period-summary", title: "Resumo por período", description: "Mês a mês, com comparativo, em até 12 meses.", monthly: true },
+  { id: "tax-support", title: "Apoio ao imposto de renda", description: "Rendimentos e investimentos registrados no ano.", monthly: false },
 ];
+
+const TAX_NOTICE =
+  "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo custo de compra e o rendimento de CDB é uma estimativa.";
+
+const formatsFor = (type: ReportId): ReportFormat[] =>
+  type === "period-summary" || type === "tax-support" ? ["xlsx", "pdf"] : ["xlsx", "csv"];
 
 function monthBounds(year: number, month: number) {
   const mm = String(month).padStart(2, "0");
@@ -43,13 +51,22 @@ export function ReportsPage({ email, onLogout }: Props) {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [format, setFormat] = useState<ReportFormat>("xlsx");
+  const currentYear = Number(currentMonthSaoPaulo().slice(0, 4));
+  const [year, setYear] = useState(String(currentYear));
   const [downloading, setDownloading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const selected = reports.find((report) => report.id === type)!;
-  const invalidRange = !from || !to || from > to;
+  const tax = type === "tax-support";
+  const invalidRange = !tax && (!from || !to || from > to);
   const partialMonth = selected.monthly && !isWholeMonthRange(from, to);
-  const canSubmit = !invalidRange && !partialMonth && !downloading;
+  const invalidYear = tax && !(Number.isInteger(Number(year)) && Number(year) >= 2000 && Number(year) <= currentYear);
+  const canSubmit = !invalidRange && !partialMonth && !invalidYear && !downloading;
+
+  function selectType(next: ReportId) {
+    setType(next);
+    if (!formatsFor(next).includes(format)) setFormat("xlsx");
+  }
 
   function applyPreset(preset: "this-month" | "last-month" | "quarter" | "year") {
     const [year, month] = currentMonthSaoPaulo().split("-").map(Number);
@@ -85,7 +102,12 @@ export function ReportsPage({ email, onLogout }: Props) {
     setDownloading(true);
     setFeedback(null);
     try {
-      const file = await createApiClient(client).downloadReport(type, from, to, format);
+      const file = await createApiClient(client).downloadReport(
+        type,
+        tax ? `${year}-01-01` : from,
+        tax ? `${year}-12-31` : to,
+        format,
+      );
       const url = URL.createObjectURL(file.blob);
       const link = document.createElement("a");
       link.href = url;
@@ -93,8 +115,12 @@ export function ReportsPage({ email, onLogout }: Props) {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
       setFeedback("Relatório gerado. O download deve começar em instantes.");
-    } catch {
-      setFeedback("Não foi possível gerar o relatório. Revise o período e tente novamente.");
+    } catch (error) {
+      setFeedback(
+        error instanceof ApiError && error.code === "PREMIUM_REQUIRED"
+          ? "Este relatório faz parte do plano pago."
+          : "Não foi possível gerar o relatório. Revise o período e tente novamente.",
+      );
     } finally {
       setDownloading(false);
     }
@@ -106,7 +132,7 @@ export function ReportsPage({ email, onLogout }: Props) {
         <PageHeader
           eyebrow="Exportação financeira"
           title="Relatórios"
-          description="Escolha um período e baixe um arquivo CSV ou XLSX com as verbas que você pode visualizar."
+          description="Escolha um período e baixe um arquivo CSV, XLSX ou PDF com o que você pode visualizar."
         />
         <form className={styles.form} onSubmit={submit}>
           {/* 6A — Cards selecionáveis de relatório sincronizados com o controle acessível */}
@@ -117,7 +143,7 @@ export function ReportsPage({ email, onLogout }: Props) {
                 type="button"
                 className={styles.reportCard}
                 aria-pressed={type === report.id}
-                onClick={() => setType(report.id)}
+                onClick={() => selectType(report.id)}
               >
                 <strong>{report.title}</strong>
                 <span>{report.description}</span>
@@ -127,44 +153,57 @@ export function ReportsPage({ email, onLogout }: Props) {
 
           <label htmlFor="report-type" className={styles.field}>
             Tipo de relatório
-            <select id="report-type" value={type} onChange={(event) => setType(event.target.value as ReportId)}>
+            <select id="report-type" value={type} onChange={(event) => selectType(event.target.value as ReportId)}>
               {reports.map((report) => (
                 <option value={report.id} key={report.id}>{report.title}</option>
               ))}
             </select>
           </label>
 
-          <div className={styles.presets} role="group" aria-label="Atalhos de período">
-            <button type="button" className={styles.presetChip} onClick={() => applyPreset("this-month")}>Este mês</button>
-            <button type="button" className={styles.presetChip} onClick={() => applyPreset("last-month")}>Mês passado</button>
-            <button type="button" className={styles.presetChip} onClick={() => applyPreset("quarter")}>Último trimestre</button>
-            <button type="button" className={styles.presetChip} onClick={() => applyPreset("year")}>Este ano</button>
-          </div>
+          {tax ? (
+            <label htmlFor="report-year" className={styles.field}>
+              Ano
+              <input id="report-year" type="number" min={2000} max={currentYear} value={year} onChange={(event) => setYear(event.target.value)} required />
+            </label>
+          ) : (
+            <>
+              <div className={styles.presets} role="group" aria-label="Atalhos de período">
+                <button type="button" className={styles.presetChip} onClick={() => applyPreset("this-month")}>Este mês</button>
+                <button type="button" className={styles.presetChip} onClick={() => applyPreset("last-month")}>Mês passado</button>
+                <button type="button" className={styles.presetChip} onClick={() => applyPreset("quarter")}>Último trimestre</button>
+                <button type="button" className={styles.presetChip} onClick={() => applyPreset("year")}>Este ano</button>
+              </div>
 
-          <div className={styles.dates}>
-            <label htmlFor="report-from" className={styles.field}>
-              Data inicial
-              <input id="report-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required />
-            </label>
-            <label htmlFor="report-to" className={styles.field}>
-              Data final
-              <input id="report-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
-            </label>
-          </div>
+              <div className={styles.dates}>
+                <label htmlFor="report-from" className={styles.field}>
+                  Data inicial
+                  <input id="report-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required />
+                </label>
+                <label htmlFor="report-to" className={styles.field}>
+                  Data final
+                  <input id="report-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
+                </label>
+              </div>
+            </>
+          )}
 
           <label htmlFor="report-format" className={styles.field}>
             Formato
             <select id="report-format" value={format} onChange={(event) => setFormat(event.target.value as ReportFormat)}>
-              <option value="xlsx">XLSX</option>
-              <option value="csv">CSV</option>
+              {formatsFor(type).map((value) => (
+                <option value={value} key={value}>{value.toUpperCase()}</option>
+              ))}
             </select>
           </label>
 
           {invalidRange && <p className={styles.error} role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
           {partialMonth && <p className={styles.error} role="alert">Relatórios mensais exigem início no primeiro dia e término no último dia do mês.</p>}
 
+          {invalidYear && <p className={styles.error} role="alert">Informe um ano entre 2000 e {currentYear}.</p>}
+          {tax && <p id="report-tax-notice" className={styles.notice}>{TAX_NOTICE}</p>}
+
           <div className={styles.actions}>
-            <Button type="submit" disabled={!canSubmit} busy={downloading}>
+            <Button type="submit" disabled={!canSubmit} busy={downloading} aria-describedby={tax ? "report-tax-notice" : undefined}>
               {downloading ? "Gerando relatório…" : "Gerar relatório"}
             </Button>
           </div>

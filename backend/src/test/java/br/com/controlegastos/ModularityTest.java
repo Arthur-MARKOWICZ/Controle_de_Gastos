@@ -19,7 +19,7 @@ class ModularityTest {
         MODULES.verify();
     }
 
-    /** ADR-0034: investimentos só conhece dinheiro e identidade; o orçamento não conhece investimentos. */
+    /** ADR-0034 e ADR-0048: investimentos só conhece dinheiro e identidade; só relatórios o lê. */
     @Test
     void investmentsIsIsolatedFromTheBudget() {
         ApplicationModule investments = MODULES.getModuleByName("investments").orElseThrow();
@@ -29,7 +29,7 @@ class ModularityTest {
                 .filter(module -> dependencyNames(module).contains("investments"))
                 .map(module -> module.getIdentifier().toString())
                 .toList();
-        assertThat(dependents).isEmpty();
+        assertThat(dependents).containsExactly("reporting");
     }
 
     private static Set<String> dependencyNames(ApplicationModule module) {

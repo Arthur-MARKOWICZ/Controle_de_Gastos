@@ -7,7 +7,8 @@ backend (ADR-0037). Não edite o arquivo à mão: rode
 Ele cobre todas as operações de `/api/v1`, entre elas cadastro, login,
 renovação, logout, conta atual, renda, histórico paginado e exportação de
 relatórios. Os downloads exigem `from`, `to`
-e `format=csv|xlsx`; eles nunca incluem descrições de gastos, e-mails ou
+e `format=csv|xlsx`; o resumo por período aceita `format=pdf|xlsx` e o apoio ao
+imposto de renda exige `year` e `format=pdf|xlsx`; eles nunca incluem descrições de gastos, e-mails ou
 lançamentos logicamente excluídos.
 
 Regras de evolução:

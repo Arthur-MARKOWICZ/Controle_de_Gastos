@@ -4,7 +4,8 @@ import java.util.Locale;
 
 public enum ReportFormat {
     CSV("text/csv;charset=UTF-8", "csv"),
-    XLSX("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx");
+    XLSX("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    PDF("application/pdf", "pdf");
 
     private final String mediaType;
     private final String extension;

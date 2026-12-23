@@ -1,6 +1,7 @@
 package br.com.controlegastos.reporting.web;
 
 import br.com.controlegastos.reporting.application.LimitSpendingPaceRow;
+import br.com.controlegastos.reporting.application.PremiumReportService;
 import br.com.controlegastos.reporting.application.ReportDocument;
 import br.com.controlegastos.reporting.application.ReportFormat;
 import br.com.controlegastos.reporting.application.ReportType;
@@ -26,9 +27,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportingController {
 
     private final ReportingService reports;
+    private final PremiumReportService premiumReports;
 
-    ReportingController(ReportingService reports) {
+    ReportingController(ReportingService reports, PremiumReportService premiumReports) {
         this.reports = reports;
+        this.premiumReports = premiumReports;
+    }
+
+    @GetMapping("/period-summary")
+    ResponseEntity<byte[]> periodSummary(@RequestParam String from, @RequestParam String to,
+                                         @RequestParam String format) {
+        return attachment(premiumReports.periodSummary(
+                new ReportRange(parseDate(from), parseDate(to)), ReportFormat.from(format)));
+    }
+
+    @GetMapping("/tax-support")
+    ResponseEntity<byte[]> taxSupport(@RequestParam int year, @RequestParam String format) {
+        return attachment(premiumReports.taxSupport(year, ReportFormat.from(format)));
     }
 
     @GetMapping("/expenses-by-purpose")
@@ -57,7 +72,10 @@ public class ReportingController {
     }
 
     private ResponseEntity<byte[]> response(ReportType type, String from, String to, String format) {
-        ReportDocument document = reports.prepare(type, new ReportRange(parseDate(from), parseDate(to)), ReportFormat.from(format));
+        return attachment(reports.prepare(type, new ReportRange(parseDate(from), parseDate(to)), ReportFormat.from(format)));
+    }
+
+    private ResponseEntity<byte[]> attachment(ReportDocument document) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(document.format().mediaType()))
                 .cacheControl(CacheControl.noStore())
