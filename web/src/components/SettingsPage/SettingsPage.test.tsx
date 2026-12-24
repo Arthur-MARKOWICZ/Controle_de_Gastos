@@ -10,6 +10,8 @@ vi.mock("../NotificationSettings/NotificationSettingsSection", () => ({
   NotificationSettingsSection: () => <section aria-label="Notificações" />,
 }));
 
+vi.mock("../DataExportPanel/DataExportPanel", () => ({ DataExportPanel: () => null }));
+
 afterEach(cleanup);
 
 describe("SettingsPage", () => {

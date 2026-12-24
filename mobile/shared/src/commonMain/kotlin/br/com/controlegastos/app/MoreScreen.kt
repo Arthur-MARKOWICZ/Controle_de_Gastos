@@ -48,6 +48,9 @@ internal fun MoreScreen(
     reminder: ReminderSettingsController,
     onLogout: () -> Unit,
     mei: Boolean = false,
+    dataExport: DataExportGateway = UnavailableGateway,
+    today: String = "",
+    onOpenFile: (DownloadedReport) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -128,6 +131,7 @@ internal fun MoreScreen(
             }
         }
         item { DailyReminderCard(reminder, mei) }
+        item { DataCopyCard(dataExport, today, onOpenFile) }
         item {
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("Sair da conta")

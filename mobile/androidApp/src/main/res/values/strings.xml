@@ -2,4 +2,5 @@
 <resources>
     <string name="expense_suggestions_widget_description">Atalhos para lançar gasto nas verbas mais usadas</string>
     <string name="quick_expense_tile_label">Novo gasto</string>
+    <string name="balance_widget_description">Disponível das verbas de limite no mês</string>
 </resources>

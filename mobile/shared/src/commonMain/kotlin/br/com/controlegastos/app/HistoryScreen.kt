@@ -292,7 +292,7 @@ internal fun HistoryScreen(
 
     if (entrySheetOpen) {
         val target = envelopes.expenseEnvelopes()
-        EntrySheet(
+        VoiceEntrySheet(
             envelopes = target,
             initialEnvelopeId = null,
             kind = LedgerKind.EXPENSE,

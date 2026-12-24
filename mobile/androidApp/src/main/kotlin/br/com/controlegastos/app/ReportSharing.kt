@@ -20,7 +20,7 @@ fun Context.openReport(report: DownloadedReport) {
         putExtra(Intent.EXTRA_SUBJECT, report.fileName)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    startActivity(Intent.createChooser(share, "Compartilhar relatório").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    startActivity(Intent.createChooser(share, "Salvar ou compartilhar arquivo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 fun Context.sharePlainText(text: String, title: String = "Compartilhar códigos") {
@@ -36,5 +36,6 @@ internal fun mimeTypeOf(fileName: String): String = when {
     fileName.endsWith(".xlsx", ignoreCase = true) ->
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     fileName.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
+    fileName.endsWith(".json", ignoreCase = true) -> "application/json"
     else -> "application/octet-stream"
 }
