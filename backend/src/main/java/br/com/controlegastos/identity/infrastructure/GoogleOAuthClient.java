@@ -83,7 +83,7 @@ public class GoogleOAuthClient implements OAuthProviderClient {
                 if (info == null || info.subject() == null) {
                     throw new IllegalStateException("Google não retornou um perfil válido");
                 }
-                return new ProviderProfile(info.subject(), info.email());
+                return new ProviderProfile(info.subject(), info.email(), Boolean.TRUE.equals(info.emailVerified()));
             } catch (RestClientException exception) {
                 lastFailure = exception;
             }
@@ -106,6 +106,7 @@ public class GoogleOAuthClient implements OAuthProviderClient {
     private record TokenResponse(@JsonProperty("access_token") String accessToken) {
     }
 
-    private record UserInfoResponse(@JsonProperty("sub") String subject, @JsonProperty("email") String email) {
+    private record UserInfoResponse(@JsonProperty("sub") String subject, @JsonProperty("email") String email,
+                                    @JsonProperty("email_verified") Boolean emailVerified) {
     }
 }

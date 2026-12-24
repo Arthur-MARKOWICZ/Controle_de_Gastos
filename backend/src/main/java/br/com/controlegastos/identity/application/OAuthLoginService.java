@@ -225,7 +225,7 @@ public class OAuthLoginService {
             return new OAuthCallbackOutcome.Linked(provider);
         }
 
-        UUID userId = resolveUserId(provider, profile.providerUserId(), email, now);
+        UUID userId = resolveUserId(provider, profile, email, now);
         boolean requiresMfa = totpCredentials.findById(userId).map(TotpCredential::requiresMfaAtLogin).orElse(false);
         if (requiresMfa) {
             // O segundo fator é resolvido pelo cliente, que já sabe falar com /auth/mfa/verify.
@@ -268,7 +268,9 @@ public class OAuthLoginService {
         return new OAuthLoginFailedException();
     }
 
-    private UUID resolveUserId(OAuthProvider provider, String providerUserId, EmailAddress email, Instant now) {
+    private UUID resolveUserId(
+            OAuthProvider provider, OAuthProviderClient.ProviderProfile profile, EmailAddress email, Instant now) {
+        String providerUserId = profile.providerUserId();
         return links.findByProviderAndProviderUserId(provider, providerUserId)
                 .map(IdentityProviderLink::userId)
                 .orElseGet(() -> {
@@ -278,6 +280,7 @@ public class OAuthLoginService {
                         throw new OAuthLoginFailedException();
                     }
                     UserAccount user = UserAccount.registerWithProvider(email, now);
+                    if (profile.emailVerified()) user.verifyEmail(now);
                     users.save(user);
                     totpCredentials.save(TotpCredential.initiallyDisabled(user.id(), now));
                     links.save(IdentityProviderLink.link(user.id(), provider, providerUserId, email.value(), now));

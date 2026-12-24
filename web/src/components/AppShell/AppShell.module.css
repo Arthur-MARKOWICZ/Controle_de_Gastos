@@ -281,6 +281,9 @@
   .sidebarFooter {
     grid-area: actions;
     display: flex;
+    /* Sem quebrar linha, em telefone o cabeçalho passa da tela e "Sair da conta" fica inalcançável. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 0.5rem;
     margin: 0;

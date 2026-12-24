@@ -160,4 +160,32 @@ class GoogleOAuthClientTest {
 
         assertThat(client.fetchProfile("tok").email()).isNull();
     }
+
+    @Test
+    @DisplayName("e-mail confirmado pelo Google é devolvido como verificado")
+    void emailConfirmado() {
+        responderPerfil("{\"sub\":\"google-42\",\"email\":\"pessoa@example.com\",\"email_verified\":true}");
+
+        assertThat(client.fetchProfile("tok").emailVerified()).isTrue();
+    }
+
+    @Test
+    @DisplayName("e-mail não confirmado pelo Google é devolvido como não verificado")
+    void emailNaoConfirmado() {
+        responderPerfil("{\"sub\":\"google-42\",\"email\":\"pessoa@example.com\",\"email_verified\":false}");
+
+        assertThat(client.fetchProfile("tok").emailVerified()).isFalse();
+    }
+
+    @Test
+    @DisplayName("perfil sem email_verified é tratado como não verificado")
+    void semIndicacaoDeConfirmacao() {
+        responderPerfil("{\"sub\":\"google-42\",\"email\":\"pessoa@example.com\"}");
+
+        assertThat(client.fetchProfile("tok").emailVerified()).isFalse();
+    }
+
+    private void responderPerfil(String json) {
+        server.expect(once(), requestTo(USERINFO)).andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+    }
 }

@@ -6,6 +6,7 @@ import br.com.controlegastos.identity.application.InvalidMfaChallengeException;
 import br.com.controlegastos.identity.application.InvalidPasswordConfirmationException;
 import br.com.controlegastos.identity.application.InvalidRecoveryCodeException;
 import br.com.controlegastos.identity.application.InvalidRefreshTokenException;
+import br.com.controlegastos.identity.application.InvalidEmailVerificationTokenException;
 import br.com.controlegastos.identity.application.InvalidPasswordResetTokenException;
 import br.com.controlegastos.identity.application.LastLoginMethodException;
 import br.com.controlegastos.identity.application.MfaAlreadyEnabledException;
@@ -104,6 +105,12 @@ class ApiExceptionHandler {
     ProblemDetail invalidPasswordResetToken() {
         return problem(HttpStatus.BAD_REQUEST, "PASSWORD_RESET_INVALID",
                 "Link indisponível", "O link de redefinição é inválido ou expirou.");
+    }
+
+    @ExceptionHandler(InvalidEmailVerificationTokenException.class)
+    ProblemDetail invalidEmailVerificationToken() {
+        return problem(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_INVALID",
+                "Link indisponível", "O link de confirmação é inválido ou expirou. Peça um novo link.");
     }
 
     @ExceptionHandler(InvalidMfaChallengeException.class)

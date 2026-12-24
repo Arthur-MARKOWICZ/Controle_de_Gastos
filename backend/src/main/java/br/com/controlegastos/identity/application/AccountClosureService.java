@@ -8,6 +8,7 @@ import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
+import br.com.controlegastos.identity.infrastructure.EmailVerificationTokenRepository;
 import br.com.controlegastos.identity.infrastructure.PasswordResetTokenRepository;
 import br.com.controlegastos.identity.infrastructure.RecoveryCodeRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
@@ -33,6 +34,7 @@ public class AccountClosureService {
     private final RecoveryCodeRepository recoveryCodes;
     private final MfaLoginChallengeRepository mfaChallenges;
     private final PasswordResetTokenRepository passwordResetTokens;
+    private final EmailVerificationTokenRepository emailVerificationTokens;
     private final IdentityProviderLinkRepository providerLinks;
     private final OAuthAuthorizationStateRepository oauthStates;
     private final OAuthMobileHandoffRepository mobileHandoffs;
@@ -47,6 +49,7 @@ public class AccountClosureService {
             RecoveryCodeRepository recoveryCodes,
             MfaLoginChallengeRepository mfaChallenges,
             PasswordResetTokenRepository passwordResetTokens,
+            EmailVerificationTokenRepository emailVerificationTokens,
             IdentityProviderLinkRepository providerLinks,
             OAuthAuthorizationStateRepository oauthStates,
             OAuthMobileHandoffRepository mobileHandoffs,
@@ -59,6 +62,7 @@ public class AccountClosureService {
         this.recoveryCodes = recoveryCodes;
         this.mfaChallenges = mfaChallenges;
         this.passwordResetTokens = passwordResetTokens;
+        this.emailVerificationTokens = emailVerificationTokens;
         this.providerLinks = providerLinks;
         this.oauthStates = oauthStates;
         this.mobileHandoffs = mobileHandoffs;
@@ -122,6 +126,7 @@ public class AccountClosureService {
         Instant now = clock.instant();
         sessions.revokeAllForAccountClosure(userId);
         passwordResetTokens.invalidateActiveForUserId(userId, now);
+        emailVerificationTokens.invalidateActiveForUserId(userId, now);
         recoveryCodes.invalidateActiveForUserId(userId, now);
         totpCredentials.findById(userId).ifPresent(totpCredentials::delete);
         mfaChallenges.deleteByUserId(userId);

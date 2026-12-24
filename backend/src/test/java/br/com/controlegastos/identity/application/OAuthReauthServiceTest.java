@@ -197,7 +197,7 @@ class OAuthReauthServiceTest {
         when(client.provider()).thenReturn(OAuthProvider.GOOGLE);
         when(client.exchangeCode(CODE)).thenReturn("access-token");
         when(client.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, "pessoa@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, "pessoa@example.com", true));
         OAuthAuthorizationStateRepository states = mock(OAuthAuthorizationStateRepository.class);
         OAuthAuthorizationState state = OAuthAuthorizationState.issueReauth(
                 STATE_HASH, OAuthProvider.GOOGLE, userId, sessionId, clientKind, NOW, STATE_LIFETIME);

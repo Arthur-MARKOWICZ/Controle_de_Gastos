@@ -5,11 +5,12 @@ Este documento é uma base de engenharia, não uma definição definitiva de bas
 | Dado | Finalidade | Local | Retenção inicial | Observação |
 |---|---|---|---|---|
 | UUID de usuário | Identificar proprietário e participantes | API/PostgreSQL | Vida da conta e obrigações de auditoria | Não usar e-mail como chave de domínio |
-| E-mail normalizado | Cadastro, login e recuperação de senha | API/PostgreSQL e Gmail SMTP | Vida da conta; descarte/anomização conforme política de exclusão | Uma recuperação concluída confirma o e-mail; nunca registrar em logs |
+| E-mail normalizado | Cadastro, login, confirmação de e-mail e recuperação de senha | API/PostgreSQL e Gmail SMTP | Vida da conta; descarte/anomização conforme política de exclusão | Confirmado pelo link (ADR-0053), por uma recuperação concluída ou pelo provedor do login social; nunca registrar em logs |
 | Hash Argon2id da senha | Verificar credencial | API/PostgreSQL | Até troca ou exclusão da conta | Irreversível; senha original nunca é persistida |
 | ID e hash da sessão | Renovar, detectar reuso e revogar acesso | API/PostgreSQL | Sessão ativa + 30 dias após encerramento | Refresh original existe somente no cliente; descarte diário automatizado |
 | Hash de token de recuperação | Autorizar uma única troca de senha | API/PostgreSQL | Até 24 horas após expiração ou consumo | Token bruto só compõe o e-mail; válido por 15 minutos e nunca entra em logs |
-| Chave HMAC de tentativa e contadores | Limitar abuso de login/cadastro | API/PostgreSQL | 24 horas | Derivada de e-mail/IP; não armazena os valores brutos; descarte diário e oportunístico |
+| Hash de token de confirmação de e-mail (`email_verification_token`) | Comprovar a posse do e-mail (ADR-0053) | API/PostgreSQL | Até 24 horas após expiração, consumo ou substituição | Token bruto só compõe o e-mail; válido por 24 horas, uso único, nunca em logs |
+| Chave HMAC de tentativa e contadores | Limitar abuso de login, cadastro e reenvio de confirmação | API/PostgreSQL | 24 horas | Derivada de e-mail/IP; não armazena os valores brutos; descarte diário e oportunístico |
 | Segredo HMAC de JWT | Assinar e validar access tokens | Variável protegida no runtime | Enquanto houver access tokens emitidos (máximo de 15 min) | Nunca entra no Git, logs ou imagens; uma troca invalida os access tokens anteriores |
 | Renda mensal e histórico de alterações | Distribuir verbas, validar limites e apresentar a evolução ao titular | API/PostgreSQL | Até exclusão da conta; política final de histórico pendente | Dado financeiro pessoal; somente valor total, mês de vigência, ator e instantes técnicos |
 | Verbas (`envelope`: id, owner_id, name, purpose, base_amount, target_amount, target_month, target_reached_at, annual_amount, annual_due_month, annual_due_day, annual_funding_mode, wealth_allocation, created_at, archived_at, version) | Controle financeiro, cálculo de `unallocated`, acompanhamento de metas/gastos anuais e classificação consumo vs alocação de patrimônio (ADR-0028) | API/PostgreSQL | Até exclusão da conta | Isolamento obrigatório por `owner_id`; nome 1..80; purpose LIMIT/GOAL/FIXED/SAVINGS_TARGET/ANNUAL_EXPENSE; `wealth_allocation` booleano (padrão false); valores em `NUMERIC(19,2)` validados por `Money`; vencimento e modo anual existem somente para gastos anuais; `target_month` é o prazo opcional (mês) da meta de acumulação, incluído na exportação (ADR-0042) |
@@ -68,10 +69,10 @@ Este documento é uma base de engenharia, não uma definição definitiva de bas
 | Fala ditada no lançamento por voz (Android) | Preencher a folha de gasto (ADR-0050) | Reconhecedor de fala do sistema; a transcrição fica só em memória no app | Só até a folha ser fechada ou confirmada | O app não grava áudio, não pede microfone, não persiste nem registra a transcrição; o reconhecedor do fornecedor pode processar o áudio na nuvem (pede-se o modo offline e há aviso no primeiro uso) |
 | Saldo das verbas no widget (Android) | Mostrar o disponível na tela inicial (ADR-0050) | Tela inicial do aparelho, só com o widget adicionado pela pessoa | Sem persistência no app; limpo no logout; atualizado a cada 30 min | Nomes e valores visíveis a quem vê a tela; sem tela de bloqueio; consulta que falha não mostra valores |
 
-## Operador para recuperação de senha
+## Operador para e-mails da conta
 
 O Google, por meio do Gmail SMTP, recebe o endereço destinatário e o link de
-recuperação para entregar a mensagem. Ambos são dados pessoais e o link contém
+recuperação ou de confirmação para entregar a mensagem. Ambos são dados pessoais e o link contém
 um segredo de acesso. A conta remetente usa app password exclusiva, mantida
 somente como Secret no GitHub Environment; token, URL e senha jamais entram em
 logs, backups de diagnóstico ou dados de teste. Finalidade, contrato,

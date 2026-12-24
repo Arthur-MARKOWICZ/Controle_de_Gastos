@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.com.controlegastos.identity.infrastructure.EmailVerificationTokenRepository;
 import br.com.controlegastos.identity.domain.EmailAddress;
 import br.com.controlegastos.identity.domain.IdentityProviderLink;
 import br.com.controlegastos.identity.domain.OAuthProvider;
@@ -49,12 +50,13 @@ class AccountClosureServiceTest {
     private final RecoveryCodeRepository recoveryCodes = mock(RecoveryCodeRepository.class);
     private final MfaLoginChallengeRepository challenges = mock(MfaLoginChallengeRepository.class);
     private final PasswordResetTokenRepository resetTokens = mock(PasswordResetTokenRepository.class);
+    private final EmailVerificationTokenRepository verificationTokens = mock(EmailVerificationTokenRepository.class);
     private final IdentityProviderLinkRepository links = mock(IdentityProviderLinkRepository.class);
     private final OAuthAuthorizationStateRepository states = mock(OAuthAuthorizationStateRepository.class);
     private final OAuthMobileHandoffRepository handoffs = mock(OAuthMobileHandoffRepository.class);
     private final OAuthReauthProofRepository reauthProofs = mock(OAuthReauthProofRepository.class);
     private final AccountClosureService service = new AccountClosureService(users, sessions, encoder, totp,
-            recoveryCodes, challenges, resetTokens, links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
+            recoveryCodes, challenges, resetTokens, verificationTokens, links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
     private UserAccount user;
 
     @BeforeEach
@@ -74,6 +76,7 @@ class AccountClosureServiceTest {
 
         verify(sessions).revokeAllForAccountClosure(user.id());
         verify(resetTokens).invalidateActiveForUserId(user.id(), NOW);
+        verify(verificationTokens).invalidateActiveForUserId(user.id(), NOW);
         verify(recoveryCodes).invalidateActiveForUserId(user.id(), NOW);
         verify(totp).delete(credential);
         verify(challenges).deleteByUserId(user.id());

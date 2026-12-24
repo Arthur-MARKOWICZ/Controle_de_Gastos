@@ -2,6 +2,7 @@ package br.com.controlegastos.identity.application;
 
 import br.com.controlegastos.identity.infrastructure.AgentPairingRepository;
 import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
+import br.com.controlegastos.identity.infrastructure.EmailVerificationTokenRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
@@ -23,6 +24,7 @@ public class IdentityRetentionService {
     private final AuthAttemptRepository attempts;
     private final SessionRepository sessions;
     private final PasswordResetTokenRepository passwordResetTokens;
+    private final EmailVerificationTokenRepository emailVerificationTokens;
     private final MfaLoginChallengeRepository mfaLoginChallenges;
     private final RecoveryCodeRepository recoveryCodes;
     private final TotpCredentialRepository totpCredentials;
@@ -34,6 +36,7 @@ public class IdentityRetentionService {
 
     public IdentityRetentionService(AuthAttemptRepository attempts, SessionRepository sessions,
                                     PasswordResetTokenRepository passwordResetTokens,
+                                    EmailVerificationTokenRepository emailVerificationTokens,
                                     MfaLoginChallengeRepository mfaLoginChallenges,
                                     RecoveryCodeRepository recoveryCodes,
                                     TotpCredentialRepository totpCredentials,
@@ -45,6 +48,7 @@ public class IdentityRetentionService {
         this.attempts = attempts;
         this.sessions = sessions;
         this.passwordResetTokens = passwordResetTokens;
+        this.emailVerificationTokens = emailVerificationTokens;
         this.mfaLoginChallenges = mfaLoginChallenges;
         this.recoveryCodes = recoveryCodes;
         this.totpCredentials = totpCredentials;
@@ -62,6 +66,7 @@ public class IdentityRetentionService {
         attempts.deleteExpired(now);
         sessions.deleteEndedBefore(now.minus(SESSION_FORENSIC_WINDOW));
         passwordResetTokens.deleteEndedBefore(now.minus(Duration.ofHours(24)));
+        emailVerificationTokens.deleteEndedBefore(now.minus(Duration.ofHours(24)));
         mfaLoginChallenges.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
         recoveryCodes.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
         totpCredentials.discardAbandonedPending(now);

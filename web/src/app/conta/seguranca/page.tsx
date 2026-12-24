@@ -22,6 +22,7 @@ function SecuritySettingsContent() {
         <SecuritySettings
           client={auth.client}
           email={user.email}
+          emailVerified={user.emailVerified}
           connectionNotice={connectionNoticeFrom(searchParams)}
           onLogout={() => void auth.logout()}
           onLoggedOut={async (notice) => {

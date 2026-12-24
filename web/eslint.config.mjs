@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     // Relatório gerado pelo `pnpm test:coverage` (ADR-0030).
     "coverage/**",
+    // Saídas do `make e2e`.
+    "playwright-report/**",
+    "test-results/**",
     "build/**",
     "next-env.d.ts",
   ]),

@@ -1,4 +1,4 @@
-.PHONY: test check hooks pre-commit backend-test backend-check api-contract-check api-contract-regenerate backend-unit-test web-test web-check mcp-test mcp-check mcp-api-types-check deploy-check mobile-check mobile-unit-test desktop-test desktop-check desktop-skip infra-up infra-down
+.PHONY: test check hooks pre-commit backend-test backend-check api-contract-check api-contract-regenerate backend-unit-test web-test web-check mcp-test mcp-check mcp-api-types-check deploy-check mobile-check mobile-unit-test desktop-test desktop-check desktop-skip e2e infra-up infra-down
 
 test: backend-test web-test mcp-test
 
@@ -67,6 +67,18 @@ mobile-check:
 
 mobile-unit-test:
 	cd mobile && ./gradlew :shared:jvmTest :androidApp:testDebugUnitTest --no-configuration-cache
+
+# Jornadas Playwright contra a stack real do compose.yaml, isolada da de desenvolvimento:
+# projeto e volume próprios, sem o .env local e com tag de imagem própria.
+E2E_COMPOSE := APP_VERSION=e2e docker compose -p controle-gastos-e2e --env-file /dev/null
+
+e2e:
+	docker network inspect monitoring >/dev/null 2>&1 || docker network create monitoring
+	trap 'status=$$?; [ $$status -eq 0 ] || { mkdir -p web/test-results; $(E2E_COMPOSE) logs --no-color > web/test-results/compose.log 2>&1; }; $(E2E_COMPOSE) down -v' EXIT; \
+	$(E2E_COMPOSE) up -d --build && \
+	curl -fsS -o /dev/null --retry 90 --retry-delay 2 --retry-all-errors http://127.0.0.1:8083/actuator/health/readiness && \
+	curl -fsS -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000 && \
+	(cd web && pnpm exec playwright test -c e2e/playwright.config.ts)
 
 # Instala os hooks de git do lefthook. Rode uma vez por clone.
 hooks:

@@ -85,6 +85,20 @@ Linha de base medida em 2026-11-13, antes dos testes novos:
 - O workflow de PR roda backend, web, mobile, **mcp** e **desktop** e publica
   o relatório de cobertura de cada um como artefato, mesmo quando falha.
 
+### Camada E2E (Web)
+
+As jornadas críticas ficam em `web/e2e/` (Playwright, Chromium em viewport de
+desktop e de celular) e rodam com `make e2e` contra a stack real do
+`compose.yaml`: cadastro e login, renda, verba e gasto, compartilhamento e
+acerto, e exclusão de conta. No PR, o job `e2e` é exigido por `pr-validado` e,
+em falha, publica relatório, trace, screenshot e logs.
+
+- Não conta para a cobertura, e o mínimo de 7 testes por unidade não se aplica a
+  jornadas.
+- Sem API simulada e sem esperas fixas; `retries: 1` só no CI.
+- O preparo por SQL (verificar e-mail e limpar `auth_attempt`) fica só em
+  `web/e2e/support.ts`; por isso `workers: 1`.
+
 ## Consequências
 
 - Testes novos e alterados seguem o padrão; unidades antigas fora da lista da

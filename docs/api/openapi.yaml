@@ -1561,6 +1561,28 @@ paths:
             '*/*':
               schema:
                 type: object
+  /api/v1/auth/email-verification:
+    post:
+      tags:
+      - auth-controller
+      operationId: resendEmailVerification
+      responses:
+        "200":
+          description: OK
+  /api/v1/auth/email-verification/confirm:
+    post:
+      tags:
+      - auth-controller
+      operationId: confirmEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailVerificationConfirmation"
+        required: true
+      responses:
+        "200":
+          description: OK
   /api/v1/auth/agent/pairings:
     post:
       tags:
@@ -3827,6 +3849,15 @@ components:
       required:
       - email
       - password
+    EmailVerificationConfirmation:
+      type: object
+      properties:
+        token:
+          type: string
+          maxLength: 256
+          minLength: 0
+      required:
+      - token
     PairingStartRequest:
       type: object
       properties:

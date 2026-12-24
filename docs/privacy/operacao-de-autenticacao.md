@@ -67,6 +67,8 @@ use senhas nem e-mails reais na medição.
   vencidas oportunisticamente.
 - Reuso de refresh revoga a sessão inteira e deve produzir métrica sem token,
   cookie, e-mail ou IP bruto.
+- O token de confirmação de e-mail expira em 24 horas, é de uso único e seu
+  hash é descartado até 24 horas após o término (ADR-0053).
 - O token de recuperação expira em 15 minutos, só pode ser usado uma vez e seu
   hash é descartado até 24 horas após o término. Suporte não altera hashes
   diretamente: deve orientar a pessoa a iniciar uma nova recuperação.

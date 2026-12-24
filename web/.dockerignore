@@ -12,3 +12,6 @@ tsconfig.tsbuildinfo
 **/*.test.tsx
 **/*.spec.ts
 **/*.spec.tsx
+e2e
+test-results
+playwright-report
