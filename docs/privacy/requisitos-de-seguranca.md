@@ -2,8 +2,10 @@
 
 ## Identidade e acesso
 
-- Login próprio por e-mail e senha; Argon2id com parâmetros explícitos e
-  benchmark por ambiente.
+- Login próprio por e-mail e senha; Argon2id com salt de 16 bytes, hash de 32
+  bytes, 19 MiB (`19456` KiB), duas iterações e paralelismo 1, e benchmark por
+  ambiente. Hashes BCrypt legados (`$2a$`/`$2b$`/`$2y$`) ainda autenticam e são
+  regravados em Argon2id no login bem-sucedido.
 - Access JWT HS256 de 15 minutos, refresh opaco rotativo com 30 dias de
   inatividade e sessão máxima de 365 dias.
 - Consultar a sessão persistida em toda requisição protegida para revogação

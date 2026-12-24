@@ -98,6 +98,7 @@ public class AuthenticationService {
         if (user == null || user.status() != UserStatus.ACTIVE || !passwordMatches) {
             throw new InvalidCredentialsException();
         }
+        upgradePasswordHashIfNeeded(user, password);
         boolean requiresMfa = totpCredentials.findById(user.id())
                 .map(TotpCredential::requiresMfaAtLogin)
                 .orElse(false);
@@ -133,6 +134,15 @@ public class AuthenticationService {
 
     public boolean isRestrictedMfaSession() {
         return currentAuthentication().getToken().getClaimAsString("mfa_scope") != null;
+    }
+
+    private void upgradePasswordHashIfNeeded(UserAccount user, String password) {
+        String currentHash = user.passwordCredential().passwordHash();
+        if (!passwordEncoder.upgradeEncoding(currentHash)) {
+            return;
+        }
+        user.replacePasswordHash(passwordEncoder.encode(password), clock.instant());
+        users.save(user);
     }
 
     static void validatePassword(EmailAddress email, String password) {

@@ -1,5 +1,6 @@
 package br.com.controlegastos.identity.config;
 
+import br.com.controlegastos.identity.application.IdentityPasswordEncoder;
 import br.com.controlegastos.identity.application.PremiumAccess;
 import br.com.controlegastos.identity.infrastructure.TotpSecretCipher;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -17,7 +18,6 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -71,7 +71,7 @@ class AuthConfiguration {
 
     @Bean
     PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
+        return new IdentityPasswordEncoder();
     }
 
     @Bean

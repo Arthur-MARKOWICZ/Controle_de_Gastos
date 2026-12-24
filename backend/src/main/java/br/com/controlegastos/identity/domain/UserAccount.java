@@ -108,6 +108,14 @@ public class UserAccount {
         updatedAt = now;
     }
 
+    public void replacePasswordHash(String passwordHash, Instant now) {
+        if (!hasPassword()) {
+            throw new IllegalStateException("A conta não tem senha para atualizar");
+        }
+        passwordCredential = new PasswordCredential(passwordHash, passwordCredential.passwordChangedAt());
+        updatedAt = Objects.requireNonNull(now, "O instante é obrigatório");
+    }
+
     public void closeAsDeleted(Instant now) {
         if (status == UserStatus.DELETED) {
             return;
