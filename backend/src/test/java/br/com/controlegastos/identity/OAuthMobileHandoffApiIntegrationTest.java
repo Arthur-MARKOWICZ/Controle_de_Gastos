@@ -186,8 +186,8 @@ class OAuthMobileHandoffApiIntegrationTest {
         String rawCode = UUID.randomUUID() + "-" + UUID.randomUUID();
         Instant createdAt = expiresAt.minus(Duration.ofSeconds(60));
         jdbc.update("""
-                INSERT INTO oauth_mobile_handoff(id, user_id, code_hash, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO oauth_mobile_handoff(id, user_id, code_hash, purpose, created_at, expires_at)
+                VALUES (?, ?, ?, 'LOGIN', ?, ?)
                 """, UUID.randomUUID(), userId, sha256(rawCode), Timestamp.from(createdAt), Timestamp.from(expiresAt));
         return rawCode;
     }

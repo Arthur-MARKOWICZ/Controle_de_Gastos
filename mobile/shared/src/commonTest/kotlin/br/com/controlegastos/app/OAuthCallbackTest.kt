@@ -36,6 +36,14 @@ class OAuthCallbackTest {
     }
 
     @Test
+    fun `reads the reauth code the backend put on the app link`() {
+        assertEquals(
+            OAuthCallback.ReauthCode("reauth-1"),
+            OAuthCallback.fromCallbackUri(mapOf("reauthCode" to "reauth-1")),
+        )
+    }
+
+    @Test
     fun `ignores a link that carries nothing usable`() {
         assertNull(OAuthCallback.fromCallbackUri(emptyMap()))
         assertNull(OAuthCallback.fromCallbackUri(mapOf("code" to "")))

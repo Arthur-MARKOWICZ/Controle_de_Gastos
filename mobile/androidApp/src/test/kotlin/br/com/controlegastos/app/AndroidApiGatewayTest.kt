@@ -331,6 +331,55 @@ class AndroidApiGatewayTest {
     }
 
     @Test
+    fun `exclui a conta com senha e limpa a sessao`() = runBlocking {
+        server.on("DELETE", "/api/v1/privacy/account", FakeApiServer.Reply(204, ""))
+
+        gateway.deleteAccountWithPassword("frase segura de teste")
+
+        assertEquals("""{"password":"frase segura de teste"}""", server.requestsTo("DELETE", "/api/v1/privacy/account").single().body)
+    }
+
+    @Test
+    fun `exclui a conta social com reauthToken`() = runBlocking {
+        server.on("DELETE", "/api/v1/privacy/account", FakeApiServer.Reply(204, ""))
+
+        gateway.deleteAccountWithReauth("prova-social")
+
+        assertEquals("""{"reauthToken":"prova-social"}""", server.requestsTo("DELETE", "/api/v1/privacy/account").single().body)
+    }
+
+    @Test
+    fun `pede a URL de reautenticacao mobile`() = runBlocking {
+        server.on(
+            "POST",
+            "/api/v1/auth/oauth/google/reauth-url",
+            FakeApiServer.Reply(200, """{"authorizationUrl":"https://accounts.example/reauth"}"""),
+        )
+
+        assertEquals("https://accounts.example/reauth", gateway.oauthReauthAuthorizationUrl(OAuthProvider.GOOGLE))
+        assertEquals("""{"client":"mobile"}""", server.requestsTo("POST", "/api/v1/auth/oauth/google/reauth-url").single().body)
+    }
+
+    @Test
+    fun `troca o reauthCode pelo reauthToken`() = runBlocking {
+        server.on(
+            "POST",
+            "/api/v1/auth/oauth/mobile-reauth-handoff",
+            FakeApiServer.Reply(200, """{"reauthToken":"prova","expiresIn":300}"""),
+        )
+
+        assertEquals("prova", gateway.redeemOAuthReauth("codigo"))
+    }
+
+    @Test
+    fun `falha na exclusao nao e silenciada`() = runBlocking {
+        server.on("DELETE", "/api/v1/privacy/account", FakeApiServer.Reply(401, """{"code":"AUTHENTICATION_FAILED"}"""))
+
+        assertFailsWith<ApiException> { gateway.deleteAccountWithPassword("errada") }
+        Unit
+    }
+
+    @Test
     fun `resumo que falha deixa o widget sem valores`() = runBlocking {
         server.on("GET", "/api/v1/ledger/summary", FakeApiServer.Reply(503))
 

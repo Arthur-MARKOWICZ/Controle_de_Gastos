@@ -11,6 +11,7 @@ vi.mock("../NotificationSettings/NotificationSettingsSection", () => ({
 }));
 
 vi.mock("../DataExportPanel/DataExportPanel", () => ({ DataExportPanel: () => null }));
+vi.mock("../AccountDeletionPanel/AccountDeletionPanel", () => ({ AccountDeletionPanel: () => null }));
 
 afterEach(cleanup);
 

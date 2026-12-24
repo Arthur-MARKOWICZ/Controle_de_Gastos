@@ -952,6 +952,24 @@ export function createApiClient(authClient: AuthClient) {
       if (!response.ok) throw await parseProblem(response);
       return response.blob();
     },
+    async deleteAccount(proof: { password: string } | { reauthToken: string }): Promise<void> {
+      const response = await authClient.request("/api/v1/privacy/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proof),
+      });
+      if (!response.ok) throw await parseProblem(response);
+    },
+    async startOAuthReauth(provider: "google" | "github"): Promise<string> {
+      const response = await authClient.request(`/api/v1/auth/oauth/${provider}/reauth-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: "web" }),
+      });
+      if (!response.ok) throw await parseProblem(response);
+      const body = await response.json() as { authorizationUrl: string };
+      return body.authorizationUrl;
+    },
     updateHistoryEntry(id: string, dto: { envelopeId: string; amount: MoneyDTO; description?: string | null }): Promise<LedgerEntryDTO> {
       return authClient.request(`/api/v1/ledger/entries/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dto),

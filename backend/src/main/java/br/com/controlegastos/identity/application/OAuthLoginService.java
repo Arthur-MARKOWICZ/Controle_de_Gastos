@@ -5,12 +5,15 @@ import br.com.controlegastos.identity.domain.IdentityProviderLink;
 import br.com.controlegastos.identity.domain.OAuthAuthorizationState;
 import br.com.controlegastos.identity.domain.OAuthClientKind;
 import br.com.controlegastos.identity.domain.OAuthMobileHandoff;
+import br.com.controlegastos.identity.domain.OAuthPurpose;
 import br.com.controlegastos.identity.domain.OAuthProvider;
+import br.com.controlegastos.identity.domain.OAuthReauthProof;
 import br.com.controlegastos.identity.domain.TotpCredential;
 import br.com.controlegastos.identity.domain.UserAccount;
 import br.com.controlegastos.identity.infrastructure.IdentityProviderLinkRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
+import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
 import br.com.controlegastos.identity.infrastructure.UserAccountRepository;
 import java.security.SecureRandom;
@@ -35,6 +38,7 @@ public class OAuthLoginService {
     private final List<OAuthProviderClient> clients;
     private final OAuthAuthorizationStateRepository states;
     private final OAuthMobileHandoffRepository mobileHandoffs;
+    private final OAuthReauthProofRepository reauthProofs;
     private final IdentityProviderLinkRepository links;
     private final UserAccountRepository users;
     private final TotpCredentialRepository totpCredentials;
@@ -44,12 +48,14 @@ public class OAuthLoginService {
     private final Clock clock;
     private final Duration stateLifetime;
     private final Duration mobileHandoffLifetime;
+    private final Duration reauthLifetime;
     private final SecureRandom random = new SecureRandom();
 
     public OAuthLoginService(
             List<OAuthProviderClient> providerClients,
             OAuthAuthorizationStateRepository states,
             OAuthMobileHandoffRepository mobileHandoffs,
+            OAuthReauthProofRepository reauthProofs,
             IdentityProviderLinkRepository links,
             UserAccountRepository users,
             TotpCredentialRepository totpCredentials,
@@ -58,11 +64,13 @@ public class OAuthLoginService {
             AuthAttemptService attempts,
             Clock clock,
             @Value("${app.oauth.state-lifetime}") Duration stateLifetime,
-            @Value("${app.oauth.mobile-handoff-lifetime}") Duration mobileHandoffLifetime
+            @Value("${app.oauth.mobile-handoff-lifetime}") Duration mobileHandoffLifetime,
+            @Value("${app.oauth.reauth-lifetime}") Duration reauthLifetime
     ) {
         this.clients = providerClients;
         this.states = states;
         this.mobileHandoffs = mobileHandoffs;
+        this.reauthProofs = reauthProofs;
         this.links = links;
         this.users = users;
         this.totpCredentials = totpCredentials;
@@ -72,6 +80,7 @@ public class OAuthLoginService {
         this.clock = clock;
         this.stateLifetime = stateLifetime;
         this.mobileHandoffLifetime = mobileHandoffLifetime;
+        this.reauthLifetime = reauthLifetime;
     }
 
     @Transactional
@@ -85,6 +94,17 @@ public class OAuthLoginService {
         String rawState = issueRawState();
         states.save(OAuthAuthorizationState.issue(
                 Sha256.hex(rawState), provider, linkingUserId, client, now, stateLifetime));
+        return clientFor(provider).authorizationUrl(rawState);
+    }
+
+    /** Inicia reautenticação OAuth vinculada ao titular e à sessão atuais. */
+    @Transactional
+    public String buildReauthAuthorizationUrl(
+            OAuthProvider provider, UUID userId, UUID sessionId, OAuthClientKind client) {
+        Instant now = clock.instant();
+        String rawState = issueRawState();
+        states.save(OAuthAuthorizationState.issueReauth(
+                Sha256.hex(rawState), provider, userId, sessionId, client, now, stateLifetime));
         return clientFor(provider).authorizationUrl(rawState);
     }
 
@@ -106,9 +126,37 @@ public class OAuthLoginService {
                     LOG.warn("Falha no handoff móvel: código ausente, expirado ou já consumido");
                     return new OAuthLoginFailedException();
                 });
+        if (handoff.purpose() != OAuthPurpose.LOGIN) {
+            attempts.recordOAuthCallbackFailure(remoteAddress);
+            throw new OAuthLoginFailedException();
+        }
         handoff.consume(now);
         attempts.clearOAuthCallbackFailures(remoteAddress);
         return sessions.start(handoff.userId());
+    }
+
+    /**
+     * Troca o código de handoff de reautenticação pelo {@code reauthToken}.
+     * Não emite sessão nova.
+     */
+    @Transactional
+    public IssuedReauthProof redeemMobileReauthHandoff(
+            String rawCode, UUID userId, UUID sessionId, String remoteAddress) {
+        attempts.assertOAuthCallbackAllowed(remoteAddress);
+        Instant now = clock.instant();
+        OAuthMobileHandoff handoff = mobileHandoffs.findLockedByCodeHash(Sha256.hex(rawCode))
+                .filter(candidate -> candidate.canBeConsumedAt(now)
+                        && candidate.purpose() == OAuthPurpose.REAUTH
+                        && candidate.userId().equals(userId)
+                        && sessionId.equals(candidate.sessionId()))
+                .orElseThrow(() -> {
+                    attempts.recordOAuthCallbackFailure(remoteAddress);
+                    LOG.warn("Falha no handoff de reautenticação: código ausente, expirado, já consumido ou de outra sessão");
+                    return new InvalidCredentialsException();
+                });
+        handoff.consume(now);
+        attempts.clearOAuthCallbackFailures(remoteAddress);
+        return issueReauthProof(userId, sessionId, now);
     }
 
     /** Emite o código de uso único entregue ao aplicativo pelo App Link. */
@@ -143,6 +191,8 @@ public class OAuthLoginService {
         state.consume(now);
         UUID linkingUserId = state.linkingUserId();
         OAuthClientKind clientKind = state.client();
+        OAuthPurpose purpose = state.purpose();
+        UUID reauthSessionId = state.sessionId();
 
         OAuthProviderClient client = clientFor(provider);
         String accessToken;
@@ -167,6 +217,9 @@ public class OAuthLoginService {
             throw failure(linkingUserId);
         }
 
+        if (purpose == OAuthPurpose.REAUTH) {
+            return completeReauth(provider, profile.providerUserId(), linkingUserId, reauthSessionId, clientKind, now);
+        }
         if (linkingUserId != null) {
             linkProviderToExistingAccount(provider, profile.providerUserId(), linkingUserId, email, now);
             return new OAuthCallbackOutcome.Linked(provider);
@@ -236,9 +289,38 @@ public class OAuthLoginService {
                 });
     }
 
+    private OAuthCallbackOutcome completeReauth(
+            OAuthProvider provider, String providerUserId, UUID userId, UUID sessionId,
+            OAuthClientKind clientKind, Instant now) {
+        if (userId == null || sessionId == null) {
+            throw new OAuthLoginFailedException();
+        }
+        Optional<IdentityProviderLink> link = links.findByProviderAndProviderUserId(provider, providerUserId);
+        if (link.isEmpty() || !link.get().userId().equals(userId)) {
+            LOG.warn("Falha na reautenticação OAuth: identidade ausente ou de outro titular (provider={})", provider);
+            throw new OAuthLoginFailedException();
+        }
+        if (clientKind == OAuthClientKind.MOBILE) {
+            String rawCode = issueRawState();
+            mobileHandoffs.save(OAuthMobileHandoff.issueReauth(
+                    userId, sessionId, Sha256.hex(rawCode), now, mobileHandoffLifetime));
+            return new OAuthCallbackOutcome.ReauthHandedOffToMobile(rawCode);
+        }
+        return new OAuthCallbackOutcome.Reauthenticated(issueReauthProof(userId, sessionId, now).reauthToken());
+    }
+
+    private IssuedReauthProof issueReauthProof(UUID userId, UUID sessionId, Instant now) {
+        String rawToken = issueRawState();
+        reauthProofs.save(OAuthReauthProof.issue(userId, sessionId, Sha256.hex(rawToken), now, reauthLifetime));
+        return new IssuedReauthProof(rawToken, reauthLifetime.toSeconds());
+    }
+
     private String issueRawState() {
         byte[] value = new byte[32];
         random.nextBytes(value);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    public record IssuedReauthProof(String reauthToken, long expiresIn) {
     }
 }

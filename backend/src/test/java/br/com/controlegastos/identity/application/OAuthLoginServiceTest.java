@@ -20,6 +20,7 @@ import br.com.controlegastos.identity.domain.UserAccount;
 import br.com.controlegastos.identity.infrastructure.IdentityProviderLinkRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
+import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
 import br.com.controlegastos.identity.infrastructure.UserAccountRepository;
 import java.time.Clock;
@@ -38,6 +39,7 @@ class OAuthLoginServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final Duration STATE_LIFETIME = Duration.ofMinutes(10);
     private static final Duration HANDOFF_LIFETIME = Duration.ofSeconds(60);
+    private static final Duration REAUTH_LIFETIME = Duration.ofMinutes(5);
     private static final String RAW_STATE = "raw-state";
     private static final String STATE_HASH = Sha256.hex(RAW_STATE);
     private static final String CODE = "auth-code";
@@ -63,8 +65,8 @@ class OAuthLoginServiceTest {
         when(sessions.start(any())).thenReturn(session);
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         AuthenticationService.LoginOutcome outcome = loggedIn(
                 service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"));
@@ -105,8 +107,8 @@ class OAuthLoginServiceTest {
         when(sessions.start(existingUserId)).thenReturn(session);
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         AuthenticationService.LoginOutcome outcome = loggedIn(
                 service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"));
@@ -142,8 +144,8 @@ class OAuthLoginServiceTest {
         when(mfaLogin.createChallenge(existingUserId)).thenReturn(challenge);
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         AuthenticationService.LoginOutcome outcome = loggedIn(
                 service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"));
@@ -171,8 +173,8 @@ class OAuthLoginServiceTest {
         when(users.findByEmailNormalized(EMAIL)).thenReturn(Optional.of(existingAccount));
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
                 .isInstanceOf(OAuthLoginFailedException.class);
@@ -198,8 +200,8 @@ class OAuthLoginServiceTest {
         when(links.findByProviderAndProviderUserId(OAuthProvider.GOOGLE, PROVIDER_USER_ID)).thenReturn(Optional.empty());
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
                 .isInstanceOf(OAuthLoginFailedException.class);
@@ -222,8 +224,8 @@ class OAuthLoginServiceTest {
         when(states.findLockedByStateHash(STATE_HASH)).thenReturn(Optional.of(alreadyConsumed));
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
                 .isInstanceOf(OAuthLoginFailedException.class);
@@ -243,8 +245,8 @@ class OAuthLoginServiceTest {
         AuthAttemptService attempts = mock(AuthAttemptService.class);
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         String url = service.buildAuthorizationUrl(OAuthProvider.GOOGLE, null);
 
@@ -271,8 +273,8 @@ class OAuthLoginServiceTest {
         when(links.findByUserId(currentUserId)).thenReturn(List.of());
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         OAuthCallbackOutcome result = service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1");
 
@@ -306,8 +308,8 @@ class OAuthLoginServiceTest {
                 .thenReturn(Optional.of(linkedToSomeoneElse));
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
                 .isInstanceOf(OAuthLinkFailedException.class);
@@ -336,8 +338,8 @@ class OAuthLoginServiceTest {
         when(links.findByUserId(currentUserId)).thenReturn(List.of(alreadyLinkedToAnotherGoogleAccount));
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
                 .isInstanceOf(OAuthLinkFailedException.class);
@@ -366,8 +368,8 @@ class OAuthLoginServiceTest {
                 .thenReturn(Optional.of(existingLink));
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, mobileHandoffs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
-                HANDOFF_LIFETIME);
+                List.of(client), states, mobileHandoffs(), reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK, STATE_LIFETIME,
+                HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         OAuthCallbackOutcome result = service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1");
 
@@ -394,8 +396,8 @@ class OAuthLoginServiceTest {
         when(users.findByEmailNormalized(EMAIL)).thenReturn(Optional.empty());
 
         OAuthLoginService service = new OAuthLoginService(
-                List.of(client), states, handoffs, links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK,
-                STATE_LIFETIME, HANDOFF_LIFETIME);
+                List.of(client), states, handoffs, reauthProofs(), links, users, totpCredentials, mfaLogin, sessions, attempts, CLOCK,
+                STATE_LIFETIME, HANDOFF_LIFETIME, REAUTH_LIFETIME);
 
         OAuthCallbackOutcome result = service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1");
 
@@ -458,10 +460,10 @@ class OAuthLoginServiceTest {
     private OAuthLoginService serviceWith(
             OAuthMobileHandoffRepository handoffs, SessionService sessions, AuthAttemptService attempts) {
         return new OAuthLoginService(
-                List.of(), mock(OAuthAuthorizationStateRepository.class), handoffs,
+                List.of(), mock(OAuthAuthorizationStateRepository.class), handoffs, reauthProofs(),
                 mock(IdentityProviderLinkRepository.class), mock(UserAccountRepository.class),
                 mock(TotpCredentialRepository.class), mock(MfaLoginService.class), sessions, attempts, CLOCK,
-                STATE_LIFETIME, HANDOFF_LIFETIME);
+                STATE_LIFETIME, HANDOFF_LIFETIME, REAUTH_LIFETIME);
     }
 
     private static String sha256(String raw) {
@@ -475,6 +477,10 @@ class OAuthLoginServiceTest {
 
     private OAuthMobileHandoffRepository mobileHandoffs() {
         return mock(OAuthMobileHandoffRepository.class);
+    }
+
+    private OAuthReauthProofRepository reauthProofs() {
+        return mock(OAuthReauthProofRepository.class);
     }
 
     private AuthenticationService.LoginOutcome loggedIn(OAuthCallbackOutcome outcome) {

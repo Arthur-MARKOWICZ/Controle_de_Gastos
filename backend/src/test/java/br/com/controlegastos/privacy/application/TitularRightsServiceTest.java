@@ -155,4 +155,32 @@ class TitularRightsServiceTest {
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         verify(closure, never()).closeAccount(any(), any());
     }
+
+    @Test
+    @DisplayName("eliminação com reauthToken usa a sessão atual")
+    void eliminacaoComReauth() {
+        UUID sessionId = UUID.randomUUID();
+        when(authentication.currentSessionId()).thenReturn(sessionId);
+
+        service.eraseCurrentTitular(null, "prova");
+
+        verify(closure).closeAccountWithReauth(me, sessionId, "prova");
+        verify(closure, never()).closeAccount(any(), any());
+    }
+
+    @Test
+    @DisplayName("eliminação sem senha e sem reauthToken é rejeitada")
+    void eliminacaoSemProva() {
+        assertThatThrownBy(() -> service.eraseCurrentTitular(null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(closure, never()).closeAccount(any(), any());
+        verify(closure, never()).closeAccountWithReauth(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("eliminação com senha e reauthToken juntos é rejeitada")
+    void eliminacaoComDuasProvas() {
+        assertThatThrownBy(() -> service.eraseCurrentTitular("senha", "prova"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

@@ -22,7 +22,7 @@ class AndroidApiGateway(
     private val onSessionEnded: suspend () -> Unit = {},
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
-    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway {
+    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway, AccountDeletionGateway {
 
     // ---------------------------------------------------------------- negócio (ADR-0049)
 
@@ -931,6 +931,46 @@ class AndroidApiGateway(
         val target = File(directory, fileName)
         target.outputStream().use(stream::copyTo)
         DownloadedReport(fileName = fileName, location = target.absolutePath)
+    }
+
+    override suspend fun deleteAccountWithPassword(password: String) {
+        client.request(
+            "DELETE",
+            "/api/v1/privacy/account",
+            jsonBody = JSONObject().put("password", password).toString(),
+        ).orThrow("Não foi possível excluir a conta")
+        client.clearSession()
+        onSessionEnded()
+    }
+
+    override suspend fun deleteAccountWithReauth(reauthToken: String) {
+        client.request(
+            "DELETE",
+            "/api/v1/privacy/account",
+            jsonBody = JSONObject().put("reauthToken", reauthToken).toString(),
+        ).orThrow("Não foi possível excluir a conta")
+        client.clearSession()
+        onSessionEnded()
+    }
+
+    override suspend fun oauthReauthAuthorizationUrl(provider: OAuthProvider): String {
+        val body = client.requestJson(
+            "POST",
+            "/api/v1/auth/oauth/${provider.api}/reauth-url",
+            jsonBody = JSONObject().put("client", "mobile").toString(),
+            failure = "Não foi possível iniciar a reautenticação com ${provider.label}",
+        )
+        return body.getString("authorizationUrl")
+    }
+
+    override suspend fun redeemOAuthReauth(code: String): String {
+        val body = client.requestJson(
+            "POST",
+            "/api/v1/auth/oauth/mobile-reauth-handoff",
+            jsonBody = JSONObject().put("code", code).toString(),
+            failure = "Não foi possível concluir a reautenticação",
+        )
+        return body.getString("reauthToken")
     }
 
     override suspend fun downloadDataCopy(today: String): DownloadedReport = client.download(

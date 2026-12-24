@@ -19,6 +19,7 @@ import br.com.controlegastos.identity.infrastructure.IdentityProviderLinkReposit
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
+import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
 import br.com.controlegastos.identity.infrastructure.PasswordResetTokenRepository;
 import br.com.controlegastos.identity.infrastructure.RecoveryCodeRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
@@ -50,8 +51,9 @@ class AccountClosureServiceTest {
     private final IdentityProviderLinkRepository links = mock(IdentityProviderLinkRepository.class);
     private final OAuthAuthorizationStateRepository states = mock(OAuthAuthorizationStateRepository.class);
     private final OAuthMobileHandoffRepository handoffs = mock(OAuthMobileHandoffRepository.class);
+    private final OAuthReauthProofRepository reauthProofs = mock(OAuthReauthProofRepository.class);
     private final AccountClosureService service = new AccountClosureService(users, sessions, encoder, totp,
-            recoveryCodes, challenges, resetTokens, links, states, handoffs, Clock.fixed(NOW, ZoneOffset.UTC));
+            recoveryCodes, challenges, resetTokens, links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
     private UserAccount user;
 
     @BeforeEach
@@ -151,5 +153,98 @@ class AccountClosureServiceTest {
 
         assertThatThrownBy(() -> service.exportIdentity(ghost)).isInstanceOf(InvalidCredentialsException.class);
         assertThatThrownBy(() -> service.closeAccount(ghost, PASSWORD)).isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("conta social encerra com prova de reautenticação válida da sessão atual")
+    void contaSocialEncerraComReauth() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        UUID sessionId = UUID.randomUUID();
+        var proof = br.com.controlegastos.identity.domain.OAuthReauthProof.issue(
+                social.id(), sessionId, Sha256.hex("prova-ok"), NOW, java.time.Duration.ofMinutes(5));
+        when(reauthProofs.findLockedByTokenHash(Sha256.hex("prova-ok"))).thenReturn(Optional.of(proof));
+
+        service.closeAccountWithReauth(social.id(), sessionId, "prova-ok");
+
+        verify(sessions).revokeAllForAccountClosure(social.id());
+        verify(reauthProofs).deleteByUserId(social.id());
+        assertThat(social.status()).isEqualTo(UserStatus.DELETED);
+    }
+
+    @Test
+    @DisplayName("prova de outro usuário não encerra a conta")
+    void reauthDeOutroUsuarioFalha() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social2@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        UUID sessionId = UUID.randomUUID();
+        var proof = br.com.controlegastos.identity.domain.OAuthReauthProof.issue(
+                UUID.randomUUID(), sessionId, Sha256.hex("prova-alheia"), NOW, java.time.Duration.ofMinutes(5));
+        when(reauthProofs.findLockedByTokenHash(Sha256.hex("prova-alheia"))).thenReturn(Optional.of(proof));
+
+        assertThatThrownBy(() -> service.closeAccountWithReauth(social.id(), sessionId, "prova-alheia"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        assertThat(social.status()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("prova de outra sessão não encerra a conta")
+    void reauthDeOutraSessaoFalha() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social3@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        var proof = br.com.controlegastos.identity.domain.OAuthReauthProof.issue(
+                social.id(), UUID.randomUUID(), Sha256.hex("prova-sessao"), NOW, java.time.Duration.ofMinutes(5));
+        when(reauthProofs.findLockedByTokenHash(Sha256.hex("prova-sessao"))).thenReturn(Optional.of(proof));
+
+        assertThatThrownBy(() -> service.closeAccountWithReauth(social.id(), UUID.randomUUID(), "prova-sessao"))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("prova expirada não encerra a conta")
+    void reauthExpiradoFalha() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social4@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        UUID sessionId = UUID.randomUUID();
+        var proof = br.com.controlegastos.identity.domain.OAuthReauthProof.issue(
+                social.id(), sessionId, Sha256.hex("prova-exp"), NOW.minusSeconds(400), java.time.Duration.ofMinutes(5));
+        when(reauthProofs.findLockedByTokenHash(Sha256.hex("prova-exp"))).thenReturn(Optional.of(proof));
+
+        assertThatThrownBy(() -> service.closeAccountWithReauth(social.id(), sessionId, "prova-exp"))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("prova já consumida não encerra a conta")
+    void reauthReplayFalha() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social5@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        UUID sessionId = UUID.randomUUID();
+        var proof = br.com.controlegastos.identity.domain.OAuthReauthProof.issue(
+                social.id(), sessionId, Sha256.hex("prova-usada"), NOW, java.time.Duration.ofMinutes(5));
+        proof.consume(NOW);
+        when(reauthProofs.findLockedByTokenHash(Sha256.hex("prova-usada"))).thenReturn(Optional.of(proof));
+
+        assertThatThrownBy(() -> service.closeAccountWithReauth(social.id(), sessionId, "prova-usada"))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("conta com senha recusa encerramento só com reauthToken")
+    void contaComSenhaRecusaReauth() {
+        assertThatThrownBy(() -> service.closeAccountWithReauth(user.id(), UUID.randomUUID(), "qualquer"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(sessions, never()).revokeAllForAccountClosure(any());
+    }
+
+    @Test
+    @DisplayName("prova desconhecida não encerra a conta social")
+    void reauthDesconhecidoFalha() {
+        UserAccount social = UserAccount.registerWithProvider(EmailAddress.from("social6@example.com"), NOW);
+        when(users.findById(social.id())).thenReturn(Optional.of(social));
+        when(reauthProofs.findLockedByTokenHash(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.closeAccountWithReauth(social.id(), UUID.randomUUID(), "nao-existe"))
+                .isInstanceOf(InvalidCredentialsException.class);
     }
 }

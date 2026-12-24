@@ -70,6 +70,20 @@ public class OAuthController {
         return ResponseEntity.ok(new AuthorizationUrlResponse(url));
     }
 
+    /** Início autenticado da reautenticação OAuth para exclusão de conta. */
+    @PostMapping("/{provider}/reauth-url")
+    ResponseEntity<AuthorizationUrlResponse> reauthUrl(
+            @PathVariable String provider,
+            @RequestBody(required = false) ReauthUrlRequest request
+    ) {
+        OAuthClientKind kind = request != null && "mobile".equalsIgnoreCase(request.client())
+                ? OAuthClientKind.MOBILE
+                : OAuthClientKind.WEB;
+        String url = oauthLogin.buildReauthAuthorizationUrl(
+                parseProvider(provider), authentication.currentUserId(), authentication.currentSessionId(), kind);
+        return ResponseEntity.ok(new AuthorizationUrlResponse(url));
+    }
+
     /**
      * Início do login social para cliente nativo.
      *
@@ -108,6 +122,20 @@ public class OAuthController {
                 session.accessToken(), "Bearer", session.expiresIn(), session.refreshToken(), cookieName));
     }
 
+    /** Troca o código de handoff de reauth pelo token de exclusão, sem nova sessão. */
+    @PostMapping("/mobile-reauth-handoff")
+    ResponseEntity<ReauthTokenResponse> mobileReauthHandoff(
+            @Valid @RequestBody MobileHandoffRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        OAuthLoginService.IssuedReauthProof proof = oauthLogin.redeemMobileReauthHandoff(
+                request.code(),
+                authentication.currentUserId(),
+                authentication.currentSessionId(),
+                httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(new ReauthTokenResponse(proof.reauthToken(), proof.expiresIn()));
+    }
+
     @GetMapping("/{provider}/callback")
     ResponseEntity<Void> callback(
             @PathVariable String provider,
@@ -127,6 +155,12 @@ public class OAuthController {
                         .build().toUriString());
                 case OAuthCallbackOutcome.HandedOffToMobile handoff -> redirect(mobileCallbackBuilder()
                         .queryParam("code", handoff.code())
+                        .build().toUriString());
+                case OAuthCallbackOutcome.Reauthenticated reauth -> redirect(settingsCallbackBuilder()
+                        .queryParam("reauthToken", reauth.reauthToken())
+                        .build().toUriString());
+                case OAuthCallbackOutcome.ReauthHandedOffToMobile reauthHandoff -> redirect(mobileCallbackBuilder()
+                        .queryParam("reauthCode", reauthHandoff.code())
                         .build().toUriString());
                 case OAuthCallbackOutcome.LoggedIn loggedIn ->
                         loginRedirect(loggedIn.outcome(), loggedIn.client());
@@ -191,6 +225,10 @@ public class OAuthController {
         return UriComponentsBuilder.fromUriString(webBaseUrl).path("/conta/seguranca");
     }
 
+    private UriComponentsBuilder settingsCallbackBuilder() {
+        return UriComponentsBuilder.fromUriString(webBaseUrl).path("/configuracoes");
+    }
+
     private ResponseCookie refreshCookie(String value) {
         return ResponseCookie.from(cookieName, value)
                 .httpOnly(true)
@@ -209,5 +247,11 @@ public class OAuthController {
 
     public record MobileSessionResponse(
             String accessToken, String tokenType, long expiresIn, String refreshToken, String refreshCookieName) {
+    }
+
+    public record ReauthUrlRequest(String client) {
+    }
+
+    public record ReauthTokenResponse(String reauthToken, long expiresIn) {
     }
 }

@@ -51,6 +51,10 @@ internal fun MoreScreen(
     dataExport: DataExportGateway = UnavailableGateway,
     today: String = "",
     onOpenFile: (DownloadedReport) -> Unit = {},
+    accountDeletion: AccountDeletionGateway = UnavailableAccountDeletionGateway,
+    pendingReauthToken: String? = null,
+    onOpenInBrowser: ((String) -> Unit)? = null,
+    onAccountDeleted: () -> Unit = onLogout,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -132,6 +136,14 @@ internal fun MoreScreen(
         }
         item { DailyReminderCard(reminder, mei) }
         item { DataCopyCard(dataExport, today, onOpenFile) }
+        item {
+            AccountDeletionCard(
+                gateway = accountDeletion,
+                pendingReauthToken = pendingReauthToken,
+                onOpenInBrowser = onOpenInBrowser,
+                onDeleted = onAccountDeleted,
+            )
+        }
         item {
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("Sair da conta")

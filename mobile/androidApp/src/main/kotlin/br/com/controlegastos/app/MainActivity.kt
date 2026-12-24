@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
                     subscriptions = gateway,
                     business = gateway,
                     dataExport = gateway,
+                    accountDeletion = gateway,
                 ),
                 voiceInput = VoiceInput(::listen),
                 quickExpenseVoice = quickExpenseVoice,

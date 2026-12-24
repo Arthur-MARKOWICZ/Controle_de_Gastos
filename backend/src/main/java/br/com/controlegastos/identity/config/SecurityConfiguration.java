@@ -38,6 +38,7 @@ class SecurityConfiguration {
                                 "/api/v1/auth/mfa/recovery",
                                 "/api/v1/auth/oauth/*/authorize-url",
                                 "/api/v1/auth/oauth/mobile-handoff",
+                                // reauth-url e mobile-reauth-handoff exigem sessão.
                                 "/api/v1/auth/agent/pairings",
                                 "/api/v1/auth/agent/pairings/token"
                         ).permitAll()
