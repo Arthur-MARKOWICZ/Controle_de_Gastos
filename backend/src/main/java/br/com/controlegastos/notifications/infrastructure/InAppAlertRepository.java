@@ -50,4 +50,15 @@ public interface InAppAlertRepository extends JpaRepository<InAppAlert, UUID> {
                       @Param("envelopeName") String envelopeName, @Param("referenceMonth") LocalDate referenceMonth,
                       @Param("createdAt") Instant createdAt, @Param("sourceId") UUID sourceId,
                       @Param("dueDate") LocalDate dueDate);
+
+    /** Alerta sem verba do negócio: único por vencimento e faixa (índices parciais), mesmo após dispensa. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO in_app_alert (id, owner_id, alert_type, reference_month, created_at, due_date, threshold)
+            VALUES (:id, :ownerId, :type, :referenceMonth, :createdAt, :dueDate, :threshold)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertBusiness(@Param("id") UUID id, @Param("ownerId") UUID ownerId, @Param("type") String type,
+                       @Param("referenceMonth") LocalDate referenceMonth, @Param("createdAt") Instant createdAt,
+                       @Param("dueDate") LocalDate dueDate, @Param("threshold") Integer threshold);
 }

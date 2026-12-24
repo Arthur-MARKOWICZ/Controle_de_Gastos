@@ -18,6 +18,8 @@ import { ExpenseForm, type ExpenseResult } from "../ExpenseForm/ExpenseForm";
 import { EnvelopeCard } from "../EnvelopeCard/EnvelopeCard";
 import { AppShell } from "../AppShell/AppShell";
 import { BalanceSimulation } from "../BalanceSimulation/BalanceSimulation";
+import { contextChanger } from "../../lib/envelope-context";
+import { useBusinessProfile } from "../../hooks/useBusinessProfile";
 import { ParticipantsPanel } from "../ParticipantsPanel/ParticipantsPanel";
 import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntriesPanel";
 import styles from "../VerbasPage/Verbas.module.css";
@@ -40,6 +42,9 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
   const [failure, setFailure] = useState<string | null>(null);
   const contributionKind = contribution?.role === "OWNER" ? "CONTRIBUTION" : "EXPENSE";
   const envelopes = useMemo(() => summary?.envelopes ?? [], [summary]);
+  const { profile } = useBusinessProfile();
+  // A API não projeta verbas fora do orçamento pessoal, então a simulação não as oferece.
+  const simulated = useMemo(() => envelopes.filter((e) => e.countsInPersonalBudget !== false), [envelopes]);
   const goals = useMemo(() => (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "GOAL"), [summary]);
   const targets = useMemo(() => (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "SAVINGS_TARGET"), [summary]);
 
@@ -152,6 +157,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
       {!loading && !error && (
         <div className={styles.purposeGrid} aria-busy={busy || undefined}>
           <GoalSection
+            onChangeContext={contextChanger(client, profile, refresh)}
             title="Metas de aporte"
             rule="Faça aportes de pelo menos o valor planejado a cada mês, como investimentos."
             envelopes={goals}
@@ -178,6 +184,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
             onResetGoal={resetGoal}
           />
           <GoalSection
+            onChangeContext={contextChanger(client, profile, refresh)}
             title="Metas de acumulação"
             rule="Junte qualquer valor até alcançar o alvo. O saldo acumulado não reinicia no próximo mês."
             envelopes={targets}
@@ -205,7 +212,7 @@ export function MetasPage({ email, onLogout }: { email: string; onLogout(): void
           />
         </div>
       )}
-      {!loading && !error && <BalanceSimulation envelopes={envelopes} />}
+      {!loading && !error && <BalanceSimulation envelopes={simulated} />}
       <Dialog open={newGoal} onClose={() => setNewGoal(false)} title="Nova meta">
         <EnvelopeForm
           initialPurpose="SAVINGS_TARGET"
@@ -298,6 +305,7 @@ function GoalSection({
   onToggleWealthAllocation,
   onResetGoal,
   onEditTarget,
+  onChangeContext,
 }: {
   title: string;
   rule: string;
@@ -309,6 +317,7 @@ function GoalSection({
   onToggleWealthAllocation(envelope: EnvelopeDTO): void;
   onResetGoal?: (envelope: EnvelopeDTO) => Promise<void>;
   onEditTarget?: (envelope: EnvelopeDTO) => void;
+  onChangeContext?: (envelope: EnvelopeDTO) => Promise<void>;
 }) {
   return (
     <section className={styles.purposeSection} aria-label={title}>
@@ -332,6 +341,7 @@ function GoalSection({
               onArchive={onArchive}
               onToggleWealthAllocation={onToggleWealthAllocation}
               onResetGoal={onResetGoal}
+              onChangeContext={onChangeContext}
               onEditTarget={onEditTarget}
               variant="verbas"
             />

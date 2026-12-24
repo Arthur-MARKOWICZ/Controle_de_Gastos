@@ -4,8 +4,9 @@ package br.com.controlegastos.app
 data class InAppAlertView(
     val id: String,
     val type: String,
-    val envelopeId: String,
-    val envelopeName: String,
+    /** Nulos nos avisos do negócio, que não têm verba. */
+    val envelopeId: String?,
+    val envelopeName: String?,
     val referenceMonth: String,
     val createdAt: String,
 )

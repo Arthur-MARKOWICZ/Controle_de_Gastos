@@ -265,6 +265,8 @@ private fun alertText(alert: InAppAlertView): Pair<String, String> {
             "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
         "PRICE_INCREASE" -> "Reajuste em uma assinatura de $name ($month)" to "Confira em Mais, Assinaturas."
         "BILL_DUE" -> "Conta a vencer em $name ($month)" to "Confira em Mais, Assinaturas."
+        "MEI_LIMIT" -> "Faturamento perto ou acima do limite do MEI" to "Confira em Mais, Negócio."
+        "DAS_DUE" -> "DAS de $month em aberto" to "Confira em Mais, Negócio."
         else -> "Aviso na verba $name ($month)" to "Dispense quando quiser."
     }
 }

@@ -148,7 +148,7 @@ class MonthClosingController(
             onSuccess = { closing ->
                 if (closing.pending) {
                     val baseSum = runCatching {
-                        Money(envelopes.listEnvelopes(null).filter { it.isOwner }.sumOf { it.baseAmount.cents })
+                        Money(personalBudget().filter { it.isOwner }.sumOf { it.baseAmount.cents })
                     }.getOrNull()
                     MonthClosingUiState.Active(closing, firstStep(closing), ownedBaseSum = baseSum)
                 } else {
@@ -159,6 +159,9 @@ class MonthClosingController(
             onFailure = { MonthClosingUiState.Idle },
         )
     }
+
+    /** Verba do negócio mantida separada não entra no fechamento pessoal. */
+    private suspend fun personalBudget(): List<EnvelopeView> = envelopes.listEnvelopes(null).inPersonalBudget()
 
     fun goBack() {
         val active = state as? MonthClosingUiState.Active ?: return
@@ -184,7 +187,7 @@ class MonthClosingController(
         val active = state as? MonthClosingUiState.Active ?: return
         state = active.copy(busy = true, message = null)
         val destinations = runCatching {
-            accumulatingOwned(envelopes.listEnvelopes(null))
+            accumulatingOwned(personalBudget())
         }.getOrElse {
             state = active.copy(
                 busy = false,
@@ -204,7 +207,7 @@ class MonthClosingController(
         val active = state as? MonthClosingUiState.Active ?: return
         state = active.copy(busy = true, message = null)
         val destinations = runCatching {
-            envelopes.listEnvelopes(null).filter { it.isOwner }
+            personalBudget().filter { it.isOwner }
         }.getOrElse {
             state = active.copy(
                 busy = false,

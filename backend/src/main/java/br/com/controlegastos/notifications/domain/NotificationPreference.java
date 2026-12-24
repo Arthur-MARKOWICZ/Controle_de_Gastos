@@ -38,6 +38,12 @@ public class NotificationPreference {
     @Column(name = "bill_due", nullable = false)
     private boolean billDue;
 
+    @Column(name = "mei_limit", nullable = false)
+    private boolean meiLimit;
+
+    @Column(name = "das_due", nullable = false)
+    private boolean dasDue;
+
     @Column(name = "reminder_time", nullable = false)
     private LocalTime reminderTime;
 
@@ -76,6 +82,12 @@ public class NotificationPreference {
         if (billDue != null) this.billDue = billDue;
     }
 
+    /** Nulo mantém o valor atual, como nos demais tipos novos. */
+    public void updateBusinessAlerts(Boolean meiLimit, Boolean dasDue) {
+        if (meiLimit != null) this.meiLimit = meiLimit;
+        if (dasDue != null) this.dasDue = dasDue;
+    }
+
     /**
      * Ao ativar ou mudar o horário depois do horário de hoje, o dia atual conta como
      * já lembrado: o primeiro lembrete sai no próximo horário, não na rodada seguinte.
@@ -94,6 +106,8 @@ public class NotificationPreference {
             case SHARED_EXPENSE, EXPENSE_PENDING_APPROVAL -> sharedExpense;
             case PRICE_INCREASE -> priceIncrease;
             case BILL_DUE -> billDue;
+            case MEI_LIMIT -> meiLimit;
+            case DAS_DUE -> dasDue;
         };
     }
 
@@ -119,6 +133,14 @@ public class NotificationPreference {
 
     public boolean billDue() {
         return billDue;
+    }
+
+    public boolean meiLimit() {
+        return meiLimit;
+    }
+
+    public boolean dasDue() {
+        return dasDue;
     }
 
     public LocalTime reminderTime() {

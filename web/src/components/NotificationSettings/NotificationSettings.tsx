@@ -44,7 +44,7 @@ const REMINDER_TIMES = Array.from({ length: 96 }, (_, i) => `${pad(Math.floor(i 
 
 type BrowserState = "idle" | "busy" | "denied" | "error";
 
-const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense" | "priceIncrease" | "billDue"; label: string; hint: string }> = [
+const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense" | "priceIncrease" | "billDue" | "meiLimit" | "dasDue"; label: string; hint: string }> = [
   {
     key: "dailyReminder",
     label: "Lembrete diário",
@@ -72,7 +72,17 @@ const TYPES: Array<{ key: "dailyReminder" | "negativeBalance" | "sharedExpense" 
   },
 ];
 
-export function NotificationSettings({ api, push = BROWSER_PUSH }: { api: NotificationApi; push?: PushBrowser }) {
+/** Só para o perfil MEI (ADR-0049). */
+const MEI_TYPES: typeof TYPES = [
+  { key: "meiLimit", label: "Limite do MEI", hint: "Quando o faturamento do ano chega a 80% e a 100% do limite." },
+  { key: "dasDue", label: "DAS a vencer", hint: "Do dia 15 ao 20, se o DAS do mês anterior não estiver marcado como pago." },
+];
+
+export function NotificationSettings({ api, push = BROWSER_PUSH, mei = false }: {
+  api: NotificationApi;
+  push?: PushBrowser;
+  mei?: boolean;
+}) {
   const [preferences, setPreferences] = useState<NotificationPreferencesDTO | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -177,11 +187,11 @@ export function NotificationSettings({ api, push = BROWSER_PUSH }: { api: Notifi
 
           <fieldset className={styles.types}>
             <legend className={styles.legend}>O que avisar</legend>
-            {TYPES.map((type) => (
+            {(mei ? [...TYPES, ...MEI_TYPES] : TYPES).map((type) => (
               <label key={type.key} className={styles.option}>
                 <input
                   type="checkbox"
-                  checked={preferences[type.key]}
+                  checked={preferences[type.key] ?? false}
                   onChange={(event) => void save({ ...preferences, [type.key]: event.target.checked })}
                 />
                 <span className={styles.optionText}>

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, ApiError } from "../../lib/api";
+import { createApiClient, ApiError, type EnvelopeContext } from "../../lib/api";
+import { useBusinessProfile } from "../../hooks/useBusinessProfile";
 import { formatBRL, formatBRLInputMask, maskToPlain, subtractBRL } from "../../lib/money";
 import { currentMonthSaoPaulo } from "../../lib/dates";
 import { focusField } from "../../lib/form-errors";
@@ -45,6 +46,8 @@ export function EnvelopeForm({
 }: Props) {
   const { client } = useAuth();
   const api = createApiClient(client);
+  const { profile } = useBusinessProfile();
+  const [context, setContext] = useState<EnvelopeContext>("PERSONAL");
   const options = allowedPurposes
     ? PURPOSE_OPTIONS.filter((option) => allowedPurposes.includes(option.value))
     : PURPOSE_OPTIONS;
@@ -76,8 +79,9 @@ export function EnvelopeForm({
 
   const selectedOption = options.find((o) => o.value === purpose);
   const usesBaseAllocation = purpose !== "SAVINGS_TARGET" && purpose !== "ANNUAL_EXPENSE";
+  const outsideBudget = context === "BUSINESS" && profile?.budgetMode === "SEPARATE";
   const remainingAfter =
-    usesBaseAllocation && unallocatedAmount
+    usesBaseAllocation && unallocatedAmount && !outsideBudget
       ? subtractBRL(unallocatedAmount, maskToPlain(amountMask) || "0.00")
       : null;
   const exceedsUnallocated = remainingAfter?.startsWith("-") ?? false;
@@ -105,6 +109,7 @@ export function EnvelopeForm({
     try {
       await api.createEnvelope({ name: name.trim(), purpose, baseAmount: { amount: plain, currency: "BRL" },
         wealthAllocation,
+        ...(profile ? { context } : {}),
         ...(purpose === "SAVINGS_TARGET" ? { targetAmount: { amount: targetPlain, currency: "BRL" } } : {}),
         ...(purpose === "SAVINGS_TARGET" && targetMonth ? { targetMonth } : {}),
         ...(purpose === "ANNUAL_EXPENSE" ? { annualAmount: { amount: targetPlain, currency: "BRL" }, dueMonth: Number(dueMonth), dueDay: Number(dueDay), fundingMode } : {}) });
@@ -138,6 +143,14 @@ export function EnvelopeForm({
           ))}
         </select>
       </Field>
+      {profile && (
+        <Field id="envelope-context" label="Contexto">
+          <select value={context} onChange={e => setContext(e.target.value as EnvelopeContext)}>
+            <option value="PERSONAL">Pessoal</option>
+            <option value="BUSINESS">Negócio</option>
+          </select>
+        </Field>
+      )}
       {onOpenGlossary && (
         <p className={styles.glossaryHint}>
           Em dúvida sobre o tipo?{" "}
@@ -203,7 +216,7 @@ export function EnvelopeForm({
               required
             />
           </Field>
-          {unallocatedAmount && (
+          {unallocatedAmount && !outsideBudget && (
             <div
               aria-live="polite"
               className={exceedsUnallocated ? styles.balancePreviewNegative : styles.balancePreview}

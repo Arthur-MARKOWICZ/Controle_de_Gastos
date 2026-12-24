@@ -12,7 +12,8 @@ aporte pontual ou plano, sem alterar a regra de carry de LIMIT/FIXED.
 The system SHALL expose an authenticated read of the month-closing for the
 previous calendar month in America/Sao_Paulo. The payload MUST include income,
 expenses (consumo), applied (apliquei) and netBalance as two-decimal BRL
-strings for that closed month, plus pending status for the authenticated owner.
+strings for that closed month, plus pending status for the authenticated owner. In `SEPARATE`
+business budget mode, `BUSINESS` envelopes MUST NOT count in these totals.
 
 #### Scenario: Owner requests closing of previous month
 - **GIVEN** today is "2026-12-03" in America/Sao_Paulo
@@ -28,13 +29,18 @@ strings for that closed month, plus pending status for the authenticated owner.
 - **THEN** the closed month is "2026-11"
 - **AND** the response succeeds
 
+#### Scenario: Business expenses in separate mode
+- **GIVEN** `SEPARATE` mode with personal expenses "1200.00" and business expenses "400.00" in the closed month
+- **WHEN** the owner requests month-closing
+- **THEN** expenses is "1200.00"
+
 ### Requirement: Distinct surplus signals
 The closing payload SHALL list three signal kinds with amounts as two-decimal
 strings: UNALLOCATED_INCOME (renda fixa + rendas extras da competência − soma das bases do mês fechado, floored at
 "0.00"), LIMIT_UNUSED (base − gastos do mês para cada LIMIT owned, when
 positive), and GOAL_UNDERFUNDED (planned contribution shortfall for GOAL in
 that month). Signal kind MUST be explicit so clients can style them apart.
-The income in the payload summary MUST include the extra income of the closed month.
+The income in the payload summary MUST include the extra income of the closed month. In `SEPARATE` mode, `BUSINESS` envelopes MUST NOT produce signals nor reduce UNALLOCATED_INCOME.
 
 #### Scenario: Unallocated income
 - **GIVEN** closed-month income "5000.00" and owned base allocations totaling "4900.00"
@@ -61,6 +67,11 @@ The income in the payload summary MUST include the extra income of the closed mo
 - **GIVEN** a LIMIT envelope with base "300.00" and expenses "300.00" in the closed month
 - **WHEN** the owner requests month-closing
 - **THEN** no LIMIT_UNUSED signal exists for that envelope
+
+#### Scenario: Business base in separate mode
+- **GIVEN** `SEPARATE` mode, income "5000.00", personal bases "4900.00" and business bases "1000.00"
+- **WHEN** the owner requests month-closing
+- **THEN** UNALLOCATED_INCOME is "100.00"
 
 ### Requirement: Overrun list for the closed month
 The closing payload SHALL include each owned LIMIT or FIXED envelope whose

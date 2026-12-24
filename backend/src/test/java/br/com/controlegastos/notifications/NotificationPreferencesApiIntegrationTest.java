@@ -192,6 +192,26 @@ class NotificationPreferencesApiIntegrationTest {
                 """, Integer.class, "pref-titular@example.com")).isZero();
     }
 
+    @Test
+    @DisplayName("MEI_LIMIT e DAS_DUE começam desligados e um cliente antigo não os desliga")
+    void businessTypes() throws Exception {
+        String token = token("pref-negocio@example.com");
+        mockMvc.perform(get(PREFERENCES).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.meiLimit").value(false))
+                .andExpect(jsonPath("$.dasDue").value(false));
+
+        mockMvc.perform(put(PREFERENCES).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("dailyReminder", false,
+                                "negativeBalance", false, "sharedExpense", false, "reminderTime", "20:00",
+                                "meiLimit", true, "dasDue", true))))
+                .andExpect(status().isOk());
+
+        save(token, true, false, false, "21:00").andExpect(status().isOk())
+                .andExpect(jsonPath("$.meiLimit").value(true))
+                .andExpect(jsonPath("$.dasDue").value(true));
+    }
+
     private ResultActions save(String token, boolean daily, boolean negative, boolean shared, String time)
             throws Exception {
         return mockMvc.perform(put(PREFERENCES)

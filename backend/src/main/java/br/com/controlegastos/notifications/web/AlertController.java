@@ -45,8 +45,8 @@ class AlertController {
     record AlertResponse(
             UUID id,
             String type,
-            UUID envelopeId,
-            String envelopeName,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true) UUID envelopeId,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true) String envelopeName,
             String referenceMonth,
             Instant createdAt
     ) {

@@ -62,7 +62,7 @@ public class BalanceProjectionService {
         List<BalanceProjection.Goal> goals = new ArrayList<>();
         List<BalanceProjection.Goal> simulatedGoals = new ArrayList<>();
         for (Envelope envelope : envelopes.listVisible()) {
-            if (!envelope.isOwnedBy(userId)) continue;
+            if (!envelope.isOwnedBy(userId) || envelopes.isOutsidePersonalBudget(envelope)) continue;
             if (envelope.resetsBalanceEachMonth()) {
                 Money value = BalanceProjection.envelopeOutflow(envelope.baseAmount(),
                         activeRecurrences(envelope, LedgerKind.EXPENSE));

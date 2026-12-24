@@ -276,6 +276,11 @@ private fun SignedInApp(
     // Escopo do app, não da tela: a gravação pendente sobrevive à saída da home.
     val homeNote = remember(gateways, scope) { HomeNoteController(gateways.userNote, scope) }
     var panelSyncToken by remember { mutableStateOf(0) }
+    // Recarregado a cada navegação: ativar ou desativar em "Negócio" reflete nas outras telas.
+    var business by remember(gateways) { mutableStateOf<BusinessProfileView?>(null) }
+    LaunchedEffect(gateways, backStack.current) {
+        business = runCatching { gateways.business.loadBusinessProfile() }.getOrNull()
+    }
 
     val monthClosingController = remember(gateways) {
         MonthClosingController(gateways.monthClosing, gateways.envelopes)
@@ -411,9 +416,11 @@ private fun SignedInApp(
                             forcedEnvelopeId = null
                         },
                         panelSyncToken = panelSyncToken,
+                        business = business,
                     )
                     Route.Simulation -> SimulationScreen(
-                        envelopes = financeController.dashboard?.envelopes.orEmpty(),
+                        // A API não simula verbas fora do orçamento pessoal.
+                        envelopes = financeController.dashboard?.envelopes.orEmpty().inPersonalBudget(),
                         gateway = gateways.projection,
                         onSessionExpired = onSessionExpired,
                     )
@@ -443,12 +450,14 @@ private fun SignedInApp(
                         onThemeSelected = onThemeSelected,
                         onOpen = ::go,
                         reminder = reminder,
+                        mei = business?.type == BusinessType.MEI,
                         onLogout = {
                             reminder.signOut()
                             onSignOut()
                         },
                     )
                     Route.Subscriptions -> SubscriptionsScreen(gateways.subscriptions, currentMonth)
+                    Route.Business -> BusinessScreen(gateways.business, today)
                     Route.Reports -> ReportsScreen(
                         gateway = gateways.reports,
                         currentMonth = currentMonth,

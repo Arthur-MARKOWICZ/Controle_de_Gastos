@@ -22,10 +22,10 @@ public class InAppAlert {
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
-    @Column(name = "envelope_id", nullable = false)
+    @Column(name = "envelope_id")
     private UUID envelopeId;
 
-    @Column(name = "envelope_name", nullable = false, length = 80)
+    @Column(name = "envelope_name", length = 80)
     private String envelopeName;
 
     @Enumerated(EnumType.STRING)
@@ -115,6 +115,7 @@ public class InAppAlert {
         return ownerId;
     }
 
+    /** Nulo nos alertas do negócio, que não têm verba. */
     public UUID envelopeId() {
         return envelopeId;
     }

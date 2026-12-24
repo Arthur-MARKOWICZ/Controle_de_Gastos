@@ -102,8 +102,9 @@ export type Bill = {
 export type Alert = {
   id: string;
   type: string;
-  envelopeId: string;
-  envelopeName: string;
+  /** Nulos nos avisos do negócio. */
+  envelopeId: string | null;
+  envelopeName: string | null;
   referenceMonth: string;
 };
 

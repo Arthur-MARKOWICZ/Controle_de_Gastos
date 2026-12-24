@@ -144,3 +144,20 @@ const negative: InAppAlertDTO = {
   referenceMonth: "2026-11",
   createdAt: "2026-11-05T18:00:00Z",
 };
+
+describe("PersistentAlerts: avisos do negócio", () => {
+  it.each([
+    ["MEI_LIMIT", /limite.*MEI|MEI.*limite/i],
+    ["DAS_DUE", /DAS/],
+  ])("%s tem texto próprio, sem verba", async (type, text) => {
+    const alert = {
+      id: "b1", type, envelopeId: null, envelopeName: null,
+      referenceMonth: "2027-02", createdAt: "2027-02-15T12:00:00Z",
+    } as unknown as InAppAlertDTO;
+    render(<PersistentAlerts client={clientWith([alert])} />);
+
+    const region = await screen.findByRole("region", { name: "Alertas persistentes" });
+    expect(region.textContent).toMatch(text);
+    expect(region.textContent).not.toMatch(/verba|null/i);
+  });
+});
