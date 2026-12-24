@@ -115,7 +115,7 @@ describe("ReportsPage", () => {
 });
 
 describe("ReportsPage — resumo por período e apoio ao IR", () => {
-  const aviso = "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo custo de compra e o rendimento de CDB é uma estimativa.";
+  const aviso = "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas.";
 
   const choose = (value: string) => fireEvent.change(screen.getByLabelText("Tipo de relatório"), { target: { value } });
   const formats = () => Array.from((screen.getByLabelText("Formato") as HTMLSelectElement).options, (o) => o.value).sort();

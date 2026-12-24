@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,8 +30,9 @@ public class PremiumReportService {
 
     static final String TAX_NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo "
-            + "custo de compra e o rendimento de CDB é uma estimativa.";
+            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem "
+            + "pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
+            + "estimativas.";
     private static final String SHARED_NOTE = "Verbas compartilhadas incluem lançamentos de outros participantes.";
     private static final String EMPTY = "Não há registros.";
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
@@ -150,6 +152,9 @@ public class PremiumReportService {
                 List.of("Rendas extras", extraTotal.amount()),
                 List.of("Total de rendimentos", monthlyTotal.add(extraTotal).amount()));
 
+        var holdings = investments.cdbHoldings(previousEnd, reference);
+        var proceeds = investments.proceeds(LocalDate.of(year, 1, 1), reference);
+
         String filename = ReportType.TAX_SUPPORT.filenamePrefix() + "_" + year + "." + format.extension();
         return new ReportDocument(filename, format, "Apoio à declaração de imposto de renda " + year,
                 List.of(TAX_NOTICE, "Data de referência: " + DATE.format(reference)
@@ -161,16 +166,36 @@ public class PremiumReportService {
                         new ReportDocument.Table("Rendas extras", List.of("data", "descricao", "valor_brl"),
                                 extras, EMPTY),
                         new ReportDocument.Table("Ações (custo de compra)", List.of("ticker",
-                                "custo_referencia_brl", "custo_ano_anterior_brl"), stocks(reference, previousEnd), EMPTY),
+                                "custo_referencia_brl", "custo_ano_anterior_brl"),
+                                lots(false, reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("FIIs (custo de compra)", List.of("ticker",
+                                "custo_referencia_brl", "custo_ano_anterior_brl"),
+                                lots(true, reference, previousEnd), EMPTY),
                         new ReportDocument.Table("CDB", List.of("inicio", "vencimento", "principal_referencia_brl",
                                 "principal_ano_anterior_brl", "rendimento_estimado_brl"),
-                                cdbs(reference, previousEnd), EMPTY)));
+                                cdbs(holdings, reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("LCI e LCA", List.of("produto", "inicio", "vencimento",
+                                "principal_referencia_brl", "principal_ano_anterior_brl", "rendimento_estimado_brl",
+                                "tratamento"), lciLca(holdings, reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("Tesouro (custo de compra)", List.of("titulo", "vencimento",
+                                "data_compra", "quantidade", "custo_referencia_brl", "custo_ano_anterior_brl"),
+                                treasuries(reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("Poupança (estimada)", List.of("data_deposito",
+                                "saldo_referencia_brl", "saldo_ano_anterior_brl", "rendimento_estimado_brl"),
+                                savings(reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("Proventos do ano (valor bruto)", List.of("data", "ticker", "tipo",
+                                "valor_bruto_brl"), proceeds.stream()
+                                .map(p -> List.<Object>of(DATE.format(p.paymentDate()), p.ticker(),
+                                        proceedLabel(p.type()), p.grossAmount().amount()))
+                                .toList(), EMPTY),
+                        new ReportDocument.Table("Proventos por tipo", List.of("tipo", "total_bruto_brl"),
+                                proceedsByType(proceeds), EMPTY)));
     }
 
-    private List<List<Object>> stocks(LocalDate reference, LocalDate previousEnd) {
+    private List<List<Object>> lots(boolean fii, LocalDate reference, LocalDate previousEnd) {
         Map<String, Money[]> byTicker = new TreeMap<>();
         for (var purchase : investments.stockPurchases()) {
-            if (purchase.purchaseDate().isAfter(reference)) continue;
+            if (purchase.fii() != fii || purchase.purchaseDate().isAfter(reference)) continue;
             Money[] cost = byTicker.computeIfAbsent(purchase.ticker(), t -> new Money[] {Money.zero(), Money.zero()});
             cost[0] = cost[0].add(purchase.cost());
             if (!purchase.purchaseDate().isAfter(previousEnd)) cost[1] = cost[1].add(purchase.cost());
@@ -180,19 +205,90 @@ public class PremiumReportService {
                 .toList();
     }
 
-    /** CDBs em carteira em algum momento do ano; no vencimento a posição já não está em aberto. */
-    private List<List<Object>> cdbs(LocalDate reference, LocalDate previousEnd) {
-        return investments.cdbHoldings(previousEnd, reference).stream()
-                .filter(cdb -> !cdb.startDate().isAfter(reference) && cdb.maturityDate().isAfter(previousEnd))
-                .map(cdb -> List.<Object>of(DATE.format(cdb.startDate()), DATE.format(cdb.maturityDate()),
-                        openPrincipal(cdb, reference).amount(), openPrincipal(cdb, previousEnd).amount(),
-                        cdb.estimatedAtTo().subtract(cdb.estimatedAtFrom()).amount()))
+    private static List<List<Object>> cdbs(List<InvestmentPositionsQuery.CdbHolding> holdings, LocalDate reference,
+                                           LocalDate previousEnd) {
+        return heldInYear(holdings, reference, previousEnd)
+                .filter(cdb -> cdb.product().equals("CDB"))
+                .map(cdb -> fixedIncome(cdb, reference, previousEnd))
                 .toList();
+    }
+
+    private static List<List<Object>> lciLca(List<InvestmentPositionsQuery.CdbHolding> holdings, LocalDate reference,
+                                             LocalDate previousEnd) {
+        return heldInYear(holdings, reference, previousEnd)
+                .filter(cdb -> !cdb.product().equals("CDB"))
+                .map(cdb -> {
+                    List<Object> row = fixedIncome(cdb, reference, previousEnd);
+                    row.addFirst(cdb.product());
+                    row.add(cdb.taxExempt() ? "Isento" : "Tributado");
+                    return row;
+                })
+                .toList();
+    }
+
+    /** Em carteira em algum momento do ano; no vencimento a posição já não está em aberto. */
+    private static Stream<InvestmentPositionsQuery.CdbHolding> heldInYear(
+            List<InvestmentPositionsQuery.CdbHolding> holdings, LocalDate reference, LocalDate previousEnd) {
+        return holdings.stream()
+                .filter(cdb -> !cdb.startDate().isAfter(reference) && cdb.maturityDate().isAfter(previousEnd));
+    }
+
+    private static List<Object> fixedIncome(InvestmentPositionsQuery.CdbHolding cdb, LocalDate reference,
+                                            LocalDate previousEnd) {
+        return new ArrayList<>(List.of(DATE.format(cdb.startDate()), DATE.format(cdb.maturityDate()),
+                openPrincipal(cdb, reference).amount(), openPrincipal(cdb, previousEnd).amount(),
+                cdb.estimatedAtTo().subtract(cdb.estimatedAtFrom()).amount()));
     }
 
     private static Money openPrincipal(InvestmentPositionsQuery.CdbHolding cdb, LocalDate date) {
         boolean open = !cdb.startDate().isAfter(date) && cdb.maturityDate().isAfter(date);
         return open ? cdb.principal() : Money.zero();
+    }
+
+    private List<List<Object>> treasuries(LocalDate reference, LocalDate previousEnd) {
+        return investments.treasuryPurchases().stream()
+                .filter(t -> !t.purchaseDate().isAfter(reference) && t.maturityDate().isAfter(previousEnd))
+                .map(t -> List.<Object>of(treasuryLabel(t.type()), DATE.format(t.maturityDate()),
+                        DATE.format(t.purchaseDate()), t.quantity(),
+                        (t.maturityDate().isAfter(reference) ? t.cost() : Money.zero()).amount(),
+                        (t.purchaseDate().isAfter(previousEnd) ? Money.zero() : t.cost()).amount()))
+                .toList();
+    }
+
+    private List<List<Object>> savings(LocalDate reference, LocalDate previousEnd) {
+        return investments.savingsHoldings(previousEnd, reference).stream()
+                .filter(d -> !d.depositDate().isAfter(reference))
+                .map(d -> List.<Object>of(DATE.format(d.depositDate()), d.balanceAtTo().amount(),
+                        (d.depositDate().isAfter(previousEnd) ? Money.zero() : d.balanceAtFrom()).amount(),
+                        d.balanceAtTo().subtract(d.balanceAtFrom()).amount()))
+                .toList();
+    }
+
+    private static List<List<Object>> proceedsByType(List<InvestmentPositionsQuery.Proceed> proceeds) {
+        Map<String, Money> totals = new TreeMap<>();
+        for (var proceed : proceeds) totals.merge(proceedLabel(proceed.type()), proceed.grossAmount(), Money::add);
+        return totals.entrySet().stream()
+                .map(e -> List.<Object>of(e.getKey(), e.getValue().amount()))
+                .toList();
+    }
+
+    private static String treasuryLabel(String type) {
+        return switch (type) {
+            case "SELIC" -> "Tesouro Selic";
+            case "PREFIXED" -> "Tesouro Prefixado";
+            case "IPCA" -> "Tesouro IPCA+";
+            default -> throw new IllegalStateException("Título desconhecido: " + type);
+        };
+    }
+
+    private static String proceedLabel(String type) {
+        return switch (type) {
+            case "DIVIDEND" -> "Dividendo";
+            case "JCP" -> "JCP";
+            case "FII_INCOME" -> "Rendimento de FII";
+            case "AMORTIZATION" -> "Amortização";
+            default -> throw new IllegalStateException("Provento desconhecido: " + type);
+        };
     }
 
     private UUID premiumUser() {

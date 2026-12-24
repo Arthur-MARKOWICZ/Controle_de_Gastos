@@ -1,11 +1,16 @@
 package br.com.controlegastos.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.controlegastos.support.AbstractReportFilesApiTest;
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,8 +23,19 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
 
     private static final String NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, proventos, imposto retido, CNPJ das fontes nem itens excluídos. Ações aparecem pelo "
-            + "custo de compra e o rendimento de CDB é uma estimativa.";
+            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem "
+            + "pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
+            + "estimativas.";
+
+    private static final String EMPTY = "Não há registros.";
+    private static final String STOCKS = "Ações (custo de compra)";
+    private static final String FIIS = "FIIs (custo de compra)";
+    private static final String CDB = "CDB";
+    private static final String LCI_LCA = "LCI e LCA";
+    private static final String TREASURY = "Tesouro (custo de compra)";
+    private static final String SAVINGS = "Poupança (estimada)";
+    private static final String PROCEEDS = "Proventos do ano (valor bruto)";
+    private static final String PROCEEDS_BY_TYPE = "Proventos por tipo";
 
     private static String url(int year, String format) {
         return "/api/v1/reports/tax-support?year=" + year + "&format=" + format;
@@ -37,10 +53,61 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         }
     }
 
-    private List<Map<String, Cell>> rows(byte[] xlsx, String... columns) throws Exception {
+    /** Linhas de uma seção (aba que não seja a primeira: cabeçalho na linha 0), sem a indicação de vazio. */
+    private List<Map<String, Cell>> section(byte[] xlsx, String name) throws Exception {
         try (var workbook = workbook(xlsx)) {
-            return table(workbook, columns);
+            var sheet = workbook.getSheet(name);
+            assertThat(sheet).as("seção %s", name).isNotNull();
+            List<Map<String, Cell>> rows = new ArrayList<>();
+            for (int index = 1; index <= sheet.getLastRowNum(); index++) {
+                Map<String, Cell> row = new HashMap<>();
+                for (Cell cell : sheet.getRow(index)) {
+                    row.put(sheet.getRow(0).getCell(cell.getColumnIndex()).getStringCellValue(), cell);
+                }
+                if (!row.values().iterator().next().toString().equals(EMPTY)) rows.add(row);
+            }
+            return rows;
         }
+    }
+
+    private void insertFii(UUID owner, String ticker, long quantity, String unitPrice, String date) {
+        insertStockLot(owner, ticker, quantity, unitPrice, date);
+        jdbc.update("UPDATE stock_lot SET asset_type = 'FII' WHERE owner_id = ? AND ticker = ?", owner, ticker);
+    }
+
+    /** LCI ou LCA prefixada a 10% ao ano. */
+    private void insertLciLca(UUID owner, String product, String principal, String start, String maturity) {
+        insertCdb(owner, principal, start, maturity);
+        jdbc.update("UPDATE cdb_position SET product = ? WHERE owner_id = ? AND start_date = ?",
+                product, owner, Date.valueOf(start));
+    }
+
+    private void insertTreasury(UUID owner, String type, String maturity, String quantity, String unitPrice,
+                                String purchase) {
+        jdbc.update("INSERT INTO treasury_position(id, owner_id, type, maturity_date, quantity, unit_price,"
+                        + " purchase_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, now())",
+                UUID.randomUUID(), owner, type, Date.valueOf(maturity), new BigDecimal(quantity),
+                new BigDecimal(unitPrice), Date.valueOf(purchase));
+    }
+
+    private void insertSavings(UUID owner, String amount, String date) {
+        jdbc.update("INSERT INTO savings_deposit(id, owner_id, amount, deposit_date, created_at)"
+                        + " VALUES (?, ?, ?, ?, now())",
+                UUID.randomUUID(), owner, new BigDecimal(amount), Date.valueOf(date));
+    }
+
+    /** A série é compartilhada entre os testes: fica só 0,5% ao mês nas datas informadas. */
+    private void savingsRates(String... starts) {
+        jdbc.update("DELETE FROM savings_rate");
+        for (String start : starts) {
+            jdbc.update("INSERT INTO savings_rate (start_date, monthly_percent) VALUES (?, 0.5000)", Date.valueOf(start));
+        }
+    }
+
+    private void insertProceed(UUID owner, String ticker, String type, String date, String gross) {
+        jdbc.update("INSERT INTO investment_income(id, owner_id, ticker, type, payment_date, gross_amount, created_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, now())",
+                UUID.randomUUID(), owner, ticker, type, Date.valueOf(date), new BigDecimal(gross));
     }
 
     @Test
@@ -80,6 +147,11 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         assertThat(textOf(download(token, url(2026, "xlsx")))).contains(NOTICE).containsIgnoringCase("não há registros");
         assertThat(String.join(" ", pdfPages(download(token, url(2026, "pdf")))))
                 .contains(NOTICE).containsIgnoringCase("não há registros");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+        for (String name : List.of(STOCKS, FIIS, CDB, LCI_LCA, TREASURY, SAVINGS, PROCEEDS, PROCEEDS_BY_TYPE)) {
+            assertThat(section(xlsx, name)).as(name).isEmpty();
+        }
     }
 
     @Test
@@ -116,7 +188,7 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
 
         byte[] xlsx = download(token, url(2026, "xlsx"));
 
-        assertThat(rows(xlsx, "ticker", "custo_referencia_brl")).singleElement().satisfies(row -> {
+        assertThat(section(xlsx, STOCKS)).singleElement().satisfies(row -> {
             assertThat(text(row, "ticker")).isEqualTo("PETR4");
             assertThat(number(row, "custo_referencia_brl")).isEqualTo(300.00);
             assertThat(number(row, "custo_ano_anterior_brl")).isZero();
@@ -130,7 +202,7 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         String token = userOn("2027-01-10", "ir-vencido@example.com");
         insertCdb(userId("ir-vencido@example.com"), "1000.00", "2025-01-01", "2026-06-30");
 
-        assertThat(rows(download(token, url(2026, "xlsx")), "principal_referencia_brl", "rendimento_estimado_brl"))
+        assertThat(section(download(token, url(2026, "xlsx")), CDB))
                 .singleElement().satisfies(row -> {
                     assertThat(number(row, "principal_referencia_brl")).isZero();
                     assertThat(number(row, "principal_ano_anterior_brl")).isEqualTo(1000.00);
@@ -143,7 +215,7 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         String token = userOn("2027-01-10", "ir-cdb-novo@example.com");
         insertCdb(userId("ir-cdb-novo@example.com"), "1000.00", "2026-01-01", "2028-01-01");
 
-        assertThat(rows(download(token, url(2026, "xlsx")), "principal_referencia_brl", "rendimento_estimado_brl"))
+        assertThat(section(download(token, url(2026, "xlsx")), CDB))
                 .singleElement().satisfies(row -> {
                     // 1000 × 1,1^(364/365)
                     assertThat(number(row, "rendimento_estimado_brl")).isEqualTo(99.71);
@@ -158,10 +230,187 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         String token = userOn("2027-01-10", "ir-cdb-antigo@example.com");
         insertCdb(userId("ir-cdb-antigo@example.com"), "1000.00", "2025-01-01", "2028-01-01");
 
-        assertThat(rows(download(token, url(2026, "xlsx")), "principal_referencia_brl", "rendimento_estimado_brl"))
+        assertThat(section(download(token, url(2026, "xlsx")), CDB))
                 .singleElement()
                 // 1209,68 (31/12/2026) − 1099,71 (31/12/2025)
                 .satisfies(row -> assertThat(number(row, "rendimento_estimado_brl")).isEqualTo(109.97));
+    }
+
+    @Test
+    @DisplayName("FII aparece só na seção de FIIs, pelo custo")
+    void fiiOutOfStocks() throws Exception {
+        String token = userOn("2027-01-10", "ir-fii@example.com");
+        UUID owner = userId("ir-fii@example.com");
+        insertStockLot(owner, "PETR4", 10, "30.00", "2026-05-10");
+        insertFii(owner, "MXRF11", 5, "10.00", "2025-05-10");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        assertThat(section(xlsx, STOCKS)).singleElement()
+                .satisfies(row -> assertThat(text(row, "ticker")).isEqualTo("PETR4"));
+        assertThat(section(xlsx, FIIS)).singleElement().satisfies(row -> {
+            assertThat(text(row, "ticker")).isEqualTo("MXRF11");
+            assertThat(number(row, "custo_referencia_brl")).isEqualTo(50.00);
+            assertThat(number(row, "custo_ano_anterior_brl")).isEqualTo(50.00);
+        });
+    }
+
+    @Test
+    @DisplayName("LCI de 2026 aparece como isenta na seção de LCI e LCA, fora do CDB")
+    void exemptLci() throws Exception {
+        String token = userOn("2027-01-10", "ir-lci@example.com");
+        insertLciLca(userId("ir-lci@example.com"), "LCI", "1000.00", "2026-01-01", "2028-01-01");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        assertThat(section(xlsx, CDB)).isEmpty();
+        assertThat(section(xlsx, LCI_LCA)).singleElement().satisfies(row -> {
+            assertThat(text(row, "produto")).isEqualTo("LCI");
+            assertThat(text(row, "inicio")).isEqualTo("01/01/2026");
+            assertThat(text(row, "vencimento")).isEqualTo("01/01/2028");
+            assertThat(number(row, "principal_referencia_brl")).isEqualTo(1000.00);
+            assertThat(number(row, "principal_ano_anterior_brl")).isZero();
+            assertThat(number(row, "rendimento_estimado_brl")).isEqualTo(99.71);
+            assertThat(text(row, "tratamento")).isEqualTo("Isento");
+        });
+    }
+
+    @Test
+    @DisplayName("isenção vale para emissão até 31/12/2026; a partir de 01/01/2027 é tributada")
+    void lciLcaExemptionCutoff() throws Exception {
+        String token = userOn("2027-03-10", "ir-lca-corte@example.com");
+        UUID owner = userId("ir-lca-corte@example.com");
+        insertLciLca(owner, "LCI", "1000.00", "2026-12-31", "2029-01-01");
+        insertLciLca(owner, "LCA", "2000.00", "2027-01-01", "2029-01-01");
+
+        assertThat(section(download(token, url(2027, "xlsx")), LCI_LCA))
+                .extracting(row -> text(row, "produto") + " " + text(row, "tratamento"))
+                .containsExactlyInAnyOrder("LCI Isento", "LCA Tributado");
+    }
+
+    @Test
+    @DisplayName("Tesouro comprado no ano: custo na referência e 0.00 em 31/12 do ano anterior")
+    void treasuryBoughtInYear() throws Exception {
+        String token = userOn("2027-01-10", "ir-tesouro@example.com");
+        insertTreasury(userId("ir-tesouro@example.com"), "SELIC", "2029-03-01", "1.50", "1000.00", "2026-04-10");
+
+        assertThat(section(download(token, url(2026, "xlsx")), TREASURY)).singleElement().satisfies(row -> {
+            assertThat(text(row, "titulo")).isEqualTo("Tesouro Selic");
+            assertThat(text(row, "vencimento")).isEqualTo("01/03/2029");
+            assertThat(text(row, "data_compra")).isEqualTo("10/04/2026");
+            assertThat(number(row, "quantidade")).isEqualTo(1.50);
+            assertThat(number(row, "custo_referencia_brl")).isEqualTo(1500.00);
+            assertThat(number(row, "custo_ano_anterior_brl")).isZero();
+        });
+    }
+
+    @Test
+    @DisplayName("Tesouro vencido até a data vale 0.00 nela; vencido antes do ano ou comprado depois não aparece")
+    void maturedTreasury() throws Exception {
+        String token = userOn("2027-01-10", "ir-tesouro-vencido@example.com");
+        UUID owner = userId("ir-tesouro-vencido@example.com");
+        insertTreasury(owner, "PREFIXED", "2026-12-31", "2.00", "700.00", "2024-02-01");
+        insertTreasury(owner, "IPCA", "2025-12-31", "1.00", "800.00", "2024-02-01");
+        insertTreasury(owner, "SELIC", "2029-03-01", "1.00", "900.00", "2027-01-05");
+
+        assertThat(section(download(token, url(2026, "xlsx")), TREASURY)).singleElement().satisfies(row -> {
+            assertThat(text(row, "titulo")).isEqualTo("Tesouro Prefixado");
+            assertThat(number(row, "custo_referencia_brl")).isZero();
+            assertThat(number(row, "custo_ano_anterior_brl")).isEqualTo(1400.00);
+        });
+    }
+
+    @Test
+    @DisplayName("poupança depositada no ano: saldo anterior 0.00 e rendimento é o saldo menos o depositado")
+    void savingsDepositedInYear() throws Exception {
+        String token = userOn("2027-01-10", "ir-poupanca@example.com");
+        UUID owner = userId("ir-poupanca@example.com");
+        savingsRates("2026-10-10", "2026-11-10");
+        insertSavings(owner, "2000.00", "2026-10-10");
+        insertSavings(owner, "333.00", "2027-01-05"); // depois da referência
+
+        assertThat(section(download(token, url(2026, "xlsx")), SAVINGS)).singleElement().satisfies(row -> {
+            assertThat(text(row, "data_deposito")).isEqualTo("10/10/2026");
+            assertThat(number(row, "saldo_referencia_brl")).isEqualTo(2020.05); // 2000 × 1,005²
+            assertThat(number(row, "saldo_ano_anterior_brl")).isZero();
+            assertThat(number(row, "rendimento_estimado_brl")).isEqualTo(20.05);
+        });
+    }
+
+    @Test
+    @DisplayName("poupança de ano anterior: rendimento é o saldo de referência menos o de 31/12 anterior")
+    void savingsFromPreviousYear() throws Exception {
+        String token = userOn("2027-01-10", "ir-poupanca-antiga@example.com");
+        savingsRates("2025-11-10", "2025-12-10");
+        insertSavings(userId("ir-poupanca-antiga@example.com"), "2000.00", "2025-11-10");
+
+        assertThat(section(download(token, url(2026, "xlsx")), SAVINGS)).singleElement().satisfies(row -> {
+            assertThat(number(row, "saldo_referencia_brl")).isEqualTo(2020.05);
+            assertThat(number(row, "saldo_ano_anterior_brl")).isEqualTo(2010.00);
+            assertThat(number(row, "rendimento_estimado_brl")).isEqualTo(10.05);
+        });
+    }
+
+    @Test
+    @DisplayName("proventos brutos do ano com total por tipo, sem somar no total de rendimentos")
+    void proceedsByType() throws Exception {
+        String token = userOn("2027-01-10", "ir-proventos@example.com");
+        UUID owner = userId("ir-proventos@example.com");
+        insertMonthlyIncome(owner, "2026-01-01", "1000.00");
+        insertProceed(owner, "PETR4", "DIVIDEND", "2026-03-10", "100.00");
+        insertProceed(owner, "VALE3", "DIVIDEND", "2026-06-10", "50.00");
+        insertProceed(owner, "ITUB4", "JCP", "2026-09-10", "20.00");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        assertThat(section(xlsx, PROCEEDS))
+                .extracting(row -> String.join(" ", text(row, "data"), text(row, "ticker"), text(row, "tipo")),
+                        row -> number(row, "valor_bruto_brl"))
+                .containsExactly(
+                        tuple("10/03/2026 PETR4 Dividendo", 100.00),
+                        tuple("10/06/2026 VALE3 Dividendo", 50.00),
+                        tuple("10/09/2026 ITUB4 JCP", 20.00));
+        assertThat(section(xlsx, PROCEEDS_BY_TYPE))
+                .extracting(row -> text(row, "tipo"), row -> number(row, "total_bruto_brl"))
+                .containsExactlyInAnyOrder(tuple("Dividendo", 150.00), tuple("JCP", 20.00));
+        try (var workbook = workbook(xlsx)) {
+            assertThat(table(workbook, "item", "valor_brl"))
+                    .filteredOn(row -> text(row, "item").equals("Total de rendimentos"))
+                    .singleElement()
+                    .satisfies(row -> assertThat(number(row, "valor_brl")).isEqualTo(12000.00));
+        }
+    }
+
+    @Test
+    @DisplayName("provento pago em outro ano não aparece")
+    void proceedsOfOtherYears() throws Exception {
+        String token = userOn("2027-01-10", "ir-proventos-ano@example.com");
+        UUID owner = userId("ir-proventos-ano@example.com");
+        insertProceed(owner, "PETR4", "DIVIDEND", "2025-12-31", "11.11");
+        insertProceed(owner, "PETR4", "DIVIDEND", "2027-01-01", "22.22");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        assertThat(section(xlsx, PROCEEDS)).isEmpty();
+        assertThat(section(xlsx, PROCEEDS_BY_TYPE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Tesouro, poupança, proventos e LCI de terceiro não aparecem no arquivo")
+    void otherUsersExpandedPortfolio() throws Exception {
+        String token = userOn("2027-01-10", "ir-carteira-titular@example.com");
+        token("ir-carteira-terceiro@example.com");
+        UUID other = userId("ir-carteira-terceiro@example.com");
+        insertTreasury(other, "SELIC", "2029-03-01", "1.00", "900.00", "2026-04-10");
+        insertSavings(other, "2000.00", "2026-10-10");
+        insertProceed(other, "PETR4", "DIVIDEND", "2026-03-10", "100.00");
+        insertLciLca(other, "LCI", "1000.00", "2026-01-01", "2028-01-01");
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        for (String name : List.of(TREASURY, SAVINGS, PROCEEDS, PROCEEDS_BY_TYPE, LCI_LCA)) {
+            assertThat(section(xlsx, name)).as(name).isEmpty();
+        }
     }
 
     @Test
