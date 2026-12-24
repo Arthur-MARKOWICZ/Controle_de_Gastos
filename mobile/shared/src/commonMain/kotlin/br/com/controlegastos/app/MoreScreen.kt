@@ -53,7 +53,9 @@ internal fun MoreScreen(
     onOpenFile: (DownloadedReport) -> Unit = {},
     accountDeletion: AccountDeletionGateway = UnavailableAccountDeletionGateway,
     pendingReauthToken: String? = null,
+    pendingReauthError: String? = null,
     onOpenInBrowser: ((String) -> Unit)? = null,
+    onReauthConsumed: () -> Unit = {},
     onAccountDeleted: () -> Unit = onLogout,
 ) {
     LazyColumn(
@@ -140,7 +142,9 @@ internal fun MoreScreen(
             AccountDeletionCard(
                 gateway = accountDeletion,
                 pendingReauthToken = pendingReauthToken,
+                pendingReauthError = pendingReauthError,
                 onOpenInBrowser = onOpenInBrowser,
+                onReauthConsumed = onReauthConsumed,
                 onDeleted = onAccountDeleted,
             )
         }

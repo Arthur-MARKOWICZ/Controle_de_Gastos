@@ -29,8 +29,10 @@ pede o fluxo nas interfaces Web e Android, inclusive para login social.
    conta, não inicia sessão e não vincula provedor.
 3. **Prova curta.** O `reauthToken` tem 256 bits, TTL de 5 minutos, uso único,
    só o hash SHA-256 é persistido, e o consumo exige o mesmo `userId` e a
-   mesma sessão (`sid`). Rate limit reusa o de callback OAuth. O valor bruto
-   não entra em log.
+   mesma sessão (`sid`). Rate limit reusa o de callback OAuth no callback e no
+   handoff, como no login/vínculo. Falha de `REAUTH` devolve a Web a
+   `/configuracoes?reauthError=oauth_failed` e o mobile ao App Link com
+   `error=oauth_failed`. O valor bruto não entra em log.
 4. **Clientes.** Na Web o início é `POST .../reauth-url` autenticado. No
    Android o mesmo POST devolve a URL para o Custom Tab; o App Link traz
    `reauthCode`, trocado em `POST .../mobile-reauth-handoff` autenticado, sem

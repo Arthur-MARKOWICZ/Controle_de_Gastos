@@ -5,6 +5,7 @@ import br.com.controlegastos.identity.application.LoginMethodsService;
 import br.com.controlegastos.identity.application.OAuthCallbackOutcome;
 import br.com.controlegastos.identity.application.OAuthLinkFailedException;
 import br.com.controlegastos.identity.application.OAuthLoginFailedException;
+import br.com.controlegastos.identity.application.OAuthReauthFailedException;
 import br.com.controlegastos.identity.application.OAuthLoginService;
 import br.com.controlegastos.identity.application.SessionService;
 import br.com.controlegastos.identity.domain.OAuthClientKind;
@@ -165,6 +166,11 @@ public class OAuthController {
                 case OAuthCallbackOutcome.LoggedIn loggedIn ->
                         loginRedirect(loggedIn.outcome(), loggedIn.client());
             };
+        } catch (OAuthReauthFailedException exception) {
+            String location = exception.client() == OAuthClientKind.MOBILE
+                    ? mobileCallbackBuilder().queryParam("error", "oauth_failed").build().toUriString()
+                    : settingsCallbackBuilder().queryParam("reauthError", "oauth_failed").build().toUriString();
+            return redirect(location);
         } catch (OAuthLinkFailedException exception) {
             String location = securityCallbackBuilder().queryParam("connectError", "oauth_failed").build().toUriString();
             return redirect(location);

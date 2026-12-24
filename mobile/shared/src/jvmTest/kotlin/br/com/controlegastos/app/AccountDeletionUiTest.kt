@@ -34,7 +34,7 @@ class AccountDeletionUiTest {
         var deleted = false
         setContent {
             VerbasTheme(darkTheme = false) {
-                AccountDeletionCard(gateway, null, null) { deleted = true }
+                AccountDeletionCard(gateway, null, onOpenInBrowser = null) { deleted = true }
             }
         }
 
@@ -60,7 +60,7 @@ class AccountDeletionUiTest {
         var deleted = false
         setContent {
             VerbasTheme(darkTheme = false) {
-                AccountDeletionCard(gateway, "prova-social", null) { deleted = true }
+                AccountDeletionCard(gateway, "prova-social", onOpenInBrowser = null) { deleted = true }
             }
         }
 
@@ -76,7 +76,7 @@ class AccountDeletionUiTest {
     fun `cancelar nao exclui a conta`() = runComposeUiTest {
         val gateway = FakeDeletion(LoginMethods(hasPassword = true, linkedProviders = emptyList()))
         setContent {
-            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, null) {} }
+            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, onOpenInBrowser = null) {} }
         }
 
         onNodeWithText("Excluir minha conta").performClick()
@@ -91,7 +91,7 @@ class AccountDeletionUiTest {
     fun `palavra diferente de EXCLUIR nao envia a exclusao`() = runComposeUiTest {
         val gateway = FakeDeletion(LoginMethods(hasPassword = true, linkedProviders = emptyList()))
         setContent {
-            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, null) {} }
+            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, onOpenInBrowser = null) {} }
         }
 
         onNodeWithText("Excluir minha conta").performClick()
@@ -114,7 +114,7 @@ class AccountDeletionUiTest {
         }
         var deleted = false
         setContent {
-            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, null) { deleted = true } }
+            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, onOpenInBrowser = null) { deleted = true } }
         }
 
         onNodeWithText("Excluir minha conta").performClick()
@@ -133,7 +133,7 @@ class AccountDeletionUiTest {
         val opened = mutableListOf<String>()
         setContent {
             VerbasTheme(darkTheme = false) {
-                AccountDeletionCard(gateway, null, { opened += it }) {}
+                AccountDeletionCard(gateway, null, onOpenInBrowser = { opened += it }) {}
             }
         }
 
@@ -146,10 +146,76 @@ class AccountDeletionUiTest {
     }
 
     @Test
+    fun `methods nulos nao disparam exclusao social`() = runComposeUiTest {
+        val gateway = object : AccountDeletionGateway {
+            override suspend fun loginMethods(): LoginMethods {
+                kotlinx.coroutines.awaitCancellation()
+            }
+            override suspend fun deleteAccountWithPassword(password: String) = error("não deveria excluir")
+            override suspend fun deleteAccountWithReauth(reauthToken: String) = error("não deveria excluir")
+            override suspend fun oauthReauthAuthorizationUrl(provider: OAuthProvider) = "https://x"
+            override suspend fun redeemOAuthReauth(code: String) = "t"
+        }
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                AccountDeletionCard(gateway, "prova-social", onOpenInBrowser = null) {}
+            }
+        }
+
+        onNodeWithText("Digite EXCLUIR para confirmar").performTextInput("EXCLUIR")
+        onNodeWithText("Excluir definitivamente").performClick()
+        waitForIdle()
+        onNodeWithText("Excluir definitivamente").assertExists()
+    }
+
+    @Test
+    fun `falha na exclusao social limpa o token e volta a pedir reautenticacao`() = runComposeUiTest {
+        val gateway = object : AccountDeletionGateway {
+            override suspend fun loginMethods() = LoginMethods(false, listOf(OAuthProvider.GOOGLE))
+            override suspend fun deleteAccountWithPassword(password: String) = error("n/a")
+            override suspend fun deleteAccountWithReauth(reauthToken: String) = error("401")
+            override suspend fun oauthReauthAuthorizationUrl(provider: OAuthProvider) = "https://x"
+            override suspend fun redeemOAuthReauth(code: String) = "t"
+        }
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                AccountDeletionCard(gateway, "prova-expirada", onOpenInBrowser = {}) {}
+            }
+        }
+
+        onNodeWithText("Digite EXCLUIR para confirmar").performTextInput("EXCLUIR")
+        onNodeWithText("Excluir definitivamente").performClick()
+        waitForIdle()
+
+        onNodeWithText("Não foi possível excluir a conta.", substring = true).assertExists()
+        onNodeWithText("Reautenticar com Google").assertExists()
+        onNodeWithText("Reautenticação concluída.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `erro de reautenticacao aparece e permite tentar de novo`() = runComposeUiTest {
+        val gateway = FakeDeletion(LoginMethods(hasPassword = false, linkedProviders = listOf(OAuthProvider.GOOGLE)))
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                AccountDeletionCard(
+                    gateway,
+                    pendingReauthToken = null,
+                    pendingReauthError = "Não foi possível concluir a reautenticação. Tente de novo.",
+                    onOpenInBrowser = {},
+                ) {}
+            }
+        }
+
+        waitForIdle()
+        onNodeWithText("Não foi possível concluir a reautenticação.", substring = true).assertExists()
+        onNodeWithText("Reautenticar com Google").assertExists()
+    }
+
+    @Test
     fun `aviso de exclusao permanece visivel antes de abrir o formulario`() = runComposeUiTest {
         val gateway = FakeDeletion(LoginMethods(true, emptyList()))
         setContent {
-            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, null) {} }
+            VerbasTheme(darkTheme = false) { AccountDeletionCard(gateway, null, onOpenInBrowser = null) {} }
         }
 
         onNodeWithText("irreversível", substring = true).assertExists()

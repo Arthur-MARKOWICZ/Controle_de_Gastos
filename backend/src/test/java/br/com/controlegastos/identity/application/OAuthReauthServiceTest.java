@@ -82,8 +82,34 @@ class OAuthReauthServiceTest {
         Fixture fx = fixture(OAuthClientKind.WEB, userId, UUID.randomUUID(), PROVIDER_USER_ID, UUID.randomUUID());
 
         assertThatThrownBy(() -> fx.service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
-                .isInstanceOf(OAuthLoginFailedException.class);
+                .isInstanceOf(OAuthReauthFailedException.class)
+                .extracting(ex -> ((OAuthReauthFailedException) ex).client())
+                .isEqualTo(OAuthClientKind.WEB);
         verify(fx.proofs, never()).save(any());
+        verify(fx.attempts).recordOAuthCallbackFailure("127.0.0.1");
+    }
+
+    @Test
+    @DisplayName("falha no provider durante REAUTH mobile não vira erro de vínculo")
+    void falhaProviderReauthMobile() {
+        UUID userId = UUID.randomUUID();
+        Fixture fx = fixture(OAuthClientKind.MOBILE, userId, UUID.randomUUID(), PROVIDER_USER_ID, userId);
+        OAuthProviderClient client = mock(OAuthProviderClient.class);
+        when(client.provider()).thenReturn(OAuthProvider.GOOGLE);
+        when(client.exchangeCode(CODE)).thenThrow(new IllegalStateException("provider fora"));
+        OAuthAuthorizationState state = OAuthAuthorizationState.issueReauth(
+                STATE_HASH, OAuthProvider.GOOGLE, userId, UUID.randomUUID(), OAuthClientKind.MOBILE, NOW, STATE_LIFETIME);
+        when(fx.states.findLockedByStateHash(STATE_HASH)).thenReturn(Optional.of(state));
+        OAuthLoginService service = new OAuthLoginService(
+                List.of(client), fx.states, fx.handoffs, fx.proofs, mock(IdentityProviderLinkRepository.class),
+                mock(UserAccountRepository.class), mock(TotpCredentialRepository.class), mock(MfaLoginService.class),
+                fx.sessions, fx.attempts, CLOCK, STATE_LIFETIME, HANDOFF_LIFETIME, REAUTH_LIFETIME);
+
+        assertThatThrownBy(() -> service.completeCallback(OAuthProvider.GOOGLE, CODE, RAW_STATE, "127.0.0.1"))
+                .isInstanceOf(OAuthReauthFailedException.class)
+                .extracting(ex -> ((OAuthReauthFailedException) ex).client())
+                .isEqualTo(OAuthClientKind.MOBILE);
+        verify(fx.attempts).recordOAuthCallbackFailure("127.0.0.1");
     }
 
     @Test
@@ -188,7 +214,7 @@ class OAuthReauthServiceTest {
                 List.of(client), states, handoffs, proofs, links, mock(UserAccountRepository.class),
                 mock(TotpCredentialRepository.class), mock(MfaLoginService.class), sessions, attempts, CLOCK,
                 STATE_LIFETIME, HANDOFF_LIFETIME, REAUTH_LIFETIME);
-        return new Fixture(service, states, handoffs, proofs, sessions);
+        return new Fixture(service, states, handoffs, proofs, sessions, attempts);
     }
 
     private OAuthLoginService service(
@@ -205,6 +231,7 @@ class OAuthReauthServiceTest {
             OAuthAuthorizationStateRepository states,
             OAuthMobileHandoffRepository handoffs,
             OAuthReauthProofRepository proofs,
-            SessionService sessions) {
+            SessionService sessions,
+            AuthAttemptService attempts) {
     }
 }

@@ -115,7 +115,7 @@ public class OAuthLoginService {
      * Os tokens voltam no corpo, não em cookie, porque o navegador do sistema
      * não compartilha cookies com o aplicativo. Ver ADR-020.
      */
-    @Transactional
+    @Transactional(noRollbackFor = OAuthLoginFailedException.class)
     public SessionService.AuthenticatedSession redeemMobileHandoff(String rawCode, String remoteAddress) {
         attempts.assertOAuthCallbackAllowed(remoteAddress);
         Instant now = clock.instant();
@@ -139,7 +139,7 @@ public class OAuthLoginService {
      * Troca o código de handoff de reautenticação pelo {@code reauthToken}.
      * Não emite sessão nova.
      */
-    @Transactional
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public IssuedReauthProof redeemMobileReauthHandoff(
             String rawCode, UUID userId, UUID sessionId, String remoteAddress) {
         attempts.assertOAuthCallbackAllowed(remoteAddress);
@@ -203,18 +203,18 @@ public class OAuthLoginService {
         } catch (RuntimeException exception) {
             LOG.warn("Falha no login OAuth: erro ao trocar o código ou buscar o perfil no provider (provider={})",
                     provider, exception);
-            throw failure(linkingUserId);
+            throw failure(purpose, linkingUserId, clientKind);
         }
         if (profile.email() == null) {
             LOG.warn("Falha no login OAuth: provider não retornou e-mail (provider={})", provider);
-            throw failure(linkingUserId);
+            throw failure(purpose, linkingUserId, clientKind);
         }
         EmailAddress email;
         try {
             email = EmailAddress.from(profile.email());
         } catch (IllegalArgumentException exception) {
             LOG.warn("Falha no login OAuth: e-mail retornado pelo provider é inválido (provider={})", provider);
-            throw failure(linkingUserId);
+            throw failure(purpose, linkingUserId, clientKind);
         }
 
         if (purpose == OAuthPurpose.REAUTH) {
@@ -258,8 +258,14 @@ public class OAuthLoginService {
         links.save(IdentityProviderLink.link(linkingUserId, provider, providerUserId, email.value(), now));
     }
 
-    private RuntimeException failure(UUID linkingUserId) {
-        return linkingUserId != null ? new OAuthLinkFailedException() : new OAuthLoginFailedException();
+    private RuntimeException failure(OAuthPurpose purpose, UUID linkingUserId, OAuthClientKind clientKind) {
+        if (purpose == OAuthPurpose.REAUTH) {
+            return new OAuthReauthFailedException(clientKind);
+        }
+        if (purpose == OAuthPurpose.LINK || linkingUserId != null) {
+            return new OAuthLinkFailedException();
+        }
+        return new OAuthLoginFailedException();
     }
 
     private UUID resolveUserId(OAuthProvider provider, String providerUserId, EmailAddress email, Instant now) {
@@ -293,12 +299,12 @@ public class OAuthLoginService {
             OAuthProvider provider, String providerUserId, UUID userId, UUID sessionId,
             OAuthClientKind clientKind, Instant now) {
         if (userId == null || sessionId == null) {
-            throw new OAuthLoginFailedException();
+            throw new OAuthReauthFailedException(clientKind);
         }
         Optional<IdentityProviderLink> link = links.findByProviderAndProviderUserId(provider, providerUserId);
         if (link.isEmpty() || !link.get().userId().equals(userId)) {
             LOG.warn("Falha na reautenticação OAuth: identidade ausente ou de outro titular (provider={})", provider);
-            throw new OAuthLoginFailedException();
+            throw new OAuthReauthFailedException(clientKind);
         }
         if (clientKind == OAuthClientKind.MOBILE) {
             String rawCode = issueRawState();

@@ -43,8 +43,10 @@ See `proposal.md`. A exclusão já anonimiza a conta (ADR-0023) e apaga dados pr
 
 ### 4. Rate limit e CSRF
 
-- Reusar `state` hasheado e o limite de callback OAuth (`AuthAttemptService`) no início, no callback e no resgate do handoff de reauth.
+- Reusar `state` hasheado e o limite de callback OAuth (`AuthAttemptService`) no callback e no resgate do handoff de reauth, no mesmo critério de `authorize-url` / `start` (o início só emite `state`; o abuso é contido na conclusão).
+- Falhas de `REAUTH` não revertem o consumo do `state` nem o registro de `auth_attempt`.
 - Token bruto nunca entra em log.
+- Erro de `REAUTH` na Web volta para `/configuracoes?reauthError=oauth_failed`; no mobile, para o App Link com `error=oauth_failed`.
 
 ### 5. Modulith
 

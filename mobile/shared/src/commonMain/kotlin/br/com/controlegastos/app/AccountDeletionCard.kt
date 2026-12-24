@@ -43,7 +43,9 @@ interface AccountDeletionGateway {
 internal fun AccountDeletionCard(
     gateway: AccountDeletionGateway,
     pendingReauthToken: String?,
+    pendingReauthError: String? = null,
     onOpenInBrowser: ((String) -> Unit)?,
+    onReauthConsumed: () -> Unit = {},
     onDeleted: () -> Unit,
 ) {
     var methods by remember { mutableStateOf<LoginMethods?>(null) }
@@ -65,11 +67,22 @@ internal fun AccountDeletionCard(
         if (pendingReauthToken != null) {
             reauthToken = pendingReauthToken
             open = true
+            onReauthConsumed()
+        }
+    }
+    LaunchedEffect(pendingReauthError) {
+        if (pendingReauthError != null) {
+            error = pendingReauthError
+            reauthToken = null
+            open = true
         }
     }
 
     val confirmed = confirmation == CONFIRMATION
     val socialOnly = methods?.hasPassword == false
+    val canSubmit = methods != null && confirmed && !busy &&
+        (methods?.hasPassword != true || password.isNotBlank()) &&
+        (!socialOnly || reauthToken != null)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Excluir conta", style = MaterialTheme.typography.titleMedium)
@@ -115,22 +128,28 @@ internal fun AccountDeletionCard(
                 }
             }
             Button(
-                enabled = confirmed && !busy && (!socialOnly || reauthToken != null) &&
-                    (methods?.hasPassword != true || password.isNotBlank()),
+                enabled = canSubmit,
                 onClick = {
+                    val currentMethods = methods ?: return@Button
+                    val token = reauthToken
                     busy = true
                     error = null
                     scope.launch {
                         val result = runCatching {
-                            if (methods?.hasPassword == true) {
+                            if (currentMethods.hasPassword) {
                                 gateway.deleteAccountWithPassword(password)
+                            } else if (token != null) {
+                                gateway.deleteAccountWithReauth(token)
                             } else {
-                                gateway.deleteAccountWithReauth(reauthToken!!)
+                                error("Reautentique com o provedor conectado antes de excluir.")
                             }
                         }
                         busy = false
                         result.onSuccess { onDeleted() }
-                            .onFailure { error = "Não foi possível excluir a conta. Tente de novo." }
+                            .onFailure {
+                                if (!currentMethods.hasPassword) reauthToken = null
+                                error = "Não foi possível excluir a conta. Tente de novo."
+                            }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
@@ -140,7 +159,13 @@ internal fun AccountDeletionCard(
                 modifier = Modifier.fillMaxWidth().height(TouchTarget),
             ) { Text(if (busy) "Aguarde…" else "Excluir definitivamente") }
             OutlinedButton(
-                onClick = { open = false },
+                onClick = {
+                    open = false
+                    reauthToken = null
+                    confirmation = ""
+                    password = ""
+                    onReauthConsumed()
+                },
                 modifier = Modifier.fillMaxWidth().height(TouchTarget),
             ) { Text("Cancelar") }
         }

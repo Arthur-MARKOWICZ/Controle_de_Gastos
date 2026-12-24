@@ -243,6 +243,70 @@ class AccountErasureReauthApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("callback REAUTH web com identidade divergente volta para Configurações")
+    void reauthWebIdentidadeDivergente() throws Exception {
+        SocialSession session = socialSession("social-mismatch@example.com", OAuthProvider.GOOGLE, "google-social-mismatch");
+        when(googleOAuthClient.exchangeCode("reauth-mismatch")).thenReturn("access-mismatch");
+        when(googleOAuthClient.fetchProfile("access-mismatch"))
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-conta", "outra@example.com"));
+        String authorize = mockMvc.perform(post("/api/v1/auth/oauth/google/reauth-url")
+                        .header("Authorization", "Bearer " + session.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String state = extractState(objectMapper.readTree(authorize).get("authorizationUrl").asText());
+
+        mockMvc.perform(get("/api/v1/auth/oauth/google/callback")
+                        .param("code", "reauth-mismatch")
+                        .param("state", state))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "https://app.example.com/configuracoes?reauthError=oauth_failed"));
+    }
+
+    @Test
+    @DisplayName("callback REAUTH mobile com identidade divergente volta pelo App Link")
+    void reauthMobileIdentidadeDivergente() throws Exception {
+        SocialSession session = socialSession("social-mismatch-m@example.com", OAuthProvider.GOOGLE, "google-social-mismatch-m");
+        when(googleOAuthClient.exchangeCode("reauth-mismatch-m")).thenReturn("access-mismatch-m");
+        when(googleOAuthClient.fetchProfile("access-mismatch-m"))
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-mobile", "outra-m@example.com"));
+        String authorize = mockMvc.perform(post("/api/v1/auth/oauth/google/reauth-url")
+                        .header("Authorization", "Bearer " + session.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"client\":\"mobile\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String state = extractState(objectMapper.readTree(authorize).get("authorizationUrl").asText());
+
+        MvcResult callback = mockMvc.perform(get("/api/v1/auth/oauth/google/callback")
+                        .param("code", "reauth-mismatch-m")
+                        .param("state", state))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        assertThat(callback.getResponse().getHeader("Location"))
+                .isEqualTo("http://localhost:8080/app/oauth/callback?error=oauth_failed");
+    }
+
+    @Test
+    @DisplayName("cinco falhas no handoff mobile de reauth bloqueiam com 429")
+    void rateLimitHandoffReauth() throws Exception {
+        SocialSession session = socialSession("social-rl-handoff@example.com", OAuthProvider.GOOGLE, "google-social-rl");
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/auth/oauth/mobile-reauth-handoff")
+                            .header("Authorization", "Bearer " + session.accessToken())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"codigo-ruim-" + i + "\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/v1/auth/oauth/mobile-reauth-handoff")
+                        .header("Authorization", "Bearer " + session.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"codigo-ruim-final\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     @DisplayName("rate limit do callback OAuth bloqueia reauth após falhas")
     void rateLimitCallback() throws Exception {
         for (int i = 0; i < 5; i++) {

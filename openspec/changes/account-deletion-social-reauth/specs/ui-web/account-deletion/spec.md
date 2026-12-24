@@ -29,3 +29,12 @@ A Web SHALL oferecer em `/configuracoes`, junto ao painel de cópia de dados, a 
 #### Scenario: Palavra de confirmação incorreta
 - **WHEN** o titular digita qualquer texto diferente de `EXCLUIR`
 - **THEN** a exclusão não é enviada
+
+#### Scenario: Falha de reautenticação
+- **WHEN** o callback devolve `reauthError=oauth_failed`
+- **THEN** a página mostra que a reautenticação falhou e permite tentar de novo
+
+#### Scenario: reauthToken expirado na exclusão
+- **GIVEN** a conta só social já tinha um `reauthToken`
+- **WHEN** a exclusão falha
+- **THEN** o token é descartado e os botões de reautenticação voltam a aparecer

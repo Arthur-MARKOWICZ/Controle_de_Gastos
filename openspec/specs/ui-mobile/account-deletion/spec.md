@@ -24,3 +24,12 @@ O Android SHALL oferecer na tela **Mais**, junto ao cartão de cópia de dados, 
 - **WHEN** o titular reautentica no navegador do sistema e confirma com `EXCLUIR`
 - **THEN** o app chama a exclusão com `reauthToken`
 - **AND** após `204` limpa a sessão local e volta à tela de login
+
+#### Scenario: Falha ao resgatar o código de reauth
+- **WHEN** o App Link traz `reauthCode` e o resgate falha
+- **THEN** o app mostra erro e permite reautenticar de novo
+
+#### Scenario: reauthToken expirado na exclusão
+- **GIVEN** a conta só social já tinha um `reauthToken`
+- **WHEN** a exclusão falha
+- **THEN** o token é descartado e os botões de reautenticação voltam a aparecer

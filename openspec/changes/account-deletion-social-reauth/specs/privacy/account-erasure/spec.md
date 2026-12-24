@@ -50,6 +50,8 @@ O fluxo OAuth de Google e GitHub SHALL aceitar a finalidade `REAUTH` na Web e no
 #### Scenario: Identidade de outro titular
 - **WHEN** o provider devolve uma identidade vinculada a outra conta
 - **THEN** a reautenticação falha e nenhum `reauthToken` é emitido
+- **AND** a Web volta para `/configuracoes?reauthError=oauth_failed`
+- **AND** o cliente mobile volta pelo App Link com `error=oauth_failed`
 
 ## MODIFIED Requirements
 

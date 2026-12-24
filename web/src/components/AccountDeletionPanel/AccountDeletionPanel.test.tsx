@@ -89,6 +89,45 @@ describe("AccountDeletionPanel", () => {
     expect(deleteAccount).not.toHaveBeenCalled();
   });
 
+  it("não habilita a exclusão enquanto os métodos de login não carregam", async () => {
+    loginMethods.mockReturnValue(new Promise(() => undefined));
+    render(<AccountDeletionPanel onDeleted={onDeleted} />);
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta" }));
+    fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "EXCLUIR" } });
+
+    expect(screen.getByRole("button", { name: "Excluir definitivamente" })).toHaveProperty("disabled", true);
+  });
+
+  it("não habilita a exclusão com senha em branco", async () => {
+    render(<AccountDeletionPanel onDeleted={onDeleted} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir minha conta" }));
+    fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "EXCLUIR" } });
+
+    expect(screen.getByRole("button", { name: "Excluir definitivamente" })).toHaveProperty("disabled", true);
+  });
+
+  it("falha com reauthToken limpa a prova e volta a oferecer o provedor", async () => {
+    loginMethods.mockResolvedValue({ hasPassword: false, linkedProviders: ["google"] });
+    deleteAccount.mockRejectedValueOnce(new Error("401"));
+    window.history.replaceState({}, "", "/configuracoes?reauthToken=prova-expirada");
+    render(<AccountDeletionPanel onDeleted={onDeleted} />);
+    fireEvent.change(await screen.findByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "EXCLUIR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Excluir definitivamente" }));
+
+    expect(await screen.findByText(/não foi possível excluir/i)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Reautenticar com Google" })).toBeDefined();
+    expect(screen.queryByText(/Reautenticação concluída/i)).toBeNull();
+  });
+
+  it("mostra feedback quando o callback devolve reauthError", async () => {
+    loginMethods.mockResolvedValue({ hasPassword: false, linkedProviders: ["google"] });
+    window.history.replaceState({}, "", "/configuracoes?reauthError=oauth_failed");
+    render(<AccountDeletionPanel onDeleted={onDeleted} />);
+
+    expect(await screen.findByText(/não foi possível reautenticar/i)).toBeDefined();
+    expect(screen.getByLabelText("Digite EXCLUIR para confirmar")).toBeDefined();
+  });
+
   it("não introduz violações estruturais de acessibilidade", async () => {
     const { container } = render(<AccountDeletionPanel onDeleted={onDeleted} />);
     fireEvent.click(await screen.findByRole("button", { name: "Excluir minha conta" }));

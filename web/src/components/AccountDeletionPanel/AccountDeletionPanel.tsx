@@ -14,9 +14,9 @@ const WARNING =
   "Esta ação é irreversível. Os seus dados pessoais e financeiros serão excluídos. " +
   "Acertos em verbas compartilhadas de outras pessoas permanecem no histórico, ligados só à conta anonimizada.";
 
-function readReauthTokenFromUrl(): string | null {
+function readSearchParam(name: string): string | null {
   if (typeof window === "undefined") return null;
-  return new URLSearchParams(window.location.search).get("reauthToken");
+  return new URLSearchParams(window.location.search).get(name);
 }
 
 function navigateTo(url: string) {
@@ -29,10 +29,12 @@ export function AccountDeletionPanel({ onDeleted }: { onDeleted(): void }) {
   const [methods, setMethods] = useState<LoginMethods | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
-  const [reauthToken] = useState<string | null>(readReauthTokenFromUrl);
-  const [open, setOpen] = useState(() => readReauthTokenFromUrl() != null);
+  const [reauthToken, setReauthToken] = useState<string | null>(() => readSearchParam("reauthToken"));
+  const [open, setOpen] = useState(() => readSearchParam("reauthToken") != null || readSearchParam("reauthError") != null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    readSearchParam("reauthError") ? "Não foi possível reautenticar. Tente de novo pelo provedor conectado." : null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -48,14 +50,17 @@ export function AccountDeletionPanel({ onDeleted }: { onDeleted(): void }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (!params.get("reauthToken")) return;
+    if (!params.get("reauthToken") && !params.get("reauthError")) return;
     params.delete("reauthToken");
+    params.delete("reauthError");
     const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
     window.history.replaceState({}, "", next);
   }, []);
 
   const confirmed = confirmation === CONFIRMATION;
   const socialOnly = methods != null && !methods.hasPassword;
+  const passwordReady = methods?.hasPassword !== true || password.trim().length > 0;
+  const canSubmit = methods != null && confirmed && passwordReady && (!socialOnly || reauthToken != null);
 
   async function startReauth(provider: OAuthProviderName) {
     setError(null);
@@ -66,11 +71,19 @@ export function AccountDeletionPanel({ onDeleted }: { onDeleted(): void }) {
     }
   }
 
+  function cancel() {
+    setOpen(false);
+    setReauthToken(null);
+    setConfirmation("");
+    setPassword("");
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!confirmed || !methods) return;
+    if (!canSubmit || !methods) return;
     setBusy(true);
     setError(null);
+    const usedReauth = !methods.hasPassword;
     try {
       if (methods.hasPassword) {
         await api.deleteAccount({ password });
@@ -82,6 +95,7 @@ export function AccountDeletionPanel({ onDeleted }: { onDeleted(): void }) {
       }
       onDeleted();
     } catch {
+      if (usedReauth) setReauthToken(null);
       setError("Não foi possível excluir a conta. Confira a confirmação e tente de novo.");
     } finally {
       setBusy(false);
@@ -131,10 +145,10 @@ export function AccountDeletionPanel({ onDeleted }: { onDeleted(): void }) {
             </div>
           )}
           <div className={styles.actions}>
-            <Button variant="secondary" type="button" onClick={() => setOpen(false)}>
+            <Button variant="secondary" type="button" onClick={cancel}>
               Cancelar
             </Button>
-            <Button variant="danger" type="submit" busy={busy} disabled={!confirmed || (socialOnly && !reauthToken)}>
+            <Button variant="danger" type="submit" busy={busy} disabled={!canSubmit}>
               Excluir definitivamente
             </Button>
           </div>
