@@ -1,11 +1,19 @@
 package br.com.controlegastos.app
 
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,8 +21,15 @@ import androidx.compose.runtime.setValue
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.YearMonth as JavaYearMonth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 private val REFERENCE_ZONE: ZoneId = ZoneId.of("America/Sao_Paulo")
+
+/** Sobrevive à activity: a atualização dos widgets começa justamente quando ela para. */
+private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 class MainActivity : ComponentActivity() {
 
@@ -26,6 +41,55 @@ class MainActivity : ComponentActivity() {
 
     /** Verba forçada pelo widget (UUID); nulo no atalho genérico. */
     private var quickExpenseEnvelopeId by mutableStateOf<String?>(null)
+
+    /** Atalho "Gasto por voz". */
+    private var quickExpenseVoice by mutableStateOf(false)
+
+    private var onSpokenText: ((String) -> Unit)? = null
+
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            ?.let { onSpokenText?.invoke(it) }
+        onSpokenText = null
+    }
+
+    /** Aviso na primeira vez (ADR-0050); a frase não é guardada nem registrada. */
+    private fun listen(onText: (String) -> Unit) {
+        val preferences = getSharedPreferences("voz", MODE_PRIVATE)
+        fun start() {
+            onSpokenText = onText
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Diga, por exemplo: gastei 32 no mercado")
+            try {
+                speech.launch(intent)
+            } catch (unavailable: ActivityNotFoundException) {
+                Toast.makeText(this, "Voz indisponível neste aparelho. Digite o gasto.", Toast.LENGTH_LONG).show()
+            }
+        }
+        if (preferences.getBoolean("aviso_visto", false)) return start()
+        AlertDialog.Builder(this)
+            .setTitle("Gasto por voz")
+            .setMessage(
+                "Quem reconhece a fala é o sistema do aparelho, que pode enviar o áudio ao fornecedor. " +
+                    "O Verbas não grava áudio nem guarda o que você disser.",
+            )
+            .setPositiveButton("Continuar") { _, _ ->
+                preferences.edit().putBoolean("aviso_visto", true).apply()
+                start()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Ao sair do app os widgets passam a ser o que se vê: é quando precisam estar em dia. */
+    override fun onStop() {
+        super.onStop()
+        val context = applicationContext
+        widgetScope.launch { VerbasWidgets.refresh(context) }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -39,7 +103,9 @@ class MainActivity : ComponentActivity() {
         applyQuickExpenseExtras(intent)
         val client = SharedApiClient.get(applicationContext)
         val reminderScheduler = AndroidReminderScheduler(this)
-        val gateway = AndroidApiGateway(client, applicationContext.cacheDir)
+        val appContext = applicationContext
+        val gateway = AndroidApiGateway(client, appContext.cacheDir) { VerbasWidgets.refresh(appContext) }
+        publishShortcuts()
         val themeStore = AndroidThemePreferenceStore(applicationContext)
         setContent {
             VerbasApp(
@@ -61,7 +127,10 @@ class MainActivity : ComponentActivity() {
                     projection = gateway,
                     subscriptions = gateway,
                     business = gateway,
+                    dataExport = gateway,
                 ),
+                voiceInput = VoiceInput(::listen),
+                quickExpenseVoice = quickExpenseVoice,
                 // Data e mês de referência vêm da plataforma, no mesmo fuso que o
                 // backend usa para resolver o mês corrente.
                 currentMonth = JavaYearMonth.now(REFERENCE_ZONE)
@@ -86,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 onQuickExpenseIntentHandled = {
                     quickExpenseIntent = false
                     quickExpenseEnvelopeId = null
+                    quickExpenseVoice = false
                 },
             )
         }
@@ -95,10 +165,27 @@ class MainActivity : ComponentActivity() {
         if (!intent.getBooleanExtra(EXTRA_QUICK_EXPENSE, false)) return
         quickExpenseIntent = true
         quickExpenseEnvelopeId = intent.getStringExtra(EXTRA_ENVELOPE_ID)?.takeIf { it.isNotBlank() }
+        quickExpenseVoice = intent.getBooleanExtra(EXTRA_VOICE, false)
+        // O ditado é pedido uma vez: recriar a activity não o reabre.
+        intent.removeExtra(EXTRA_VOICE)
+    }
+
+    private fun publishShortcuts() {
+        ShortcutManagerCompat.setDynamicShortcuts(
+            this,
+            QuickExpenseShortcuts.specs.map { spec ->
+                ShortcutInfoCompat.Builder(this, spec.id)
+                    .setShortLabel(spec.label)
+                    .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(QuickExpenseIntents.intentFor(this, spec.link))
+                    .build()
+            },
+        )
     }
 
     companion object {
         const val EXTRA_QUICK_EXPENSE = "br.com.controlegastos.QUICK_EXPENSE"
         const val EXTRA_ENVELOPE_ID = "br.com.controlegastos.ENVELOPE_ID"
+        const val EXTRA_VOICE = "br.com.controlegastos.VOICE"
     }
 }

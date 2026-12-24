@@ -49,6 +49,10 @@ public class TitularRightsService {
         payload.put("businessProfile", exportBusinessProfile(userId));
         payload.put("businessRevenues", exportBusinessRevenues(userId));
         payload.put("dasPayments", exportDasPayments(userId));
+        payload.put("extraIncomes", exportExtraIncomes(userId));
+        payload.put("settlements", exportSettlements(userId));
+        payload.put("monthClosingAcks", exportMonthClosingAcks(userId));
+        payload.put("pendingExpenses", exportPendingExpenses(userId));
         Map<String, Object> note = exportUserNote(userId);
         if (note != null) {
             payload.put("userNote", note);
@@ -73,6 +77,10 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM business_profile WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM business_revenue WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM das_payment WHERE owner_id = ?", userId);
+        // A linha de user_account fica (ADR-0023), então o ON DELETE CASCADE destas nunca dispara.
+        jdbc.update("DELETE FROM income_entry WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM month_closing_ack WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM in_app_alert WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM envelope WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
@@ -153,6 +161,60 @@ public class TitularRightsService {
                 FROM portfolio_snapshot
                 WHERE owner_id = ?
                 ORDER BY month
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportExtraIncomes(UUID userId) {
+        return rows("""
+                SELECT id, amount::text AS amount, 'BRL' AS currency, description, occurred_on AS "occurredOn",
+                       competence, created_at AS "createdAt", deleted_at AS "deletedAt"
+                FROM income_entry
+                WHERE owner_id = ?
+                ORDER BY occurred_on, created_at
+                """, userId);
+    }
+
+    /** A outra parte sai só como identificador. */
+    private List<Map<String, Object>> exportSettlements(UUID userId) {
+        return jdbc.query(
+                """
+                SELECT id, envelope_id, payer_id, receiver_id, amount::text AS amount, registered_at
+                FROM settlement_payment
+                WHERE payer_id = ? OR receiver_id = ?
+                ORDER BY registered_at
+                """,
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", rs.getObject("id", UUID.class).toString());
+                    row.put("envelopeId", rs.getObject("envelope_id", UUID.class).toString());
+                    row.put("payerId", rs.getObject("payer_id", UUID.class).toString());
+                    row.put("receiverId", rs.getObject("receiver_id", UUID.class).toString());
+                    row.put("amount", rs.getString("amount"));
+                    row.put("currency", "BRL");
+                    row.put("registeredAt", rs.getTimestamp("registered_at").toInstant().toString());
+                    return row;
+                },
+                userId,
+                userId);
+    }
+
+    private List<Map<String, Object>> exportMonthClosingAcks(UUID userId) {
+        return rows("""
+                SELECT month, seen_at AS "seenAt"
+                FROM month_closing_ack
+                WHERE owner_id = ?
+                ORDER BY month
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportPendingExpenses(UUID userId) {
+        return rows("""
+                SELECT id, envelope_id AS "envelopeId", amount::text AS amount, 'BRL' AS currency, description,
+                       occurred_at AS "occurredAt", status, decided_by AS "decidedBy", decided_at AS "decidedAt",
+                       ledger_entry_id AS "ledgerEntryId", created_at AS "createdAt"
+                FROM pending_expense
+                WHERE requester_id = ?
+                ORDER BY created_at
                 """, userId);
     }
 

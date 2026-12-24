@@ -4,6 +4,8 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val DATA_COPY_PREFIX = "verbas-meus-dados-"
+
 /**
  * Implementação Android de todas as portas do aplicativo.
  *
@@ -16,9 +18,11 @@ class AndroidApiGateway(
     private val client: AndroidApiClient,
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
+    /** Chamado quando a sessão é encerrada, para os widgets largarem os valores. */
+    private val onSessionEnded: suspend () -> Unit = {},
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
-    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway {
+    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway {
 
     // ---------------------------------------------------------------- negócio (ADR-0049)
 
@@ -127,6 +131,9 @@ class AndroidApiGateway(
             client.request("POST", "/api/v1/auth/logout")
         } finally {
             client.clearSession()
+            reportsDirectory().listFiles().orEmpty().filter { it.name.startsWith(DATA_COPY_PREFIX) }
+                .forEach(File::delete)
+            onSessionEnded()
         }
     }
 
@@ -919,12 +926,31 @@ class AndroidApiGateway(
     ) { suggestedName, stream ->
         // Diretório privado do app: compartilhar por FileProvider dispensa
         // permissão de armazenamento, que o minSdk 24 ainda exigiria.
-        val directory = File(cacheDir, "relatorios").apply { mkdirs() }
+        val directory = reportsDirectory().apply { mkdirs() }
         val fileName = suggestedName ?: "${report.api}_${from}_$to.${format.extension}"
         val target = File(directory, fileName)
         target.outputStream().use(stream::copyTo)
         DownloadedReport(fileName = fileName, location = target.absolutePath)
     }
+
+    override suspend fun downloadDataCopy(today: String): DownloadedReport = client.download(
+        path = "/api/v1/privacy/export",
+        query = emptyMap(),
+        failure = "Não foi possível baixar a cópia",
+    ) { _, stream ->
+        val directory = reportsDirectory().apply { mkdirs() }
+        directory.listFiles().orEmpty().filter { it.name.startsWith(DATA_COPY_PREFIX) }.forEach(File::delete)
+        val target = File(directory, "$DATA_COPY_PREFIX$today.json")
+        try {
+            target.outputStream().use(stream::copyTo)
+        } catch (failure: Throwable) {
+            target.delete()
+            throw failure
+        }
+        DownloadedReport(fileName = target.name, location = target.absolutePath)
+    }
+
+    private fun reportsDirectory() = File(cacheDir, "relatorios")
 
     override suspend fun loadLimitSpendingPace(month: String): List<LimitSpendingPaceRow> {
         val response = client.request(

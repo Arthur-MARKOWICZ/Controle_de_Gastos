@@ -924,6 +924,11 @@ export function createApiClient(authClient: AuthClient) {
       const filename = encodedName ? decodeURIComponent(encodedName) : `${type}_${from}_${to}.${format}`;
       return { blob: await response.blob(), filename };
     },
+    async exportPersonalData(): Promise<Blob> {
+      const response = await authClient.request("/api/v1/privacy/export");
+      if (!response.ok) throw await parseProblem(response);
+      return response.blob();
+    },
     updateHistoryEntry(id: string, dto: { envelopeId: string; amount: MoneyDTO; description?: string | null }): Promise<LedgerEntryDTO> {
       return authClient.request(`/api/v1/ledger/entries/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dto),

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AppShell } from "../AppShell/AppShell";
+import { DataExportPanel } from "../DataExportPanel/DataExportPanel";
 import { NotificationSettingsSection } from "../NotificationSettings/NotificationSettingsSection";
 import { PageHeader } from "../ui/PageHeader";
 import styles from "./SettingsPage.module.css";
@@ -34,6 +35,7 @@ export function SettingsPage({ email, onLogout }: { email: string; onLogout(): v
           </Link>
         </li>
       </ul>
+      <DataExportPanel />
       <NotificationSettingsSection />
     </AppShell>
   );

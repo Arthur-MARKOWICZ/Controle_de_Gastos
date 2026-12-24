@@ -280,4 +280,60 @@ class AndroidApiGatewayTest {
 
         assertEquals("INCOME_ENTRY_NOT_FOUND", assertFailsWith<ApiException> { gateway.deleteExtraIncome("x-2") }.code)
     }
+
+    // ------------------------------------------------------------- cópia dos dados
+
+    @Test
+    fun `copia dos dados fica no diretorio privado com nome datado e substitui a anterior`() = runBlocking {
+        server.on("GET", "/api/v1/privacy/export",
+            FakeApiServer.Reply(200, """{"v": 1}"""), FakeApiServer.Reply(200, """{"v": 2}"""))
+
+        val first = gateway.downloadDataCopy("2026-12-22")
+        val second = gateway.downloadDataCopy("2026-12-23")
+
+        assertEquals("verbas-meus-dados-2026-12-23.json", second.fileName)
+        assertEquals(File(cacheDir, "relatorios/${second.fileName}").absolutePath, second.location)
+        assertEquals("""{"v": 2}""", File(second.location).readText())
+        assertFalse(File(first.location).exists())
+    }
+
+    @Test
+    fun `falha na exportacao nao grava arquivo parcial`() = runBlocking {
+        server.on("GET", "/api/v1/privacy/export", FakeApiServer.Reply(503))
+
+        assertFailsWith<ApiException> { gateway.downloadDataCopy("2026-12-23") }
+
+        assertFalse(File(cacheDir, "relatorios").listFiles().orEmpty().any())
+    }
+
+    @Test
+    fun `sair da conta apaga a copia mesmo se o logout falhar no servidor`() = runBlocking {
+        server.on("GET", "/api/v1/privacy/export", FakeApiServer.Reply(200, "{}"))
+        server.on("POST", "/api/v1/auth/logout", FakeApiServer.Reply(503))
+        val copy = gateway.downloadDataCopy("2026-12-23")
+
+        runCatching { gateway.logout() }
+
+        assertFalse(File(copy.location).exists())
+    }
+
+    @Test
+    fun `widget de saldo le o disponivel do resumo do ledger`() = runBlocking {
+        server.on("GET", "/api/v1/ledger/summary", FakeApiServer.Reply(200, """
+            {"allocated": {"amount": "500.00"}, "unallocated": {"amount": "0.00"}, "usagePct": 0,
+             "envelopes": [{"id": "e1", "name": "Mercado", "purpose": "LIMIT",
+              "baseAmount": {"amount": "500.00"}, "available": {"amount": "-15.50"}, "isNegative": true}]}
+        """.trimIndent()))
+
+        val envelopes = BalanceWidgetLogic.fetch(gateway)
+
+        assertEquals(listOf("-15.50"), envelopes?.map { it.available.toApiAmount() })
+    }
+
+    @Test
+    fun `resumo que falha deixa o widget sem valores`() = runBlocking {
+        server.on("GET", "/api/v1/ledger/summary", FakeApiServer.Reply(503))
+
+        assertNull(BalanceWidgetLogic.fetch(gateway))
+    }
 }

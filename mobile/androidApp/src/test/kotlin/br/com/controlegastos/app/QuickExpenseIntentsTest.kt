@@ -60,4 +60,20 @@ class QuickExpenseIntentsTest {
         val link = QuickExpenseDeepLink.generic()
         assertTrue(link.quickExpense)
     }
+
+    @Test
+    fun `atalhos do icone sao novo gasto e gasto por voz`() {
+        val shortcuts = QuickExpenseShortcuts.specs
+
+        assertEquals(listOf("Novo gasto", "Gasto por voz"), shortcuts.map { it.label })
+        assertEquals(listOf(false, true), shortcuts.map { it.link.voice })
+        assertTrue(shortcuts.all { it.link.quickExpense && it.link.envelopeId == null })
+        assertEquals(2, shortcuts.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `deep links do widget e do tile nao pedem voz`() {
+        assertFalse(QuickExpenseDeepLink.generic().voice)
+        assertFalse(QuickExpenseDeepLink.forEnvelope("env-mercado").voice)
+    }
 }
