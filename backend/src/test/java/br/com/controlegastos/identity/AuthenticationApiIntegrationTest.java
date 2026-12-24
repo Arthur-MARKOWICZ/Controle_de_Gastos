@@ -376,7 +376,10 @@ class AuthenticationApiIntegrationTest {
                 user.id()
         );
 
-        assertThat(stored).startsWith("$2");
+        assertThat(stored).startsWith("$argon2id$");
+        assertThat(stored).contains("m=19456");
+        assertThat(stored).contains("t=2");
+        assertThat(stored).contains("p=1");
         assertThat(stored).doesNotContain(PASSWORD);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT to_regclass('public.password_credential')",

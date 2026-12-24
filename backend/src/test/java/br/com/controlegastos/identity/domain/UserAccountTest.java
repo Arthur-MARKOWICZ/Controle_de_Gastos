@@ -57,4 +57,41 @@ class UserAccountTest {
         assertThatThrownBy(() -> account.attachPassword("outro-hash", registeredAt.plusSeconds(1)))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void changingThePasswordUpdatesTheHashAndMarksTheEmailVerified() {
+        Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
+        Instant changedAt = registeredAt.plusSeconds(120);
+        UserAccount account = UserAccount.register(
+                EmailAddress.from("pessoa@example.com"), "$argon2id$old", registeredAt);
+
+        account.changePasswordAndVerifyEmail("$argon2id$new", changedAt);
+
+        assertThat(account.passwordCredential().passwordHash()).isEqualTo("$argon2id$new");
+        assertThat(account.passwordCredential().passwordChangedAt()).isEqualTo(changedAt);
+        assertThat(account.emailVerifiedAt()).isEqualTo(changedAt);
+    }
+
+    @Test
+    void closingTheAccountClearsThePasswordCredential() {
+        Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
+        UserAccount account = UserAccount.register(
+                EmailAddress.from("pessoa@example.com"), "$argon2id$hash", registeredAt);
+
+        account.closeAsDeleted(registeredAt.plusSeconds(30));
+
+        assertThat(account.hasPassword()).isFalse();
+        assertThat(account.status()).isEqualTo(UserStatus.DELETED);
+    }
+
+    @Test
+    void blockingTheAccountChangesTheStatus() {
+        Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
+        UserAccount account = UserAccount.register(
+                EmailAddress.from("pessoa@example.com"), "$argon2id$hash", registeredAt);
+
+        account.block(registeredAt.plusSeconds(15));
+
+        assertThat(account.status()).isEqualTo(UserStatus.BLOCKED);
+    }
 }

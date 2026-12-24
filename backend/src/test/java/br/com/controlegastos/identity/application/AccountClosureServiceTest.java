@@ -34,6 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AccountClosureServiceTest {
@@ -107,6 +108,23 @@ class AccountClosureServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class);
         verifyNoInteractions(sessions, links, handoffs);
         assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("senha errada com hash BCrypt legado não encerra a conta")
+    void senhaErradaComHashBcryptLegadoNaoEncerra() {
+        String bcryptHash = new BCryptPasswordEncoder(12).encode(PASSWORD);
+        UserAccount legacy = UserAccount.register(EmailAddress.from("encerrar-legado@example.com"), bcryptHash, NOW);
+        when(users.findById(legacy.id())).thenReturn(Optional.of(legacy));
+        AccountClosureService realEncoderService = new AccountClosureService(
+                users, sessions, new IdentityPasswordEncoder(), totp, recoveryCodes, challenges, resetTokens,
+                links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> realEncoderService.closeAccount(legacy.id(), "senha totalmente errada"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(sessions, never()).revokeAllForAccountClosure(any());
+        assertThat(legacy.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(legacy.passwordCredential().passwordHash()).isEqualTo(bcryptHash);
     }
 
     @Test

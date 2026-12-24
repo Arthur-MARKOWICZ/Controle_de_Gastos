@@ -20,9 +20,19 @@ armazenar credenciais, emitir tokens e revogar sessões no módulo `identity`.
 - Manter conta, credencial e sessão separadas, ligadas pelo UUID interno. E-mail
   nunca identifica recursos financeiros.
 - Normalizar e-mail e armazenar senha somente como Argon2id, com salt de 16
-  bytes, hash de 32 bytes, 19 MiB, duas iterações e paralelismo 1. O custo será
-  medido na VPS e elevado enquanto a validação permanecer próxima ou abaixo de
-  um segundo.
+  bytes, hash de 32 bytes, 19 MiB (`19456` KiB), duas iterações e paralelismo 1.
+  O custo será medido na VPS e elevado enquanto a validação permanecer próxima
+  ou abaixo de um segundo.
+- O módulo `identity` efetiva esses parâmetros no `PasswordEncoder` da
+  aplicação. Hashes BCrypt legados (`$2a$`, `$2b$`, `$2y$`, custo 12, sem
+  prefixo `{bcrypt}`) continuam verificáveis. No login bem-sucedido, se o hash
+  atual for legado ou Argon2id fora dos parâmetros vigentes, a API regrava
+  Argon2id na mesma transação com `UPDATE` condicional (compare-and-swap):
+  só `password_hash` e `updated_at` mudam, e somente se o hash anterior ainda
+  for o mesmo e a conta continuar `ACTIVE`. Zero linhas afetadas não
+  sobrescreve redefinição de senha nem exclusão concorrente. O upgrade ocorre
+  inclusive quando o login segue para o desafio MFA. Cadastro, redefinição e
+  definição de senha já gravam Argon2id.
 - A assinatura RS256 e a rotação por `kid` inicialmente previstas para o access
   JWT foram superadas pelo [ADR-011](0011-jwt-hs256-para-o-corte-atual.md).
 - Emitir refresh opaco com 256 bits de aleatoriedade, persistindo apenas

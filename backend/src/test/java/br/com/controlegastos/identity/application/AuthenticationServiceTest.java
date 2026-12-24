@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -85,6 +86,7 @@ class AuthenticationServiceTest {
 
         assertThat(outcome.requiresMfa()).isFalse();
         assertThat(outcome.session()).isEqualTo(session);
+        verify(passwordEncoder, never()).encode(PASSWORD);
     }
 
     @Test
@@ -115,6 +117,104 @@ class AuthenticationServiceTest {
         assertThat(outcome.requiresMfa()).isTrue();
         assertThat(outcome.challenge()).isEqualTo(challenge);
         verify(sessions, never()).start(any());
+        verify(passwordEncoder, never()).encode(PASSWORD);
+    }
+
+    @Test
+    @DisplayName("login com hash legado regrava Argon2id e autentica")
+    void loginComHashLegadoRegravaArgon2id() {
+        AuthenticationService service = service();
+        UserAccount user = UserAccount.register(EmailAddress.from(EMAIL), "$2a$legacy", Instant.now());
+        SessionService.AuthenticatedSession session =
+                new SessionService.AuthenticatedSession("token", 900, "refresh");
+        when(users.findByEmailNormalized(EMAIL)).thenReturn(Optional.of(user));
+        when(encoder.matches(PASSWORD, "$2a$legacy")).thenReturn(true);
+        when(encoder.upgradeEncoding("$2a$legacy")).thenReturn(true);
+        when(encoder.encode(PASSWORD)).thenReturn("$argon2id$upgraded");
+        when(totp.findById(user.id()))
+                .thenReturn(Optional.of(TotpCredential.initiallyDisabled(user.id(), Instant.now())));
+        when(sessionService.start(user.id())).thenReturn(session);
+
+        AuthenticationService.LoginOutcome outcome = service.login(EMAIL, PASSWORD, IP);
+
+        assertThat(outcome.session()).isEqualTo(session);
+        assertThat(user.passwordCredential().passwordHash()).isEqualTo("$2a$legacy");
+        verify(users).upgradePasswordHashIfUnchanged(eq(user.id()), eq("$2a$legacy"), eq("$argon2id$upgraded"), any());
+        verify(users, never()).save(user);
+    }
+
+    @Test
+    @DisplayName("login com MFA e hash legado regrava Argon2id antes do desafio")
+    void loginComMfaRegravaHashAntesDoDesafio() {
+        UserAccountRepository usersRepo = Mockito.mock(UserAccountRepository.class);
+        SessionService sessions = Mockito.mock(SessionService.class);
+        TotpCredentialRepository totpCredentials = Mockito.mock(TotpCredentialRepository.class);
+        MfaLoginService mfaLogin = Mockito.mock(MfaLoginService.class);
+        PasswordEncoder passwordEncoder = Mockito.mock(PasswordEncoder.class);
+        UserAccount user = UserAccount.register(EmailAddress.from(EMAIL), "$2a$legacy", Instant.now());
+        TotpCredential enabled = TotpCredential.initiallyDisabled(user.id(), Instant.now());
+        enabled.startEnrollment("cipher".getBytes(), "nonce".getBytes(), 1, Instant.now(), java.time.Duration.ofMinutes(10));
+        enabled.confirm(Instant.now());
+        MfaLoginService.ChallengeIssued challenge = new MfaLoginService.ChallengeIssued("challenge-id", 300);
+
+        when(usersRepo.findByEmailNormalized(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(PASSWORD, "$2a$legacy")).thenReturn(true);
+        when(passwordEncoder.upgradeEncoding("$2a$legacy")).thenReturn(true);
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("$argon2id$upgraded");
+        when(totpCredentials.findById(user.id())).thenReturn(Optional.of(enabled));
+        when(mfaLogin.createChallenge(user.id())).thenReturn(challenge);
+
+        AuthenticationService service = new AuthenticationService(
+                usersRepo, sessions, Mockito.mock(AuthAttemptService.class), totpCredentials,
+                mfaLogin, passwordEncoder, Clock.systemUTC()
+        );
+
+        AuthenticationService.LoginOutcome outcome = service.login(EMAIL, PASSWORD, "127.0.0.1");
+
+        assertThat(outcome.requiresMfa()).isTrue();
+        assertThat(user.passwordCredential().passwordHash()).isEqualTo("$2a$legacy");
+        verify(usersRepo).upgradePasswordHashIfUnchanged(eq(user.id()), eq("$2a$legacy"), eq("$argon2id$upgraded"), any());
+        verify(usersRepo, never()).save(user);
+        verify(sessions, never()).start(any());
+    }
+
+    @Test
+    @DisplayName("upgrade condicional com zero linhas não muta a entidade e o login segue")
+    void upgradeCondicionalSemLinhasNaoSobrescreve() {
+        AuthenticationService service = service();
+        UserAccount user = UserAccount.register(EmailAddress.from(EMAIL), "$2a$legacy", Instant.now());
+        SessionService.AuthenticatedSession session =
+                new SessionService.AuthenticatedSession("token", 900, "refresh");
+        when(users.findByEmailNormalized(EMAIL)).thenReturn(Optional.of(user));
+        when(encoder.matches(PASSWORD, "$2a$legacy")).thenReturn(true);
+        when(encoder.upgradeEncoding("$2a$legacy")).thenReturn(true);
+        when(encoder.encode(PASSWORD)).thenReturn("$argon2id$upgraded");
+        when(users.upgradePasswordHashIfUnchanged(eq(user.id()), eq("$2a$legacy"), eq("$argon2id$upgraded"), any()))
+                .thenReturn(0);
+        when(totp.findById(user.id()))
+                .thenReturn(Optional.of(TotpCredential.initiallyDisabled(user.id(), Instant.now())));
+        when(sessionService.start(user.id())).thenReturn(session);
+
+        AuthenticationService.LoginOutcome outcome = service.login(EMAIL, PASSWORD, IP);
+
+        assertThat(outcome.session()).isEqualTo(session);
+        assertThat(user.passwordCredential().passwordHash()).isEqualTo("$2a$legacy");
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("senha errada não regrava o hash legado")
+    void senhaErradaNaoRegravaHash() {
+        AuthenticationService service = service();
+        UserAccount user = UserAccount.register(EmailAddress.from(EMAIL), "$2a$legacy", Instant.now());
+        when(users.findByEmailNormalized(EMAIL)).thenReturn(Optional.of(user));
+        when(encoder.matches("errada", "$2a$legacy")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.login(EMAIL, "errada", IP)).isInstanceOf(InvalidCredentialsException.class);
+        assertThat(user.passwordCredential().passwordHash()).isEqualTo("$2a$legacy");
+        verify(encoder, never()).encode("errada");
+        verify(users, never()).save(any());
+        verify(users, never()).upgradePasswordHashIfUnchanged(any(), any(), any(), any());
     }
 
     private static final String IP = "203.0.113.30";
