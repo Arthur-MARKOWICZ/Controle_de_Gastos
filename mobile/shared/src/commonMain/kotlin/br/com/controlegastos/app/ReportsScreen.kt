@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
 
 private const val TAX_NOTICE =
     "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora " +
-        "ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, " +
-        "imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, " +
+        "ou da fonte pagadora. Ele contém apenas o que você registrou no app. As vendas só reduzem as posições, " +
+        "sem apurar ganho nem imposto. Não inclui imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, " +
         "proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas."
 
 /**

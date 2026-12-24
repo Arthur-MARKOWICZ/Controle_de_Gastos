@@ -34,12 +34,16 @@ public class StockQuoteRefresher {
     private final int maxTickers;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
+    private final FundamentalsRefresher fundamentals;
+
     public StockQuoteRefresher(StockQuoteRepository quotes, QuoteProvider provider, Clock clock,
-                               @Value("${app.investments.quotes.max-tickers:0}") int maxTickers) {
+                               @Value("${app.investments.quotes.max-tickers:0}") int maxTickers,
+                               FundamentalsRefresher fundamentals) {
         this.quotes = quotes;
         this.provider = provider;
         this.clock = clock;
         this.maxTickers = maxTickers;
+        this.fundamentals = fundamentals;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -56,9 +60,14 @@ public class StockQuoteRefresher {
             return;
         }
         try {
-            refresh();
+            try {
+                refresh();
+            } catch (RuntimeException failure) {
+                LOG.warn("quote_refresh failed error={}", failure.getClass().getSimpleName());
+            }
+            fundamentals.refresh();
         } catch (RuntimeException failure) {
-            LOG.warn("quote_refresh failed error={}", failure.getClass().getSimpleName());
+            LOG.warn("fundamentals_refresh failed error={}", failure.getClass().getSimpleName());
         } finally {
             running.set(false);
         }

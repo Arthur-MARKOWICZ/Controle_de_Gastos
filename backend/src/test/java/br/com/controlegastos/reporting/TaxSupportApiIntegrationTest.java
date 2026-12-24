@@ -23,8 +23,8 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
 
     private static final String NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro "
-            + "aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
+            + "As vendas só reduzem as posições, sem apurar ganho nem imposto. Não inclui imposto retido, CNPJ das "
+            + "fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
             + "estimativas.";
 
     private static final String EMPTY = "Não há registros.";
@@ -109,6 +109,22 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
         jdbc.update("INSERT INTO investment_income(id, owner_id, ticker, type, payment_date, gross_amount, created_at)"
                         + " VALUES (?, ?, ?, ?, ?, ?, now())",
                 UUID.randomUUID(), owner, ticker, type, Date.valueOf(date), new BigDecimal(gross));
+    }
+
+    @Test
+    @DisplayName("venda reduz a posição só a partir da data dela")
+    void partialSale() throws Exception {
+        String token = userOn("2027-01-10", "ir-venda@example.com");
+        UUID owner = userId("ir-venda@example.com");
+        insertStockLot(owner, "PETR4", 10, "30.00", "2025-05-10");
+        jdbc.update("INSERT INTO stock_sale(id, owner_id, ticker, quantity, unit_price, sale_date, created_at)"
+                        + " VALUES (?, ?, 'PETR4', 4, 35.00, ?, now())",
+                UUID.randomUUID(), owner, Date.valueOf("2026-03-10"));
+
+        assertThat(section(download(token, url(2026, "xlsx")), STOCKS)).singleElement().satisfies(row -> {
+            assertThat(number(row, "custo_referencia_brl")).isEqualTo(180.00);
+            assertThat(number(row, "custo_ano_anterior_brl")).isEqualTo(300.00);
+        });
     }
 
     @Test

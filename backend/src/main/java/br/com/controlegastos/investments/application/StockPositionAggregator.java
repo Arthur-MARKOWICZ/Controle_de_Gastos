@@ -1,10 +1,9 @@
 package br.com.controlegastos.investments.application;
 
 import br.com.controlegastos.investments.domain.StockLot;
+import br.com.controlegastos.investments.domain.StockPosition;
 import br.com.controlegastos.investments.domain.StockQuote;
 import br.com.controlegastos.shared.money.Money;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +11,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Agrupa lotes por ticker e calcula preço médio (HALF_EVEN) e P&L.
+ * Agrupa lotes por ticker, desconta as vendas e calcula preço médio (HALF_EVEN) e P&L.
  * O arredondamento fica só neste derivado (design D2).
  */
 public final class StockPositionAggregator {
@@ -29,26 +28,26 @@ public final class StockPositionAggregator {
         return byTicker.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> position(entry.getKey(), entry.getValue()))
+                .filter(position -> position.quantity() > 0)
                 .toList();
     }
 
     private static PortfolioStockPosition position(String ticker, List<StockLotView> views) {
-        long quantity = 0;
-        Money acquisitionCost = Money.zero();
         List<PortfolioStockLotDetail> lots = new ArrayList<>(views.size());
         StockQuote quote = views.getFirst().quote();
         for (StockLotView view : views) {
             StockLot lot = view.lot();
-            quantity += lot.quantity();
-            acquisitionCost = acquisitionCost.add(lot.acquisitionCost());
             Money currentValue = view.currentValue();
             Money pnl = currentValue == null ? null : currentValue.subtract(lot.acquisitionCost());
             lots.add(new PortfolioStockLotDetail(
                     lot.id(), lot.quantity(), lot.unitPrice(), lot.acquisitionCost(),
                     lot.purchaseDate(), currentValue, pnl));
         }
-        Money averagePrice = Money.brl(acquisitionCost.amount()
-                .divide(BigDecimal.valueOf(quantity), Money.SCALE, RoundingMode.HALF_EVEN));
+        StockPosition.Result net = StockPosition.replay(
+                views.stream().map(StockLotView::lot).toList(), views.getFirst().sales());
+        long quantity = net.quantity();
+        Money acquisitionCost = net.acquisitionCost();
+        Money averagePrice = net.averagePrice();
         Money currentValue = quotedValue(quote, quantity);
         Money pnl = currentValue == null ? null : currentValue.subtract(acquisitionCost);
         return new PortfolioStockPosition(
@@ -57,7 +56,7 @@ public final class StockPositionAggregator {
     }
 
     private static Money quotedValue(StockQuote quote, long quantity) {
-        if (quote == null) return null;
+        if (quote == null || quantity == 0) return null;
         try {
             return quote.price().multiply(quantity);
         } catch (IllegalArgumentException beyondMoneyLimit) {

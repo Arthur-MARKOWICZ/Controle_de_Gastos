@@ -12,7 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface StockQuoteRepository extends JpaRepository<StockQuote, String> {
 
-    @Query(value = "SELECT DISTINCT ticker FROM stock_lot ORDER BY ticker", nativeQuery = true)
+    @Query(value = """
+            SELECT DISTINCT l.ticker FROM stock_lot l
+             GROUP BY l.owner_id, l.ticker
+            HAVING SUM(l.quantity) > COALESCE((SELECT SUM(s.quantity) FROM stock_sale s
+                                                WHERE s.owner_id = l.owner_id AND s.ticker = l.ticker), 0)
+             ORDER BY l.ticker
+            """, nativeQuery = true)
     List<String> findHeldTickers();
 
     @Transactional

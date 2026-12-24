@@ -3,19 +3,17 @@ package br.com.controlegastos.investments.application;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.identity.application.PremiumAccess;
 import br.com.controlegastos.investments.domain.StockLot;
-import br.com.controlegastos.investments.domain.StockQuote;
 import br.com.controlegastos.investments.domain.CdiRates;
 import br.com.controlegastos.investments.infrastructure.CdbPositionRepository;
 import br.com.controlegastos.investments.infrastructure.CdiRatePeriodRepository;
 import br.com.controlegastos.investments.infrastructure.StockLotRepository;
 import br.com.controlegastos.investments.infrastructure.StockQuoteRepository;
+import br.com.controlegastos.investments.infrastructure.StockSaleRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,12 +34,14 @@ public class PortfolioSummaryService {
     private final SavingsDepositService savings;
     private final InvestmentIncomeService incomes;
     private final PremiumAccess premium;
+    private final StockSaleRepository sales;
 
     public PortfolioSummaryService(StockLotRepository lots, StockQuoteRepository quotes,
                                    CdbPositionRepository cdbs, CdiRatePeriodRepository cdiPeriods,
                                    AuthenticationService authentication, Clock clock,
                                    TreasuryPositionService treasuries, SavingsDepositService savings,
-                                   InvestmentIncomeService incomes, PremiumAccess premium) {
+                                   InvestmentIncomeService incomes, PremiumAccess premium,
+                                   StockSaleRepository sales) {
         this.lots = lots;
         this.quotes = quotes;
         this.cdbs = cdbs;
@@ -52,6 +52,7 @@ public class PortfolioSummaryService {
         this.savings = savings;
         this.incomes = incomes;
         this.premium = premium;
+        this.sales = sales;
     }
 
     @Transactional(readOnly = true)
@@ -79,11 +80,8 @@ public class PortfolioSummaryService {
     private List<StockLotView> stockViews(UUID ownerId) {
         List<StockLot> listing = lots.findListing(ownerId);
         if (listing.isEmpty()) return List.of();
-        Map<String, StockQuote> byTicker = quotes.findAllById(
-                        listing.stream().map(StockLot::ticker).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(StockQuote::ticker, Function.identity()));
-        return listing.stream()
-                .map(lot -> new StockLotView(lot, byTicker.get(lot.ticker())))
-                .toList();
+        return StockLotView.of(listing, quotes.findAllById(
+                        listing.stream().map(StockLot::ticker).collect(Collectors.toSet())),
+                sales.findListing(ownerId));
     }
 }

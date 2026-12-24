@@ -1,5 +1,6 @@
 package br.com.controlegastos.investments.application;
 
+import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +43,8 @@ class StockQuoteRefresherTest {
 
     @BeforeEach
     void setUp() {
-        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 30);
+        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 30,
+                mock(FundamentalsRefresher.class));
         lenient().when(provider.isConfigured()).thenReturn(true);
     }
 
@@ -164,7 +166,8 @@ class StockQuoteRefresherTest {
     @Test
     @DisplayName("mais tickers que o limite consulta só os primeiros N e deixa o resto com a cotação anterior")
     void overBudgetCutsTheList() {
-        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 2);
+        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 2,
+                mock(FundamentalsRefresher.class));
         when(quotes.findHeldTickers()).thenReturn(List.of("ABEV3", "PETR4", "VALE3"));
         when(provider.fetch(any())).thenReturn(quoted("10.00"));
 
@@ -196,7 +199,8 @@ class StockQuoteRefresherTest {
     @Test
     @DisplayName("sem limite configurado vale o limite do provedor")
     void zeroUsesProviderLimit() {
-        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 0);
+        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 0,
+                mock(FundamentalsRefresher.class));
         when(provider.dailyTickerLimit()).thenReturn(1);
         when(quotes.findHeldTickers()).thenReturn(List.of("ITUB4", "PETR4"));
         when(provider.fetch(any())).thenReturn(new QuoteResult.NotFound());

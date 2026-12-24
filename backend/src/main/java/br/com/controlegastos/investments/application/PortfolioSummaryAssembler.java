@@ -5,6 +5,8 @@ import br.com.controlegastos.investments.domain.IncomeTaxRules.Taxes;
 import br.com.controlegastos.shared.money.Money;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Monta o {@link PortfolioSummary} a partir das posições já lidas (design D3). */
 public final class PortfolioSummaryAssembler {
@@ -59,8 +61,13 @@ public final class PortfolioSummaryAssembler {
     }
 
     private static List<PortfolioStockPosition> positions(List<StockLotView> views, AssetType type) {
-        return StockPositionAggregator.aggregate(
-                views.stream().filter(view -> view.lot().assetType() == type).toList());
+        // Ticker com venda fica inteiro na classe do primeiro lote, para a venda abater um grupo só.
+        Map<String, AssetType> firstClass = views.stream().collect(Collectors.toMap(
+                view -> view.lot().ticker(), view -> view.lot().assetType(), (first, later) -> first));
+        return StockPositionAggregator.aggregate(views.stream()
+                .filter(view -> (view.sales().isEmpty()
+                        ? view.lot().assetType() : firstClass.get(view.lot().ticker())) == type)
+                .toList());
     }
 
     private static PortfolioCdbPosition cdb(CdbPositionView view, LocalDate netOn) {

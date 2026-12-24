@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {TreasuryController.class, SavingsDepositController.class,
-        InvestmentIncomeController.class, ComparisonController.class})
+        InvestmentIncomeController.class, ComparisonController.class,
+        StockSaleController.class})
 class ExpandedPortfolioExceptionHandler {
 
     @ExceptionHandler(InvestmentNotFoundException.class)
