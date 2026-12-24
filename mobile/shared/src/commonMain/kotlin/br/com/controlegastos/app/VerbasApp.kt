@@ -66,6 +66,8 @@ fun VerbasApp(
     qrImageContent: @Composable (dataUri: String) -> Unit = { uri -> Text(uri) },
     onShareText: (String) -> Unit = {},
     onOpenReport: (DownloadedReport) -> Unit = {},
+    /** Seletor de arquivos do sistema, para a planilha da carteira. */
+    onPickSpreadsheet: ((StockImportFile) -> Unit) -> Unit = {},
     /** Abre a URL no navegador do sistema. Vazio desabilita o login social. */
     onOpenInBrowser: ((String) -> Unit)? = null,
     /** Resultado do App Link do login social, entregue pelo sistema. */
@@ -203,6 +205,7 @@ fun VerbasApp(
                 qrImageContent = qrImageContent,
                 onShareText = onShareText,
                 onOpenReport = onOpenReport,
+                onPickSpreadsheet = onPickSpreadsheet,
                 onOpenInBrowser = onOpenInBrowser,
                 reminderScheduler = reminderScheduler,
                 quickExpenseIntent = quickExpenseIntent,
@@ -247,6 +250,7 @@ private fun SignedInApp(
     qrImageContent: @Composable (String) -> Unit,
     onShareText: (String) -> Unit,
     onOpenReport: (DownloadedReport) -> Unit,
+    onPickSpreadsheet: ((StockImportFile) -> Unit) -> Unit,
     onOpenInBrowser: ((String) -> Unit)?,
     reminderScheduler: ReminderScheduler,
     quickExpenseIntent: Boolean,
@@ -459,6 +463,8 @@ private fun SignedInApp(
                     Route.Carteira -> CarteiraScreen(
                         gateway = gateways.investments,
                         onNotify = ::notify,
+                        onOpenReport = onOpenReport,
+                        onPickSpreadsheet = onPickSpreadsheet,
                     )
                     Route.Security -> SecurityScreen(
                         gateway = gateways.auth,

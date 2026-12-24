@@ -49,7 +49,7 @@ class StockLotController {
         service.delete(id);
     }
 
-    private static StockLotService.Command command(JsonNode body) {
+    static StockLotService.Command command(JsonNode body) {
         if (!body.has("ticker") || !body.get("ticker").isString()) throw new IllegalArgumentException("O campo ticker é obrigatório");
         if (!body.has("quantity") || !body.get("quantity").isIntegralNumber() || !body.get("quantity").canConvertToLong()) {
             throw new IllegalArgumentException("O campo quantity deve ser um inteiro");

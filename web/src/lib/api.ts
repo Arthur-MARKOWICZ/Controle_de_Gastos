@@ -623,6 +623,24 @@ export type ImportPreviewLineDTO = Omit<ImportConfirmLineDTO, "occurredAt" | "am
   reason: string | null;
 };
 
+export type StockImportConfirmLineDTO = {
+  ticker: string;
+  quantity: number;
+  unitPrice: MoneyDTO;
+  purchaseDate: string;
+  assetType: "STOCK" | "FII";
+  acceptDuplicate: boolean;
+  /** Só conta para o casamento de duplicados; a API nunca a cria. */
+  matchOnly?: boolean;
+};
+
+/** Linha rejeitada vem só com posição, situação e motivo; os demais campos são nulos. */
+export type StockImportPreviewLineDTO = Omit<StockImportConfirmLineDTO, "acceptDuplicate" | "matchOnly"> & {
+  row: number;
+  status: "NEW" | "DUPLICATE" | "REJECTED";
+  reason: string | null;
+};
+
 export class ApiError extends Error {
   public readonly requiredMinimum?: string;
   public readonly shortfall?: string;
@@ -680,6 +698,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
     return (await response.json()) as T;
   }
   throw await parseProblem(response);
+}
+
+/** Nome que a API informou no anexo, ou {@code fallback}. */
+function attachmentName(response: Response, fallback: string): string {
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encodedName = /filename\*=(?:UTF-8'')?([^;\s]+)/i.exec(disposition)?.[1]
+    ?? /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  return encodedName ? decodeURIComponent(encodedName) : fallback;
 }
 
 export function createApiClient(authClient: AuthClient) {
@@ -859,10 +885,7 @@ export function createApiClient(authClient: AuthClient) {
       const params = new URLSearchParams(type === "tax-support" ? { year: from.slice(0, 4), format } : { from, to, format });
       const response = await authClient.request(`/api/v1/reports/${type}?${params}`);
       if (!response.ok) throw await parseProblem(response);
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const encodedName = /filename\*=(?:UTF-8'')?([^;\s]+)/i.exec(disposition)?.[1]
-        ?? /filename="?([^";]+)"?/i.exec(disposition)?.[1];
-      const filename = encodedName ? decodeURIComponent(encodedName) : `${type}_${from}_${to}.${format}`;
+      const filename = attachmentName(response, `${type}_${from}_${to}.${format}`);
       return { blob: await response.blob(), filename };
     },
     updateHistoryEntry(id: string, dto: { envelopeId: string; amount: MoneyDTO; description?: string | null }): Promise<LedgerEntryDTO> {
@@ -1135,6 +1158,22 @@ export function createApiClient(authClient: AuthClient) {
     },
     getPortfolioSummary(): Promise<PortfolioSummaryDTO> {
       return authClient.request("/api/v1/investments/summary").then(handleResponse<PortfolioSummaryDTO>);
+    },
+    async downloadStockImportTemplate(): Promise<{ blob: Blob; filename: string }> {
+      const response = await authClient.request(`${investments}/stocks/import/template`);
+      if (!response.ok) throw await parseProblem(response);
+      return { blob: await response.blob(), filename: attachmentName(response, "modelo-carteira.xlsx") };
+    },
+    previewStockImport(file: File): Promise<{ lines: StockImportPreviewLineDTO[] }> {
+      const body = new FormData();
+      body.set("file", file);
+      // Sem Content-Type: o navegador define o boundary do multipart.
+      return authClient
+        .request(`${investments}/stocks/import/preview`, { method: "POST", body })
+        .then(handleResponse<{ lines: StockImportPreviewLineDTO[] }>);
+    },
+    confirmStockImport(lines: StockImportConfirmLineDTO[]): Promise<{ created: number; skipped: number }> {
+      return postInvestments<{ created: number; skipped: number }>("stocks/import", { lines });
     },
     registerStockLot(body: RegisterStockLotRequest): Promise<StockLotDTO> {
       return authClient

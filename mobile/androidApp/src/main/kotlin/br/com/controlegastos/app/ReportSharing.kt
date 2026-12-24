@@ -6,7 +6,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Entrega o relatório baixado a outro aplicativo.
+ * Entrega o arquivo baixado (relatório ou modelo de planilha) a outro aplicativo.
  *
  * O arquivo fica no diretório privado do app e é exposto por [FileProvider],
  * o que dispensa permissão de armazenamento em qualquer versão suportada.
@@ -20,7 +20,7 @@ fun Context.openReport(report: DownloadedReport) {
         putExtra(Intent.EXTRA_SUBJECT, report.fileName)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    startActivity(Intent.createChooser(share, "Compartilhar relatório").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    startActivity(Intent.createChooser(share, "Compartilhar arquivo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 fun Context.sharePlainText(text: String, title: String = "Compartilhar códigos") {

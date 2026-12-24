@@ -102,6 +102,10 @@ class CarteiraScreenUiTest {
         override suspend fun registerIncome(input: NewInvestmentIncome): Unit = error("não usado")
         override suspend fun deleteIncome(id: String): Unit = error("não usado")
         override suspend fun compare(input: ComparisonRequest): List<ComparisonResultView> = emptyList()
+        override suspend fun downloadStockImportTemplate(): DownloadedReport = error("não usado")
+        override suspend fun previewStockImport(file: StockImportFile): List<StockImportLine> = error("não usado")
+        override suspend fun confirmStockImport(lines: List<StockImportConfirmLine>): StockImportResult =
+            error("não usado")
         override suspend fun loadEvolution(): List<EvolutionMonthView> = emptyList()
     }
 

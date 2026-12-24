@@ -17,6 +17,7 @@ class FakeApiServer : AutoCloseable {
         val authorization: String?,
         val cookie: String?,
         val body: String,
+        val contentType: String? = null,
     )
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -34,6 +35,7 @@ class FakeApiServer : AutoCloseable {
                 authorization = exchange.requestHeaders.getFirst("Authorization"),
                 cookie = exchange.requestHeaders.getFirst("Cookie"),
                 body = exchange.requestBody.readBytes().toString(Charsets.UTF_8),
+                contentType = exchange.requestHeaders.getFirst("Content-Type"),
             )
             val queue = routes["${exchange.requestMethod} $path"]
             val reply = when {

@@ -25,6 +25,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { useToast } from "../ui/ToastProvider";
 import { Comparison } from "./Comparison";
 import { Evolution } from "./Evolution";
+import { ImportDialog } from "./ImportDialog";
 import { normalizeMoneyInput, parseAnnualRatePercentToDecimal, parseCdiPercent } from "./inputs";
 import { incomeTypeLabels, treasuryLabel } from "./labels";
 import { IncomeDialog, SavingsDialog, TreasuryDialog } from "./ProductDialogs";
@@ -89,7 +90,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [assetTab, setAssetTab] = useState<AssetTab>("ALL");
-  const [productDialog, setProductDialog] = useState<"treasury" | "savings" | "income" | null>(null);
+  const [productDialog, setProductDialog] = useState<"treasury" | "savings" | "income" | "import" | null>(null);
   const [incomes, setIncomes] = useState<InvestmentIncomeDTO[] | null>(null);
   const [incomesError, setIncomesError] = useState(false);
 
@@ -423,6 +424,9 @@ export function CarteiraPage({ email, onLogout }: Props) {
               <Button variant="secondary" onClick={() => setProductDialog("income")}>
                 Cadastrar provento
               </Button>
+              <Button variant="secondary" onClick={() => setProductDialog("import")}>
+                Importar
+              </Button>
             </div>
           }
         />
@@ -468,6 +472,9 @@ export function CarteiraPage({ email, onLogout }: Props) {
               </Button>
               <Button variant="secondary" onClick={openCdbDialog}>
                 Cadastrar CDB
+              </Button>
+              <Button variant="secondary" onClick={() => setProductDialog("import")}>
+                Importar
               </Button>
             </div>
           </section>
@@ -805,6 +812,13 @@ export function CarteiraPage({ email, onLogout }: Props) {
         {productDialog === "income" && (
           <IncomeDialog api={api} onClose={() => setProductDialog(null)} onSaved={productSaved} />
         )}
+
+        <ImportDialog
+          api={api}
+          open={productDialog === "import"}
+          onClose={() => setProductDialog(null)}
+          onSaved={productSaved}
+        />
 
         <Dialog open={stockDialogOpen} onClose={() => setStockDialogOpen(false)} title="Cadastrar ação">
           <form className={styles.form} onSubmit={(event) => void submitStock(event)}>

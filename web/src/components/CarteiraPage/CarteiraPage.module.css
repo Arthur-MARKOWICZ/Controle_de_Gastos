@@ -361,3 +361,28 @@
 .legendDotSavings {
   background: var(--text-muted);
 }
+
+/* Importação por planilha */
+.steps {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+}
+
+.importList {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.importRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.form .importRow input {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  flex: none;
+}
