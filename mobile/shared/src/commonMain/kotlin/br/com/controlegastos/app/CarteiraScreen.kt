@@ -56,7 +56,11 @@ private sealed interface PortfolioDeleteTarget {
 internal fun CarteiraScreen(
     gateway: InvestmentsGateway,
     onNotify: (String) -> Unit = {},
+    onOpenReport: (DownloadedReport) -> Unit = {},
+    /** Abre o seletor do sistema; só chama de volta se um arquivo for escolhido. */
+    onPickSpreadsheet: ((StockImportFile) -> Unit) -> Unit = {},
 ) {
+    var showImport by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<PortfolioSummaryView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -122,6 +126,10 @@ internal fun CarteiraScreen(
                     modifier = Modifier.height(TouchTarget),
                 ) { Text("Cadastrar CDB") }
                 ProductButtons { productDialog = it }
+                OutlinedButton(
+                    onClick = { showImport = true },
+                    modifier = Modifier.height(TouchTarget),
+                ) { Text("Importar") }
             }
         }
 
@@ -142,6 +150,10 @@ internal fun CarteiraScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            OutlinedButton(
+                                onClick = { showImport = true },
+                                modifier = Modifier.height(TouchTarget),
+                            ) { Text("Importar") }
                         }
                     }
                 }
@@ -195,6 +207,20 @@ internal fun CarteiraScreen(
         incomeSection(incomes, incomesError) { deleteTarget = it }
         evolutionSection(evolution, evolutionError)
         comparisonSection(comparison, gateway, scope)
+    }
+
+    if (showImport) {
+        ImportStocksDialog(
+            gateway = gateway,
+            onOpenReport = onOpenReport,
+            onPickSpreadsheet = onPickSpreadsheet,
+            onDismiss = { showImport = false },
+            onSaved = { message ->
+                showImport = false
+                onNotify(message)
+                reload()
+            },
+        )
     }
 
     productDialog?.let { dialog ->

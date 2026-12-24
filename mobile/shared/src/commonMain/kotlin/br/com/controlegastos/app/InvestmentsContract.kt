@@ -23,7 +23,47 @@ interface InvestmentsGateway {
     suspend fun deleteIncome(id: String)
     suspend fun compare(input: ComparisonRequest): List<ComparisonResultView>
     suspend fun loadEvolution(): List<EvolutionMonthView>
+
+    // Importação de lotes por planilha (ADR-0049).
+    suspend fun downloadStockImportTemplate(): DownloadedReport
+    suspend fun previewStockImport(file: StockImportFile): List<StockImportLine>
+    suspend fun confirmStockImport(lines: List<StockImportConfirmLine>): StockImportResult
 }
+
+/** Planilha escolhida no aparelho; o conteúdo só existe em memória. */
+class StockImportFile(val fileName: String, val bytes: ByteArray) {
+    companion object {
+        /** Limite da API; a leitura no aparelho para um byte depois dele. */
+        const val MAX_BYTES = 512 * 1024
+    }
+}
+
+enum class StockImportStatus { NEW, DUPLICATE, REJECTED }
+
+/** Linha rejeitada traz só a posição, a situação e o motivo. */
+data class StockImportLine(
+    val row: Int,
+    val status: StockImportStatus,
+    val reason: String?,
+    val ticker: String?,
+    val quantity: Long?,
+    val unitPrice: Money?,
+    val purchaseDate: String?,
+    val assetType: AssetType?,
+)
+
+data class StockImportConfirmLine(
+    val ticker: String,
+    val quantity: Long,
+    val unitPrice: Money,
+    val purchaseDate: String,
+    val assetType: AssetType,
+    val acceptDuplicate: Boolean,
+    /** Só conta para o casamento de duplicados; a API nunca a cria. */
+    val matchOnly: Boolean = false,
+)
+
+data class StockImportResult(val created: Int, val skipped: Int)
 
 enum class AssetType { STOCK, FII }
 

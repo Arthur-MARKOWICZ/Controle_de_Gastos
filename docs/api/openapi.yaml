@@ -665,6 +665,47 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/StockLotResponse"
+  /api/v1/investments/stocks/import:
+    post:
+      tags:
+      - stock-import-controller
+      operationId: confirmStockImport
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockImportConfirmBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/StockImportResult"
+  /api/v1/investments/stocks/import/preview:
+    post:
+      tags:
+      - stock-import-controller
+      operationId: previewStockImport
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/StockImportPreviewResponse"
   /api/v1/investments/savings-deposits:
     get:
       tags:
@@ -1979,6 +2020,19 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PortfolioSummaryResponse"
+  /api/v1/investments/stocks/import/template:
+    get:
+      tags:
+      - stock-import-controller
+      operationId: stockImportTemplate
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
   /api/v1/investments/evolution:
     get:
       tags:
@@ -2982,6 +3036,89 @@ components:
           $ref: "#/components/schemas/Dto"
         assetType:
           type: string
+    StockImportConfirmBody:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockImportConfirmLine"
+    StockImportConfirmLine:
+      type: object
+      properties:
+        ticker:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        purchaseDate:
+          type: string
+        assetType:
+          type: string
+          enum:
+          - STOCK
+          - FII
+        acceptDuplicate:
+          type: boolean
+        matchOnly:
+          type: boolean
+          description: Só conta para o casamento de duplicados; nunca é criada
+    StockImportResult:
+      type: object
+      properties:
+        created:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+    StockImportPreviewLine:
+      type: object
+      properties:
+        row:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - NEW
+          - DUPLICATE
+          - REJECTED
+        reason:
+          type:
+          - string
+          - "null"
+        ticker:
+          type:
+          - string
+          - "null"
+        quantity:
+          type:
+          - integer
+          - "null"
+          format: int64
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        purchaseDate:
+          type:
+          - string
+          - "null"
+        assetType:
+          type:
+          - string
+          - "null"
+          enum:
+          - STOCK
+          - FII
+    StockImportPreviewResponse:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockImportPreviewLine"
     SavingsResponse:
       type: object
       properties:

@@ -46,11 +46,25 @@ class AndroidApiClient(
         authenticated: Boolean = true,
         bearer: String? = null,
     ): ApiResponse {
+        val body = jsonBody?.toByteArray(Charsets.UTF_8)
         val token = bearer ?: accessToken.takeIf { authenticated }
-        val first = send(method, path, query, jsonBody, token)
+        val first = send(method, path, query, body, token)
         if (first.status != 401 || bearer != null || !authenticated) return first
         if (!refreshSession()) return first
-        return send(method, path, query, jsonBody, accessToken)
+        return send(method, path, query, body, accessToken)
+    }
+
+    /** Envia um arquivo como multipart, no campo `file`, renovando a sessão como [request]. */
+    suspend fun upload(path: String, fileName: String, content: ByteArray): ApiResponse {
+        val boundary = "----controlegastos${System.nanoTime()}"
+        val body = (
+            "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$fileName\"\r\n" +
+                "Content-Type: application/octet-stream\r\n\r\n"
+            ).toByteArray(Charsets.UTF_8) + content + "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+        val type = "multipart/form-data; boundary=$boundary"
+        val first = send("POST", path, emptyMap(), body, accessToken, type)
+        if (first.status != 401 || !refreshSession()) return first
+        return send("POST", path, emptyMap(), body, accessToken, type)
     }
 
     suspend fun requestJson(
@@ -142,10 +156,11 @@ class AndroidApiClient(
         method: String,
         path: String,
         query: Map<String, String?>,
-        jsonBody: String?,
+        body: ByteArray?,
         bearer: String?,
+        contentType: String = "application/json",
     ): ApiResponse = withContext(Dispatchers.IO) {
-        val connection = open(method, path, query, jsonBody, bearer)
+        val connection = open(method, path, query, body, bearer, contentType)
         try {
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
@@ -160,8 +175,9 @@ class AndroidApiClient(
         method: String,
         path: String,
         query: Map<String, String?>,
-        jsonBody: String?,
+        body: ByteArray?,
         bearer: String?,
+        contentType: String = "application/json",
     ): HttpURLConnection = (URL(baseUrl + path + queryString(query)).openConnection() as HttpURLConnection).apply {
         requestMethod = method
         connectTimeout = 10_000
@@ -170,10 +186,10 @@ class AndroidApiClient(
         bearer?.let { setRequestProperty("Authorization", "Bearer $it") }
         // O cookie de refresh tem Path=/api/v1/auth e só é aceito nessas rotas.
         if (path.startsWith("/api/v1/auth/")) refreshStore.load()?.let { setRequestProperty("Cookie", it) }
-        if (jsonBody != null) {
+        if (body != null) {
             doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            setRequestProperty("Content-Type", contentType)
+            outputStream.use { it.write(body) }
         }
     }
 

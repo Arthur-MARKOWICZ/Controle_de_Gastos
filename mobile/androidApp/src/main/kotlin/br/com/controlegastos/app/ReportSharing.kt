@@ -6,7 +6,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Entrega o relatório baixado a outro aplicativo.
+ * Entrega o arquivo baixado (relatório ou modelo de planilha) a outro aplicativo.
  *
  * O arquivo fica no diretório privado do app e é exposto por [FileProvider],
  * o que dispensa permissão de armazenamento em qualquer versão suportada.

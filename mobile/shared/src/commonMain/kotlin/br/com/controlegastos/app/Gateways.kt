@@ -180,6 +180,9 @@ object UnavailableGateway :
     override suspend fun deleteIncome(id: String) = error(UNAVAILABLE)
     override suspend fun compare(input: ComparisonRequest): List<ComparisonResultView> = error(UNAVAILABLE)
     override suspend fun loadEvolution(): List<EvolutionMonthView> = error(UNAVAILABLE)
+    override suspend fun downloadStockImportTemplate(): DownloadedReport = error(UNAVAILABLE)
+    override suspend fun previewStockImport(file: StockImportFile): List<StockImportLine> = error(UNAVAILABLE)
+    override suspend fun confirmStockImport(lines: List<StockImportConfirmLine>): StockImportResult = error(UNAVAILABLE)
 
     override suspend fun loadClosing(month: String?): MonthClosingView = error(UNAVAILABLE)
     override suspend fun acknowledge(month: String) = error(UNAVAILABLE)

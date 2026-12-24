@@ -995,6 +995,59 @@ class AndroidApiGateway(
         )
     }
 
+    override suspend fun downloadStockImportTemplate(): DownloadedReport = client.download(
+        path = "/api/v1/investments/stocks/import/template",
+        query = emptyMap(),
+        failure = "Não foi possível baixar o modelo",
+    ) { suggestedName, stream ->
+        val directory = File(cacheDir, "relatorios").apply { mkdirs() }
+        val fileName = suggestedName ?: "modelo-carteira.xlsx"
+        val target = File(directory, fileName)
+        target.outputStream().use(stream::copyTo)
+        DownloadedReport(fileName = fileName, location = target.absolutePath)
+    }
+
+    override suspend fun previewStockImport(file: StockImportFile): List<StockImportLine> {
+        val response = client.upload("/api/v1/investments/stocks/import/preview", file.fileName, file.bytes)
+            .orThrow("Não foi possível ler a planilha")
+        return JSONObject(response.body).getJSONArray("lines").mapObjects { json ->
+            StockImportLine(
+                row = json.getInt("row"),
+                status = StockImportStatus.valueOf(json.getString("status")),
+                reason = json.optStringOrNull("reason"),
+                ticker = json.optStringOrNull("ticker"),
+                quantity = if (json.isNull("quantity")) null else json.getLong("quantity"),
+                unitPrice = json.optJSONObject("unitPrice")?.let(::money),
+                purchaseDate = json.optStringOrNull("purchaseDate"),
+                assetType = json.optStringOrNull("assetType")?.let(AssetType::valueOf),
+            )
+        }
+    }
+
+    override suspend fun confirmStockImport(lines: List<StockImportConfirmLine>): StockImportResult {
+        val body = client.requestJson(
+            "POST",
+            "/api/v1/investments/stocks/import",
+            jsonBody = JSONObject().put(
+                "lines",
+                JSONArray(
+                    lines.map { line ->
+                        JSONObject()
+                            .put("ticker", line.ticker)
+                            .put("quantity", line.quantity)
+                            .put("unitPrice", moneyJson(line.unitPrice))
+                            .put("purchaseDate", line.purchaseDate)
+                            .put("assetType", line.assetType.name)
+                            .put("acceptDuplicate", line.acceptDuplicate)
+                            .put("matchOnly", line.matchOnly)
+                    },
+                ),
+            ).toString(),
+            failure = "Não foi possível importar os lotes",
+        )
+        return StockImportResult(created = body.getInt("created"), skipped = body.getInt("skipped"))
+    }
+
     override suspend fun registerStockLot(input: NewStockLot): StockLotView {
         val body = client.requestJson(
             "POST",
@@ -1066,14 +1119,15 @@ class AndroidApiGateway(
         java.time.Instant.parse(instant).atZone(java.time.ZoneId.of("America/Sao_Paulo"))
             .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
 
-    private fun readPortfolioStock(json: JSONObject) = PortfolioStockPositionView(
+    internal fun readPortfolioStock(json: JSONObject) = PortfolioStockPositionView(
         ticker = json.getString("ticker"),
         quantity = json.getLong("quantity"),
         averagePrice = money(json.getJSONObject("averagePrice")),
         acquisitionCost = money(json.getJSONObject("acquisitionCost")),
         currentValue = json.optJSONObject("currentValue")?.let(::money),
         pnl = json.optJSONObject("pnl")?.let(::money),
-        quotedOn = json.optString("quotedAt", "").takeIf { it.isNotEmpty() }?.let(::quoteDate),
+        // No Android, optString devolve "null" para JSON null; sem cotação o parse da data estourava.
+        quotedOn = json.optStringOrNull("quotedAt")?.let(::quoteDate),
         lots = json.getJSONArray("lots").mapObjects { lot ->
             PortfolioStockLotDetailView(
                 id = lot.getString("id"),
