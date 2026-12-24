@@ -31,8 +31,8 @@ public class PremiumReportService {
 
     static final String TAX_NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem "
-            + "pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
+            + "As vendas só reduzem as posições, sem apurar ganho nem imposto. Não inclui imposto retido, CNPJ das "
+            + "fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
             + "estimativas.";
     private static final String SHARED_NOTE = "Verbas compartilhadas incluem lançamentos de outros participantes.";
     private static final String EMPTY = "Não há registros.";
@@ -198,11 +198,13 @@ public class PremiumReportService {
 
     private List<List<Object>> lots(AssetType assetType, LocalDate reference, LocalDate previousEnd) {
         Map<String, Money[]> byTicker = new TreeMap<>();
-        for (var purchase : investments.stockPurchases()) {
-            if (purchase.assetType() != assetType || purchase.purchaseDate().isAfter(reference)) continue;
-            Money[] cost = byTicker.computeIfAbsent(purchase.ticker(), t -> new Money[] {Money.zero(), Money.zero()});
-            cost[0] = cost[0].add(purchase.cost());
-            if (!purchase.purchaseDate().isAfter(previousEnd)) cost[1] = cost[1].add(purchase.cost());
+        for (var holding : investments.stockHoldings(reference)) {
+            if (holding.assetType() != assetType) continue;
+            byTicker.computeIfAbsent(holding.ticker(), t -> new Money[] {Money.zero(), Money.zero()})[0] = holding.cost();
+        }
+        for (var holding : investments.stockHoldings(previousEnd)) {
+            if (holding.assetType() != assetType) continue;
+            byTicker.computeIfAbsent(holding.ticker(), t -> new Money[] {Money.zero(), Money.zero()})[1] = holding.cost();
         }
         return byTicker.entrySet().stream()
                 .map(e -> List.<Object>of(e.getKey(), e.getValue()[0].amount(), e.getValue()[1].amount()))

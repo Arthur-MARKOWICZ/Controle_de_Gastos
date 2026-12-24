@@ -98,6 +98,55 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/investments/price-ceiling/{ticker}:
+    put:
+      tags:
+      - indicators-controller
+      operationId: saveAsset
+      parameters:
+      - name: ticker
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /api/v1/investments/price-ceiling/settings:
+    get:
+      tags:
+      - indicators-controller
+      operationId: settings
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PriceCeilingSettingsResponse"
+    put:
+      tags:
+      - indicators-controller
+      operationId: saveSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PriceCeilingSettingsResponse"
   /api/v1/income:
     get:
       tags:
@@ -757,11 +806,42 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/SavingsResponse"
+  /api/v1/investments/sales:
+    get:
+      tags:
+      - stock-sale-controller
+      operationId: list_3
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockSaleResponse"
+    post:
+      tags:
+      - stock-sale-controller
+      operationId: create_3
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/StockSaleResponse"
   /api/v1/investments/incomes:
     get:
       tags:
       - investment-income-controller
-      operationId: list_3
+      operationId: list_4
       responses:
         "200":
           description: OK
@@ -774,7 +854,7 @@ paths:
     post:
       tags:
       - investment-income-controller
-      operationId: create_3
+      operationId: create_4
       requestBody:
         content:
           application/json:
@@ -810,7 +890,7 @@ paths:
     get:
       tags:
       - cdb-position-controller
-      operationId: list_4
+      operationId: list_5
       responses:
         "200":
           description: OK
@@ -823,7 +903,7 @@ paths:
     post:
       tags:
       - cdb-position-controller
-      operationId: create_4
+      operationId: create_5
       requestBody:
         content:
           application/json:
@@ -841,7 +921,7 @@ paths:
     get:
       tags:
       - income-entry-controller
-      operationId: list_5
+      operationId: list_6
       parameters:
       - name: month
         in: query
@@ -926,7 +1006,7 @@ paths:
     get:
       tags:
       - envelope-controller
-      operationId: list_6
+      operationId: list_7
       parameters:
       - name: month
         in: query
@@ -945,7 +1025,7 @@ paths:
     post:
       tags:
       - envelope-controller
-      operationId: create_5
+      operationId: create_6
       requestBody:
         content:
           application/json:
@@ -978,7 +1058,7 @@ paths:
     get:
       tags:
       - recurring-entry-controller
-      operationId: list_7
+      operationId: list_8
       parameters:
       - name: id
         in: path
@@ -998,7 +1078,7 @@ paths:
     post:
       tags:
       - recurring-entry-controller
-      operationId: create_6
+      operationId: create_7
       parameters:
       - name: id
         in: path
@@ -1023,7 +1103,7 @@ paths:
     get:
       tags:
       - ledger-entry-controller
-      operationId: list_8
+      operationId: list_9
       parameters:
       - name: id
         in: path
@@ -1065,7 +1145,7 @@ paths:
     post:
       tags:
       - ledger-entry-controller
-      operationId: create_7
+      operationId: create_8
       parameters:
       - name: id
         in: path
@@ -1137,7 +1217,7 @@ paths:
     get:
       tags:
       - sharing-controller
-      operationId: list_9
+      operationId: list_10
       parameters:
       - name: envelopeId
         in: path
@@ -1230,7 +1310,7 @@ paths:
     get:
       tags:
       - business-controller
-      operationId: list_10
+      operationId: list_11
       parameters:
       - name: year
         in: query
@@ -2094,6 +2174,47 @@ paths:
               schema:
                 type: string
                 format: byte
+  /api/v1/investments/returns:
+    get:
+      tags:
+      - portfolio-returns-controller
+      description: "Rendimento (Dietz modificado) de ações, FIIs e Fiagros nos meses\
+        \ encerrados, em percentual, com o CDI do mesmo período. Excluir um lançamento\
+        \ de um mês já registrado no histórico distorce o rendimento daquele mês."
+      operationId: returns
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReturnsResponse"
+  /api/v1/investments/indicators:
+    get:
+      tags:
+      - indicators-controller
+      operationId: indicators
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IndicatorResponse"
+  /api/v1/investments/incomes/summary:
+    get:
+      tags:
+      - investment-income-controller
+      operationId: summary_1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/IncomeSummaryResponse"
   /api/v1/investments/evolution:
     get:
       tags:
@@ -2197,7 +2318,7 @@ paths:
     get:
       tags:
       - history-controller
-      operationId: summary_1
+      operationId: summary_2
       parameters:
       - name: from
         in: query
@@ -2292,7 +2413,7 @@ paths:
     get:
       tags:
       - business-controller
-      operationId: summary_2
+      operationId: summary_3
       parameters:
       - name: year
         in: query
@@ -2378,7 +2499,7 @@ paths:
     get:
       tags:
       - agent-controller
-      operationId: list_11
+      operationId: list_12
       responses:
         "200":
           description: OK
@@ -2422,7 +2543,7 @@ paths:
     get:
       tags:
       - alert-controller
-      operationId: list_12
+      operationId: list_13
       responses:
         "200":
           description: OK
@@ -2489,11 +2610,26 @@ paths:
       responses:
         "204":
           description: No Content
+  /api/v1/investments/sales/{id}:
+    delete:
+      tags:
+      - stock-sale-controller
+      operationId: delete_5
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
   /api/v1/investments/incomes/{id}:
     delete:
       tags:
       - investment-income-controller
-      operationId: delete_5
+      operationId: delete_6
       parameters:
       - name: id
         in: path
@@ -2508,7 +2644,7 @@ paths:
     delete:
       tags:
       - cdb-position-controller
-      operationId: delete_6
+      operationId: delete_7
       parameters:
       - name: id
         in: path
@@ -2667,6 +2803,13 @@ components:
         dasDue:
           type: boolean
     JsonNode: {}
+    PriceCeilingSettingsResponse:
+      type: object
+      properties:
+        defaultMethod:
+          type: string
+        bazinYield:
+          type: string
     IncomeResponse:
       type: object
       properties:
@@ -3200,6 +3343,27 @@ components:
           $ref: "#/components/schemas/Dto"
         netValue:
           $ref: "#/components/schemas/Dto"
+    StockSaleResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ticker:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+        unitPrice:
+          $ref: "#/components/schemas/Dto"
+        saleDate:
+          type: string
+        averagePrice:
+          $ref: "#/components/schemas/Dto"
+        realizedResult:
+          $ref: "#/components/schemas/Dto"
+        createdAt:
+          type: string
     ComparisonItemResponse:
       type: object
       properties:
@@ -4222,6 +4386,135 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LotResponse"
+        allocationPct:
+          type: string
+    MonthReturnResponse:
+      type: object
+      properties:
+        month:
+          type: string
+        returnPct:
+          type: string
+        reason:
+          type: string
+        cdi:
+          type: string
+    ReturnsResponse:
+      type: object
+      properties:
+        years:
+          type: array
+          items:
+            $ref: "#/components/schemas/YearReturnResponse"
+    YearReturnResponse:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+        returnPct:
+          type: string
+        fromMonth:
+          type: string
+        toMonth:
+          type: string
+        cdi:
+          type: string
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthReturnResponse"
+    CeilingResponse:
+      type: object
+      properties:
+        method:
+          type: string
+        price:
+          $ref: "#/components/schemas/Dto"
+        reason:
+          type: string
+        marginPct:
+          type: string
+        status:
+          type: string
+    IndicatorResponse:
+      type: object
+      properties:
+        ticker:
+          type: string
+        referenceDate:
+          type: string
+        lpa:
+          type: string
+        vpa:
+          type: string
+        dividendYield:
+          type: string
+        roe:
+          type: string
+        roic:
+          type: string
+        grossMargin:
+          type: string
+        ebitdaMargin:
+          type: string
+        netMargin:
+          type: string
+        netDebtEbitda:
+          type: string
+        debtEquity:
+          type: string
+        evEbitda:
+          type: string
+        vacancy:
+          type: string
+        priceToEarnings:
+          type: string
+        priceToBook:
+          type: string
+        ceiling:
+          $ref: "#/components/schemas/CeilingResponse"
+    IncomeMonthResponse:
+      type: object
+      properties:
+        month:
+          type: string
+        total:
+          $ref: "#/components/schemas/Dto"
+    IncomeSummaryResponse:
+      type: object
+      properties:
+        total:
+          $ref: "#/components/schemas/Dto"
+        tickers:
+          type: array
+          items:
+            $ref: "#/components/schemas/TickerIncomeResponse"
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncomeMonthResponse"
+        nextTwelveMonths:
+          $ref: "#/components/schemas/Dto"
+        estimate:
+          type: boolean
+          description: "Sempre verdadeiro: média dos últimos 12 meses, sem amortizaç\
+            ões"
+    TickerIncomeResponse:
+      type: object
+      properties:
+        ticker:
+          type: string
+        total:
+          $ref: "#/components/schemas/Dto"
+        yieldOnCost:
+          type: string
+          description: "Proventos recebidos pelo titular em 12 meses sobre o custo\
+            \ da posição, em %. Não é o dividend yield de mercado."
+        yieldOnValue:
+          type: string
+          description: "Proventos recebidos pelo titular em 12 meses sobre o valor\
+            \ atual da posição, em %. Não é o dividend yield de mercado."
     EvolutionBucketResponse:
       type: object
       properties:

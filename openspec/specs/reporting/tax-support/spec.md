@@ -7,7 +7,7 @@ Reunir os rendimentos e investimentos registrados no app em um ano, como apoio �
 ## Requirements
 
 ### Requirement: Aviso de limitação no arquivo
-O arquivo SHALL trazer, antes de qualquer valor, o aviso: "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas."
+O arquivo SHALL trazer, antes de qualquer valor, o aviso: "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. As vendas só reduzem as posições, sem apurar ganho nem imposto. Não inclui imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas."
 
 #### Scenario: PDF
 - **WHEN** o relatório é gerado em PDF
@@ -54,6 +54,11 @@ O relatório SHALL mostrar, na data de referência e em 31/12 do ano anterior, o
 - **GIVEN** um lote cadastrado como Fiagro
 - **WHEN** o relatório é gerado
 - **THEN** ele aparece só na seção de Fiagros
+
+#### Scenario: Venda parcial
+- **GIVEN** 10 ações compradas a `30.00` e 4 vendidas no ano
+- **WHEN** o relatório é gerado
+- **THEN** a posição na data de referência é `180.00`
 
 ### Requirement: Rendimento estimado de CDB
 O relatório SHALL mostrar o rendimento bruto de cada CDB no ano, rotulado como estimado: o valor estimado no fim do período menos o valor estimado no início, considerando início da aplicação e vencimento.

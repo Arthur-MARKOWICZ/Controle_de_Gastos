@@ -1,5 +1,6 @@
 package br.com.controlegastos.investments.web;
 
+import br.com.controlegastos.investments.application.LotBackingSaleException;
 import br.com.controlegastos.investments.application.StockLotNotFoundException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -17,6 +18,15 @@ class StockLotExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Lote não encontrado");
         problem.setTitle("Lote não encontrado");
         problem.setProperty("code", "STOCK_LOT_NOT_FOUND");
+        return problem;
+    }
+
+    @ExceptionHandler(LotBackingSaleException.class)
+    ProblemDetail backingSale() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Há uma venda que depende deste lote. Exclua a venda antes.");
+        problem.setTitle("Lote usado por uma venda");
+        problem.setProperty("code", "STOCK_LOT_BACKS_SALE");
         return problem;
     }
 }

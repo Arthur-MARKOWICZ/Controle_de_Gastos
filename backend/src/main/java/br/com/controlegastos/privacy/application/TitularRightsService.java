@@ -46,6 +46,9 @@ public class TitularRightsService {
         payload.put("savingsDeposits", exportSavingsDeposits(userId));
         payload.put("investmentIncomes", exportInvestmentIncomes(userId));
         payload.put("portfolioSnapshots", exportPortfolioSnapshots(userId));
+        payload.put("stockSales", exportStockSales(userId));
+        payload.put("priceCeilingSettings", exportPriceCeilingSettings(userId));
+        payload.put("priceCeilingAssets", exportPriceCeilingAssets(userId));
         payload.put("businessProfile", exportBusinessProfile(userId));
         payload.put("businessRevenues", exportBusinessRevenues(userId));
         payload.put("dasPayments", exportDasPayments(userId));
@@ -88,6 +91,9 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM savings_deposit WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM investment_income WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM portfolio_snapshot WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM stock_sale WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM price_ceiling_setting WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM price_ceiling_asset WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM business_profile WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM business_revenue WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM das_payment WHERE owner_id = ?", userId);
@@ -103,6 +109,35 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM envelope_participant WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM income_revision WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM monthly_income WHERE owner_id = ?", userId);
+    }
+
+    private List<Map<String, Object>> exportStockSales(UUID userId) {
+        return rows("""
+                SELECT id, ticker, quantity, unit_price::text AS "unitPrice", 'BRL' AS currency,
+                       sale_date AS "saleDate", created_at AS "createdAt"
+                FROM stock_sale
+                WHERE owner_id = ?
+                ORDER BY sale_date, created_at
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportPriceCeilingSettings(UUID userId) {
+        return rows("""
+                SELECT default_method AS "defaultMethod", bazin_yield::text AS "bazinYield"
+                FROM price_ceiling_setting
+                WHERE owner_id = ?
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportPriceCeilingAssets(UUID userId) {
+        return rows("""
+                SELECT ticker, method, manual_price::text AS "manualPrice",
+                       annual_dividend_per_share::text AS "annualDividendPerShare", 'BRL' AS currency,
+                       bazin_yield::text AS "bazinYield", lpa::text AS "lpa", vpa::text AS "vpa"
+                FROM price_ceiling_asset
+                WHERE owner_id = ?
+                ORDER BY ticker
+                """, userId);
     }
 
     private List<Map<String, Object>> exportBusinessProfile(UUID userId) {
@@ -172,7 +207,8 @@ public class TitularRightsService {
                        savings_cost::text AS "savingsCost", savings_current::text AS "savingsCurrent",
                        stocks_cost::text AS "stocksCost", stocks_current::text AS "stocksCurrent",
                        fiis_cost::text AS "fiisCost", fiis_current::text AS "fiisCurrent",
-                       fiagros_cost::text AS "fiagrosCost", fiagros_current::text AS "fiagrosCurrent"
+                       fiagros_cost::text AS "fiagrosCost", fiagros_current::text AS "fiagrosCurrent",
+                       recorded_at AS "recordedAt"
                 FROM portfolio_snapshot
                 WHERE owner_id = ?
                 ORDER BY month

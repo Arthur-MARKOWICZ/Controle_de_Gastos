@@ -4,16 +4,17 @@ import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.investments.domain.AssetType;
 import br.com.controlegastos.investments.domain.B3Ticker;
 import br.com.controlegastos.investments.domain.StockLot;
-import br.com.controlegastos.investments.domain.StockQuote;
+import br.com.controlegastos.investments.domain.InsufficientPositionException;
+import br.com.controlegastos.investments.domain.StockPosition;
+import br.com.controlegastos.investments.domain.StockSale;
 import br.com.controlegastos.investments.infrastructure.StockLotRepository;
 import br.com.controlegastos.investments.infrastructure.StockQuoteRepository;
+import br.com.controlegastos.investments.infrastructure.StockSaleRepository;
 import br.com.controlegastos.shared.money.Money;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -29,13 +30,15 @@ public class StockLotService {
     private final StockQuoteRepository quotes;
     private final AuthenticationService authentication;
     private final Clock clock;
+    private final StockSaleRepository sales;
 
     public StockLotService(StockLotRepository lots, StockQuoteRepository quotes,
-                           AuthenticationService authentication, Clock clock) {
+                           AuthenticationService authentication, Clock clock, StockSaleRepository sales) {
         this.lots = lots;
         this.quotes = quotes;
         this.authentication = authentication;
         this.clock = clock;
+        this.sales = sales;
     }
 
     public record Command(B3Ticker ticker, long quantity, Money unitPrice, LocalDate purchaseDate,
@@ -53,18 +56,19 @@ public class StockLotService {
         StockLot lot = StockLot.register(authentication.currentUserId(), command.ticker(), command.quantity(),
                 command.unitPrice(), command.purchaseDate(), today, clock.instant());
         StockLot saved = lots.save(lot.as(command.assetType()));
-        return new StockLotView(saved, quotes.findById(saved.ticker()).orElse(null));
+        return new StockLotView(saved, quotes.findById(saved.ticker()).orElse(null),
+                sales.findByOwnerIdAndTicker(saved.ownerId(), saved.ticker()));
     }
 
     /** Lotes do titular com a última cotação de cada ticker, lidas numa única consulta. */
     @Transactional(readOnly = true)
     public List<StockLotView> list() {
-        List<StockLot> listing = lots.findListing(authentication.currentUserId());
+        UUID ownerId = authentication.currentUserId();
+        List<StockLot> listing = lots.findListing(ownerId);
         if (listing.isEmpty()) return List.of();
-        Map<String, StockQuote> byTicker = quotes.findAllById(
-                        listing.stream().map(StockLot::ticker).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(StockQuote::ticker, Function.identity()));
-        return listing.stream().map(lot -> new StockLotView(lot, byTicker.get(lot.ticker()))).toList();
+        return StockLotView.of(listing, quotes.findAllById(
+                        listing.stream().map(StockLot::ticker).collect(Collectors.toSet())),
+                sales.findListing(ownerId));
     }
 
     /** A classe é do ativo: muda todos os lotes do titular naquele ticker (ADR-0052). */
@@ -77,8 +81,18 @@ public class StockLotService {
 
     @Transactional
     public void delete(UUID id) {
-        StockLot lot = lots.findByIdAndOwnerId(id, authentication.currentUserId())
-                .orElseThrow(StockLotNotFoundException::new);
+        UUID ownerId = authentication.currentUserId();
+        lots.lockImport(StockSaleService.positionLock(ownerId));
+        StockLot lot = lots.findByIdAndOwnerId(id, ownerId).orElseThrow(StockLotNotFoundException::new);
+        List<StockSale> sold = sales.findByOwnerIdAndTicker(ownerId, lot.ticker());
+        if (!sold.isEmpty()) {
+            try {
+                StockPosition.replay(lots.findByOwnerIdAndTicker(ownerId, lot.ticker()).stream()
+                        .filter(other -> !other.id().equals(id)).toList(), sold);
+            } catch (InsufficientPositionException shortfall) {
+                throw new LotBackingSaleException();
+            }
+        }
         lots.delete(lot);
     }
 }

@@ -3,6 +3,7 @@ package br.com.controlegastos.investments.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,7 +47,8 @@ class StockLotServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new StockLotService(lots, quotes, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new StockLotService(lots, quotes, authentication, Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(br.com.controlegastos.investments.infrastructure.StockSaleRepository.class));
     }
 
     @Test

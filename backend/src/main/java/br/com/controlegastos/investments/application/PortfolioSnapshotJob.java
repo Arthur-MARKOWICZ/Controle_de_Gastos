@@ -5,6 +5,7 @@ import br.com.controlegastos.investments.domain.PortfolioSnapshot.Bucket;
 import br.com.controlegastos.investments.infrastructure.PortfolioSnapshotRepository;
 import br.com.controlegastos.shared.money.Money;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
@@ -38,7 +39,9 @@ public class PortfolioSnapshotJob {
         int failed = 0;
         for (UUID owner : snapshots.findOwnersWithPositions(month)) {
             try {
-                snapshots.upsert(owner, snapshot(month, summaries.summarize(owner)));
+                // Hora tomada antes da leitura: o que for gravado durante ela conta como posterior à foto.
+                Instant recordedAt = clock.instant();
+                snapshots.upsert(owner, snapshot(month, summaries.summarize(owner), recordedAt));
                 saved++;
             } catch (RuntimeException failure) {
                 failed++;
@@ -48,7 +51,7 @@ public class PortfolioSnapshotJob {
         LOG.info("portfolio_snapshot saved={} failed={}", saved, failed);
     }
 
-    private static PortfolioSnapshot snapshot(YearMonth month, PortfolioSummary summary) {
+    private static PortfolioSnapshot snapshot(YearMonth month, PortfolioSummary summary, Instant recordedAt) {
         Bucket fixedIncome = Bucket.EMPTY;
         for (PortfolioCdbPosition cdb : summary.cdbs()) {
             fixedIncome = fixedIncome.add(cdb.principal(), cdb.estimatedValue());
@@ -64,7 +67,7 @@ public class PortfolioSnapshotJob {
             savings = savings.add(view.deposit().amount(), view.balance());
         }
         return new PortfolioSnapshot(month, summary.complete(), fixedIncome, treasury, savings,
-                quoted(summary.stocks()), quoted(summary.fiis()), quoted(summary.fiagros()));
+                quoted(summary.stocks()), quoted(summary.fiis()), quoted(summary.fiagros()), recordedAt);
     }
 
     private static Bucket quoted(List<PortfolioStockPosition> positions) {

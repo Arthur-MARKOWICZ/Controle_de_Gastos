@@ -39,4 +39,5 @@ desconhecido responde 404; histórico e dividendos respondem 403.
   No último dia do mês, o snapshot guarda o fechamento da véspera.
 - Os [termos](https://usebolsai.com/termos) permitem exibir os dados aos usuários e proíbem
   redistribuição em massa. A ressalva do ADR-0047 sobre dados da B3 continua.
-- Fundamentos da bolsai ficam fora desta decisão.
+- Fundamentos da bolsai ficam fora desta decisão; o
+  [ADR-0054](0054-fundamentos-e-preco-teto.md) os inclui.
