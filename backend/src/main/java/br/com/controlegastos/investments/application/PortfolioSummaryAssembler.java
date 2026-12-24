@@ -23,11 +23,13 @@ public final class PortfolioSummaryAssembler {
                                             Money totalIncome, LocalDate netOn) {
         List<PortfolioStockPosition> stocks = positions(stockViews, AssetType.STOCK);
         List<PortfolioStockPosition> fiis = positions(stockViews, AssetType.FII);
+        List<PortfolioStockPosition> fiagros = positions(stockViews, AssetType.FIAGRO);
         List<PortfolioCdbPosition> cdbs = cdbViews.stream().map(view -> cdb(view, netOn)).toList();
 
         Totals totals = new Totals();
         stocks.forEach(s -> totals.add(s.acquisitionCost(), s.currentValue(), Taxes.NONE));
         fiis.forEach(f -> totals.add(f.acquisitionCost(), f.currentValue(), Taxes.NONE));
+        fiagros.forEach(f -> totals.add(f.acquisitionCost(), f.currentValue(), Taxes.NONE));
         cdbs.forEach(c -> totals.add(c.principal(), c.estimatedValue(), c.taxes()));
         treasuries.forEach(t -> totals.add(t.position().cost(), t.currentValue(), t.taxes()));
         savings.forEach(s -> totals.add(s.deposit().amount(), s.balance(), Taxes.NONE));
@@ -35,7 +37,7 @@ public final class PortfolioSummaryAssembler {
         return new PortfolioSummary(totals.complete, totals.cost, totals.current,
                 totals.current.subtract(totals.cost),
                 netOn == null ? null : totals.current.subtract(totals.tax),
-                totalIncome, stocks, fiis, cdbs, treasuries, savings);
+                totalIncome, stocks, fiis, fiagros, cdbs, treasuries, savings);
     }
 
     /** Posições sem valor atual ficam fora dos totais e tornam o resumo parcial. */

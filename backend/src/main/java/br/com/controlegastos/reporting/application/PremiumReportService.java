@@ -1,5 +1,6 @@
 package br.com.controlegastos.reporting.application;
 
+import br.com.controlegastos.investments.domain.AssetType;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.identity.application.PremiumAccess;
 import br.com.controlegastos.identity.application.PremiumRequiredException;
@@ -30,7 +31,7 @@ public class PremiumReportService {
 
     static final String TAX_NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem "
+            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem "
             + "pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
             + "estimativas.";
     private static final String SHARED_NOTE = "Verbas compartilhadas incluem lançamentos de outros participantes.";
@@ -167,10 +168,13 @@ public class PremiumReportService {
                                 extras, EMPTY),
                         new ReportDocument.Table("Ações (custo de compra)", List.of("ticker",
                                 "custo_referencia_brl", "custo_ano_anterior_brl"),
-                                lots(false, reference, previousEnd), EMPTY),
+                                lots(AssetType.STOCK, reference, previousEnd), EMPTY),
                         new ReportDocument.Table("FIIs (custo de compra)", List.of("ticker",
                                 "custo_referencia_brl", "custo_ano_anterior_brl"),
-                                lots(true, reference, previousEnd), EMPTY),
+                                lots(AssetType.FII, reference, previousEnd), EMPTY),
+                        new ReportDocument.Table("Fiagros (custo de compra)", List.of("ticker",
+                                "custo_referencia_brl", "custo_ano_anterior_brl"),
+                                lots(AssetType.FIAGRO, reference, previousEnd), EMPTY),
                         new ReportDocument.Table("CDB", List.of("inicio", "vencimento", "principal_referencia_brl",
                                 "principal_ano_anterior_brl", "rendimento_estimado_brl"),
                                 cdbs(holdings, reference, previousEnd), EMPTY),
@@ -192,10 +196,10 @@ public class PremiumReportService {
                                 proceedsByType(proceeds), EMPTY)));
     }
 
-    private List<List<Object>> lots(boolean fii, LocalDate reference, LocalDate previousEnd) {
+    private List<List<Object>> lots(AssetType assetType, LocalDate reference, LocalDate previousEnd) {
         Map<String, Money[]> byTicker = new TreeMap<>();
         for (var purchase : investments.stockPurchases()) {
-            if (purchase.fii() != fii || purchase.purchaseDate().isAfter(reference)) continue;
+            if (purchase.assetType() != assetType || purchase.purchaseDate().isAfter(reference)) continue;
             Money[] cost = byTicker.computeIfAbsent(purchase.ticker(), t -> new Money[] {Money.zero(), Money.zero()});
             cost[0] = cost[0].add(purchase.cost());
             if (!purchase.purchaseDate().isAfter(previousEnd)) cost[1] = cost[1].add(purchase.cost());
@@ -285,7 +289,7 @@ public class PremiumReportService {
         return switch (type) {
             case "DIVIDEND" -> "Dividendo";
             case "JCP" -> "JCP";
-            case "FII_INCOME" -> "Rendimento de FII";
+            case "FII_INCOME" -> "Rendimento de FII/Fiagro";
             case "AMORTIZATION" -> "Amortização";
             default -> throw new IllegalStateException("Provento desconhecido: " + type);
         };

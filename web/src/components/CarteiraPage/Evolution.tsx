@@ -12,6 +12,7 @@ const classes = [
   ["savings", "Poupança"],
   ["stocks", "Ações"],
   ["fiis", "FIIs"],
+  ["fiagros", "Fiagros"],
 ] as const;
 
 // centavos em inteiro: a soma das classes não passa por ponto flutuante

@@ -37,22 +37,25 @@ public class PortfolioSnapshotRepository {
         jdbc.update("""
                 INSERT INTO portfolio_snapshot (owner_id, month, complete,
                     fixed_income_cost, fixed_income_current, treasury_cost, treasury_current,
-                    savings_cost, savings_current, stocks_cost, stocks_current, fiis_cost, fiis_current)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    savings_cost, savings_current, stocks_cost, stocks_current, fiis_cost, fiis_current,
+                    fiagros_cost, fiagros_current)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (owner_id, month) DO UPDATE SET complete = EXCLUDED.complete,
                     fixed_income_cost = EXCLUDED.fixed_income_cost,
                     fixed_income_current = EXCLUDED.fixed_income_current,
                     treasury_cost = EXCLUDED.treasury_cost, treasury_current = EXCLUDED.treasury_current,
                     savings_cost = EXCLUDED.savings_cost, savings_current = EXCLUDED.savings_current,
                     stocks_cost = EXCLUDED.stocks_cost, stocks_current = EXCLUDED.stocks_current,
-                    fiis_cost = EXCLUDED.fiis_cost, fiis_current = EXCLUDED.fiis_current
+                    fiis_cost = EXCLUDED.fiis_cost, fiis_current = EXCLUDED.fiis_current,
+                    fiagros_cost = EXCLUDED.fiagros_cost, fiagros_current = EXCLUDED.fiagros_current
                 """,
                 ownerId, Date.valueOf(s.month().atDay(1)), s.complete(),
                 s.fixedIncome().cost().amount(), s.fixedIncome().current().amount(),
                 s.treasury().cost().amount(), s.treasury().current().amount(),
                 s.savings().cost().amount(), s.savings().current().amount(),
                 s.stocks().cost().amount(), s.stocks().current().amount(),
-                s.fiis().cost().amount(), s.fiis().current().amount());
+                s.fiis().cost().amount(), s.fiis().current().amount(),
+                s.fiagros().cost().amount(), s.fiagros().current().amount());
     }
 
     public List<PortfolioSnapshot> findHistory(UUID ownerId) {
@@ -60,7 +63,7 @@ public class PortfolioSnapshotRepository {
                 (rs, row) -> new PortfolioSnapshot(
                         YearMonth.from(rs.getObject("month", LocalDate.class)), rs.getBoolean("complete"),
                         bucket(rs, "fixed_income"), bucket(rs, "treasury"), bucket(rs, "savings"),
-                        bucket(rs, "stocks"), bucket(rs, "fiis")),
+                        bucket(rs, "stocks"), bucket(rs, "fiis"), bucket(rs, "fiagros")),
                 ownerId);
     }
 

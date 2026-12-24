@@ -17,5 +17,7 @@ public interface StockLotRepository extends JpaRepository<StockLot, UUID> {
     @Query(value = "SELECT COUNT(*) FROM (SELECT pg_advisory_xact_lock(hashtext(:key))) AS acquired", nativeQuery = true)
     long lockImport(@Param("key") String key);
 
+    List<StockLot> findByOwnerIdAndTicker(UUID ownerId, String ticker);
+
     Optional<StockLot> findByIdAndOwnerId(UUID id, UUID ownerId);
 }

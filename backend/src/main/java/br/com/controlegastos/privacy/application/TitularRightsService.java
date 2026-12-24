@@ -171,7 +171,8 @@ public class TitularRightsService {
                        treasury_cost::text AS "treasuryCost", treasury_current::text AS "treasuryCurrent",
                        savings_cost::text AS "savingsCost", savings_current::text AS "savingsCurrent",
                        stocks_cost::text AS "stocksCost", stocks_current::text AS "stocksCurrent",
-                       fiis_cost::text AS "fiisCost", fiis_current::text AS "fiisCurrent"
+                       fiis_cost::text AS "fiisCost", fiis_current::text AS "fiisCurrent",
+                       fiagros_cost::text AS "fiagrosCost", fiagros_current::text AS "fiagrosCurrent"
                 FROM portfolio_snapshot
                 WHERE owner_id = ?
                 ORDER BY month

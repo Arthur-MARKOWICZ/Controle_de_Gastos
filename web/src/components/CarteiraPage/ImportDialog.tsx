@@ -163,7 +163,7 @@ function ImportFlow({ api, onSaved }: Pick<Props, "api" | "onSaved">) {
                 <div id={`stock-import-row-${row.row}`}>
                   <strong>
                     Linha {row.row}
-                    {row.status !== "REJECTED" && `: ${row.ticker}${row.assetType === "FII" ? " (FII)" : ""}`}
+                    {row.status !== "REJECTED" && `: ${row.ticker}${row.assetType === "FII" ? " (FII)" : row.assetType === "FIAGRO" ? " (Fiagro)" : ""}`}
                   </strong>
                   {row.status !== "REJECTED" && (
                     <p>

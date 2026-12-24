@@ -7,7 +7,7 @@ Reunir os rendimentos e investimentos registrados no app em um ano, como apoio �
 ## Requirements
 
 ### Requirement: Aviso de limitação no arquivo
-O arquivo SHALL trazer, antes de qualquer valor, o aviso: "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas."
+O arquivo SHALL trazer, antes de qualquer valor, o aviso: "Este relatório é um apoio à declaração e não substitui os informes de rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são estimativas."
 
 #### Scenario: PDF
 - **WHEN** o relatório é gerado em PDF
@@ -34,7 +34,7 @@ O relatório SHALL listar a renda mensal informada em vigor em cada mês e cada 
 - **THEN** ela não aparece nem soma
 
 ### Requirement: Investimentos na data de referência
-O relatório SHALL mostrar, na data de referência e em 31/12 do ano anterior, o custo de aquisição das ações e dos FIIs, em seções separadas, e o principal dos CDBs em aberto. A data de referência é 31/12 do ano, ou hoje (America/Sao_Paulo) no ano corrente, e MUST aparecer no arquivo.
+O relatório SHALL mostrar, na data de referência e em 31/12 do ano anterior, o custo de aquisição das ações, dos FIIs e dos Fiagros, em seções separadas, e o principal dos CDBs em aberto. A data de referência é 31/12 do ano, ou hoje (America/Sao_Paulo) no ano corrente, e MUST aparecer no arquivo.
 
 #### Scenario: Ações pelo custo
 - **GIVEN** um lote de 10 ações compradas a `30.00` em 2026
@@ -49,6 +49,11 @@ O relatório SHALL mostrar, na data de referência e em 31/12 do ano anterior, o
 - **GIVEN** um lote cadastrado como FII
 - **WHEN** o relatório é gerado
 - **THEN** ele aparece só na seção de FIIs
+
+#### Scenario: Fiagro em seção própria
+- **GIVEN** um lote cadastrado como Fiagro
+- **WHEN** o relatório é gerado
+- **THEN** ele aparece só na seção de Fiagros
 
 ### Requirement: Rendimento estimado de CDB
 O relatório SHALL mostrar o rendimento bruto de cada CDB no ano, rotulado como estimado: o valor estimado no fim do período menos o valor estimado no início, considerando início da aplicação e vencimento.

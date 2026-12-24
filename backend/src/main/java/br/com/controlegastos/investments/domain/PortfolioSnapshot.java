@@ -5,7 +5,7 @@ import java.time.YearMonth;
 
 /** Custo e valor bruto da carteira num mês, por classe. */
 public record PortfolioSnapshot(YearMonth month, boolean complete, Bucket fixedIncome, Bucket treasury,
-                                Bucket savings, Bucket stocks, Bucket fiis) {
+                                Bucket savings, Bucket stocks, Bucket fiis, Bucket fiagros) {
 
     public record Bucket(Money cost, Money current) {
 

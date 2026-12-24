@@ -12,6 +12,6 @@ export const treasuryLabel = (type: TreasuryType, maturityDate: string) =>
 export const incomeTypeLabels: Record<IncomeType, string> = {
   DIVIDEND: "Dividendo",
   JCP: "JCP",
-  FII_INCOME: "Rendimento de FII",
+  FII_INCOME: "Rendimento de FII/Fiagro",
   AMORTIZATION: "Amortização",
 };

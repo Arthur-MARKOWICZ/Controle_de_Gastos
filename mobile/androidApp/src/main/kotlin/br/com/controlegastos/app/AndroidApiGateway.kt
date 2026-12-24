@@ -1028,6 +1028,7 @@ class AndroidApiGateway(
             stocks = body.getJSONArray("stocks").mapObjects(::readPortfolioStock),
             cdbs = body.getJSONArray("cdbs").mapObjects(::readPortfolioCdb),
             fiis = body.optJSONArray("fiis")?.mapObjects(::readPortfolioStock).orEmpty(),
+            fiagros = body.optJSONArray("fiagros")?.mapObjects(::readPortfolioStock).orEmpty(),
             treasuries = body.optJSONArray("treasuries")?.mapObjects(::readTreasuryPosition).orEmpty(),
             savings = body.optJSONArray("savings")?.mapObjects(::readSavingsDeposit).orEmpty(),
             totalNet = body.optJSONObject("totalNet")?.let(::money),
@@ -1116,6 +1117,14 @@ class AndroidApiGateway(
     override suspend fun deleteStockLot(id: String) {
         client.request("DELETE", "/api/v1/investments/stocks/$id")
             .orThrow("Não foi possível excluir o lote de ação")
+    }
+
+    override suspend fun changeStockAssetType(ticker: String, assetType: AssetType) {
+        client.request(
+            "PUT",
+            "/api/v1/investments/stocks/tickers/$ticker/asset-type",
+            jsonBody = JSONObject().put("assetType", assetType.name).toString(),
+        ).orThrow("Não foi possível alterar a classe do ativo")
     }
 
     override suspend fun registerCdb(input: NewCdbPosition): CdbPositionView {
@@ -1299,6 +1308,7 @@ class AndroidApiGateway(
                 savings = value("savings"),
                 stocks = value("stocks"),
                 fiis = value("fiis"),
+                fiagros = value("fiagros"),
             )
         }
 

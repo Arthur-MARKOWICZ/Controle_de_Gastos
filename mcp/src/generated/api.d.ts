@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investments/stocks/tickers/{ticker}/asset-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeAssetType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/income": {
         parameters: {
             query?: never;
@@ -2127,7 +2143,7 @@ export interface components {
             unitPrice?: components["schemas"]["Dto"];
             purchaseDate?: string;
             /** @enum {string} */
-            assetType?: "STOCK" | "FII";
+            assetType?: "STOCK" | "FII" | "FIAGRO";
             acceptDuplicate?: boolean;
             /** @description Só conta para o casamento de duplicados; nunca é criada */
             matchOnly?: boolean;
@@ -2150,7 +2166,7 @@ export interface components {
             unitPrice?: components["schemas"]["Dto"];
             purchaseDate?: string | null;
             /** @enum {string|null} */
-            assetType?: "STOCK" | "FII" | null;
+            assetType?: "STOCK" | "FII" | "FIAGRO" | null;
         };
         StockImportPreviewResponse: {
             lines?: components["schemas"]["StockImportPreviewLine"][];
@@ -2657,6 +2673,7 @@ export interface components {
             totalNet?: components["schemas"]["Dto"];
             totalIncome?: components["schemas"]["Dto"];
             fiis?: components["schemas"]["StockResponse"][];
+            fiagros?: components["schemas"]["StockResponse"][];
             treasuries?: components["schemas"]["TreasuryResponse"][];
             savings?: components["schemas"]["SavingsResponse"][];
         };
@@ -2684,6 +2701,7 @@ export interface components {
             savings?: components["schemas"]["EvolutionBucketResponse"];
             stocks?: components["schemas"]["EvolutionBucketResponse"];
             fiis?: components["schemas"]["EvolutionBucketResponse"];
+            fiagros?: components["schemas"]["EvolutionBucketResponse"];
         };
         HistoryItem: {
             /** Format: uuid */
@@ -2963,6 +2981,30 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["PreferencesResponse"];
                 };
+            };
+        };
+    };
+    changeAssetType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

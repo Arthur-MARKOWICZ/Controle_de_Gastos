@@ -75,7 +75,7 @@ final class StockImportSheet {
                     "quantidade: número inteiro maior que zero.",
                     "preco_unitario: preço de uma unidade em reais, com até duas casas.",
                     "data_compra: data da compra (AAAA-MM-DD), sem ser futura.",
-                    "tipo: acao (padrão, se vazio) ou fii.",
+                    "tipo: acao (padrão, se vazio), fii ou fiagro.",
                     "Linhas com exemplo = sim são ignoradas.");
             for (int i = 0; i < instructions.size(); i++) {
                 help.createRow(i).createCell(0).setCellValue(instructions.get(i));
@@ -250,7 +250,8 @@ final class StockImportSheet {
         return switch (text.toLowerCase(Locale.ROOT)) {
             case "", "acao", "ação" -> AssetType.STOCK;
             case "fii" -> AssetType.FII;
-            default -> throw new IllegalArgumentException("O tipo deve ser acao ou fii");
+            case "fiagro" -> AssetType.FIAGRO;
+            default -> throw new IllegalArgumentException("O tipo deve ser acao, fii ou fiagro");
         };
     }
 }

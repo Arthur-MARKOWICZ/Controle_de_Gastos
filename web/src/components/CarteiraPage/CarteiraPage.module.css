@@ -193,6 +193,22 @@
   background: var(--surface);
 }
 
+.classControl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.classSelect {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
 .cardTop {
   display: flex;
   flex-wrap: wrap;
@@ -343,6 +359,7 @@
 
 .legendDotFiis,
 .legendDotTreasury,
+.legendDotFiagros,
 .legendDotSavings {
   width: 0.5rem;
   height: 0.5rem;
@@ -352,6 +369,10 @@
 
 .legendDotFiis {
   background: var(--warning);
+}
+
+.legendDotFiagros {
+  background: var(--purpose-savings);
 }
 
 .legendDotTreasury {

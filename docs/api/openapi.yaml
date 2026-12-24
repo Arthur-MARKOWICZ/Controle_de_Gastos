@@ -78,6 +78,26 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PreferencesResponse"
+  /api/v1/investments/stocks/tickers/{ticker}/asset-type:
+    put:
+      tags:
+      - stock-lot-controller
+      operationId: changeAssetType
+      parameters:
+      - name: ticker
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonNode"
+        required: true
+      responses:
+        "204":
+          description: No Content
   /api/v1/income:
     get:
       tags:
@@ -3101,6 +3121,7 @@ components:
           enum:
           - STOCK
           - FII
+          - FIAGRO
         acceptDuplicate:
           type: boolean
         matchOnly:
@@ -3153,6 +3174,7 @@ components:
           enum:
           - STOCK
           - FII
+          - FIAGRO
     StockImportPreviewResponse:
       type: object
       properties:
@@ -4165,6 +4187,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StockResponse"
+        fiagros:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockResponse"
         treasuries:
           type: array
           items:
@@ -4219,6 +4245,8 @@ components:
         stocks:
           $ref: "#/components/schemas/EvolutionBucketResponse"
         fiis:
+          $ref: "#/components/schemas/EvolutionBucketResponse"
+        fiagros:
           $ref: "#/components/schemas/EvolutionBucketResponse"
     HistoryItem:
       type: object

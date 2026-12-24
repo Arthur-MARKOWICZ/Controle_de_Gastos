@@ -13,6 +13,7 @@ public record PortfolioSummary(
         Money totalIncome,
         List<PortfolioStockPosition> stocks,
         List<PortfolioStockPosition> fiis,
+        List<PortfolioStockPosition> fiagros,
         List<PortfolioCdbPosition> cdbs,
         List<TreasuryPositionView> treasuries,
         List<SavingsDepositView> savings) {

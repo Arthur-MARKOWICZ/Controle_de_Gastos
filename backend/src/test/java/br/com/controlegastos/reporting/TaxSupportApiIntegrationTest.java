@@ -23,13 +23,14 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
 
     private static final String NOTICE = "Este relatório é um apoio à declaração e não substitui os informes de "
             + "rendimentos do banco, da corretora ou da fonte pagadora. Ele contém apenas o que você registrou no app. "
-            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs e Tesouro aparecem "
-            + "pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
+            + "Não inclui vendas, imposto retido, CNPJ das fontes nem itens excluídos. Ações, FIIs, Fiagros e Tesouro "
+            + "aparecem pelo custo de compra, proventos pelo valor bruto, e os rendimentos de CDB, LCI, LCA e poupança são "
             + "estimativas.";
 
     private static final String EMPTY = "Não há registros.";
     private static final String STOCKS = "Ações (custo de compra)";
     private static final String FIIS = "FIIs (custo de compra)";
+    private static final String FIAGROS = "Fiagros (custo de compra)";
     private static final String CDB = "CDB";
     private static final String LCI_LCA = "LCI e LCA";
     private static final String TREASURY = "Tesouro (custo de compra)";
@@ -149,7 +150,7 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
                 .contains(NOTICE).containsIgnoringCase("não há registros");
 
         byte[] xlsx = download(token, url(2026, "xlsx"));
-        for (String name : List.of(STOCKS, FIIS, CDB, LCI_LCA, TREASURY, SAVINGS, PROCEEDS, PROCEEDS_BY_TYPE)) {
+        for (String name : List.of(STOCKS, FIIS, FIAGROS, CDB, LCI_LCA, TREASURY, SAVINGS, PROCEEDS, PROCEEDS_BY_TYPE)) {
             assertThat(section(xlsx, name)).as(name).isEmpty();
         }
     }
@@ -250,6 +251,25 @@ class TaxSupportApiIntegrationTest extends AbstractReportFilesApiTest {
                 .satisfies(row -> assertThat(text(row, "ticker")).isEqualTo("PETR4"));
         assertThat(section(xlsx, FIIS)).singleElement().satisfies(row -> {
             assertThat(text(row, "ticker")).isEqualTo("MXRF11");
+            assertThat(number(row, "custo_referencia_brl")).isEqualTo(50.00);
+            assertThat(number(row, "custo_ano_anterior_brl")).isEqualTo(50.00);
+        });
+    }
+
+    @Test
+    @DisplayName("Fiagro aparece só na seção de Fiagros, pelo custo")
+    void fiagroInItsOwnSection() throws Exception {
+        String token = userOn("2027-01-10", "ir-fiagro@example.com");
+        UUID owner = userId("ir-fiagro@example.com");
+        insertStockLot(owner, "SNAG11", 5, "10.00", "2025-05-10");
+        jdbc.update("UPDATE stock_lot SET asset_type = 'FIAGRO' WHERE owner_id = ?", owner);
+
+        byte[] xlsx = download(token, url(2026, "xlsx"));
+
+        assertThat(section(xlsx, STOCKS)).isEmpty();
+        assertThat(section(xlsx, FIIS)).isEmpty();
+        assertThat(section(xlsx, FIAGROS)).singleElement().satisfies(row -> {
+            assertThat(text(row, "ticker")).isEqualTo("SNAG11");
             assertThat(number(row, "custo_referencia_brl")).isEqualTo(50.00);
             assertThat(number(row, "custo_ano_anterior_brl")).isEqualTo(50.00);
         });

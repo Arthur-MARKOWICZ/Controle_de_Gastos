@@ -10,6 +10,8 @@ interface InvestmentsGateway {
     suspend fun loadSummary(): PortfolioSummaryView
     suspend fun registerStockLot(input: NewStockLot): StockLotView
     suspend fun deleteStockLot(id: String)
+    /** Muda a classe de todos os lotes do ticker (ADR-0052). */
+    suspend fun changeStockAssetType(ticker: String, assetType: AssetType)
     suspend fun registerCdb(input: NewCdbPosition): CdbPositionView
     suspend fun deleteCdb(id: String)
 
@@ -65,7 +67,11 @@ data class StockImportConfirmLine(
 
 data class StockImportResult(val created: Int, val skipped: Int)
 
-enum class AssetType { STOCK, FII }
+enum class AssetType(val label: String) {
+    STOCK("Ação"),
+    FII("FII"),
+    FIAGRO("Fiagro"),
+}
 
 enum class FixedIncomeProduct { CDB, LCI, LCA }
 
@@ -78,7 +84,7 @@ enum class TreasuryType(val label: String) {
 enum class IncomeType(val label: String) {
     DIVIDEND("Dividendo"),
     JCP("JCP"),
-    FII_INCOME("Rendimento de FII"),
+    FII_INCOME("Rendimento de FII/Fiagro"),
     AMORTIZATION("Amortização"),
 }
 
@@ -177,6 +183,7 @@ data class EvolutionMonthView(
     val savings: ClassValue,
     val stocks: ClassValue,
     val fiis: ClassValue,
+    val fiagros: ClassValue,
 )
 
 data class PortfolioSummaryView(
@@ -192,6 +199,7 @@ data class PortfolioSummaryView(
     /** Nulo sem acesso premium. */
     val totalNet: Money? = null,
     val totalIncome: Money = Money(0),
+    val fiagros: List<PortfolioStockPositionView> = emptyList(),
 )
 
 data class PortfolioStockPositionView(

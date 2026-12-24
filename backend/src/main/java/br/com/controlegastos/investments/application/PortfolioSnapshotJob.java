@@ -64,7 +64,7 @@ public class PortfolioSnapshotJob {
             savings = savings.add(view.deposit().amount(), view.balance());
         }
         return new PortfolioSnapshot(month, summary.complete(), fixedIncome, treasury, savings,
-                quoted(summary.stocks()), quoted(summary.fiis()));
+                quoted(summary.stocks()), quoted(summary.fiis()), quoted(summary.fiagros()));
     }
 
     private static Bucket quoted(List<PortfolioStockPosition> positions) {

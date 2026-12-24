@@ -67,6 +67,14 @@ public class StockLotService {
         return listing.stream().map(lot -> new StockLotView(lot, byTicker.get(lot.ticker()))).toList();
     }
 
+    /** A classe é do ativo: muda todos os lotes do titular naquele ticker (ADR-0052). */
+    @Transactional
+    public void changeAssetType(B3Ticker ticker, AssetType assetType) {
+        List<StockLot> owned = lots.findByOwnerIdAndTicker(authentication.currentUserId(), ticker.value());
+        if (owned.isEmpty()) throw new StockLotNotFoundException();
+        owned.forEach(lot -> lot.as(assetType));
+    }
+
     @Transactional
     public void delete(UUID id) {
         StockLot lot = lots.findByIdAndOwnerId(id, authentication.currentUserId())

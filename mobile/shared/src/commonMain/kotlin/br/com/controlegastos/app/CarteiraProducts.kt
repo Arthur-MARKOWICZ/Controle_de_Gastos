@@ -355,6 +355,7 @@ private fun EvolutionMonthView.classes() = listOf(
     "Poupança" to savings,
     "Ações" to stocks,
     "FIIs" to fiis,
+    "Fiagros" to fiagros,
 )
 
 // ----------------------------------------------------------------- comparação

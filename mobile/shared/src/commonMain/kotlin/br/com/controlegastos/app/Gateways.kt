@@ -169,6 +169,7 @@ object UnavailableGateway :
     override suspend fun loadSummary(): PortfolioSummaryView = error(UNAVAILABLE)
     override suspend fun registerStockLot(input: NewStockLot): StockLotView = error(UNAVAILABLE)
     override suspend fun deleteStockLot(id: String) = error(UNAVAILABLE)
+    override suspend fun changeStockAssetType(ticker: String, assetType: AssetType) = error(UNAVAILABLE)
     override suspend fun registerCdb(input: NewCdbPosition): CdbPositionView = error(UNAVAILABLE)
     override suspend fun deleteCdb(id: String) = error(UNAVAILABLE)
     override suspend fun listTreasuryBonds(): List<TreasuryBondView> = error(UNAVAILABLE)

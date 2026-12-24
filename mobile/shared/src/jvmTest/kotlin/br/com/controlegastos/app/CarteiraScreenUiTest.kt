@@ -1,12 +1,23 @@
 package br.com.controlegastos.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -24,6 +35,23 @@ class CarteiraScreenUiTest {
         val registeredCdbs = mutableListOf<NewCdbPosition>()
         val deletedCdbIds = mutableListOf<String>()
         var registerError: Throwable? = null
+        var changeError: Throwable? = null
+        var evolution: List<EvolutionMonthView> = emptyList()
+        val classChanges = mutableListOf<Pair<String, AssetType>>()
+
+        override suspend fun changeStockAssetType(ticker: String, assetType: AssetType) {
+            changeError?.let { throw it }
+            classChanges += ticker to assetType
+            val all = summary.stocks + summary.fiis + summary.fiagros
+            val moved = all.single { it.ticker == ticker }
+            fun group(type: AssetType, current: List<PortfolioStockPositionView>) =
+                current.filter { it.ticker != ticker } + if (type == assetType) listOf(moved) else emptyList()
+            summary = summary.copy(
+                stocks = group(AssetType.STOCK, summary.stocks),
+                fiis = group(AssetType.FII, summary.fiis),
+                fiagros = group(AssetType.FIAGRO, summary.fiagros),
+            )
+        }
 
         override suspend fun loadSummary(): PortfolioSummaryView = summary
 
@@ -106,7 +134,7 @@ class CarteiraScreenUiTest {
         override suspend fun previewStockImport(file: StockImportFile): List<StockImportLine> = error("não usado")
         override suspend fun confirmStockImport(lines: List<StockImportConfirmLine>): StockImportResult =
             error("não usado")
-        override suspend fun loadEvolution(): List<EvolutionMonthView> = emptyList()
+        override suspend fun loadEvolution(): List<EvolutionMonthView> = evolution
     }
 
     @Test
@@ -387,6 +415,127 @@ class CarteiraScreenUiTest {
 
         assertEquals("ITUB4", gateway.registeredStocks.single().ticker)
         onNodeWithText("ITUB4").assertExists()
+    }
+
+    private fun position(ticker: String) = PortfolioStockPositionView(
+        ticker = ticker, quantity = 10, averagePrice = Money(1_000), acquisitionCost = Money(10_000),
+        currentValue = Money(11_000), pnl = Money(1_000),
+        lots = listOf(
+            PortfolioStockLotDetailView("$ticker-1", 10, Money(1_000), Money(10_000), "2026-01-05", Money(11_000), Money(1_000)),
+        ),
+    )
+
+    // altura sem limite: a LazyColumn compõe todos os grupos e a posição vertical diz o grupo de cada ticker
+    private fun ComposeUiTest.showTall(gateway: InvestmentsGateway) {
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).height(4000.dp)) { CarteiraScreen(gateway) }
+            }
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.top(text: String) = onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+
+    private fun ComposeUiTest.press(node: SemanticsNodeInteraction) {
+        node.performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.assertInGroup(ticker: String, group: String) {
+        val titles = listOf("Ações", "FIIs", "Fiagros")
+            .filter { onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(group, titles.filter { top(it) < top(ticker) }.maxByOrNull { top(it) }, "grupo de $ticker")
+    }
+
+    @Test
+    fun `separa acoes, FIIs e Fiagros em grupos rotulados`() = runComposeUiTest {
+        showTall(
+            FakeInvestmentsGateway(
+                emptyPortfolioSummary().copy(
+                    stocks = listOf(position("PETR4")),
+                    fiis = listOf(position("HGLG11")),
+                    fiagros = listOf(position("SNAG11")),
+                ),
+            ),
+        )
+
+        assertInGroup("PETR4", "Ações")
+        assertInGroup("HGLG11", "FIIs")
+        assertInGroup("SNAG11", "Fiagros")
+    }
+
+    @Test
+    fun `carteira so com Fiagro nao mostra estado vazio nem grupos vazios`() = runComposeUiTest {
+        showTall(FakeInvestmentsGateway(emptyPortfolioSummary().copy(fiagros = listOf(position("SNAG11")))))
+
+        onNodeWithText("Ainda não há posições cadastradas", substring = true).assertDoesNotExist()
+        onNodeWithText("Ações").assertDoesNotExist()
+        onNodeWithText("FIIs").assertDoesNotExist()
+        assertInGroup("SNAG11", "Fiagros")
+    }
+
+    @Test
+    fun `cadastra lote de Fiagro`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway()
+        setContent { VerbasTheme(darkTheme = false) { CarteiraScreen(gateway) } }
+        waitForIdle()
+
+        onAllNodesWithText("Cadastrar ação")[0].performClick()
+        waitForIdle()
+        onNodeWithText("Fiagro").performClick()
+        onNodeWithText("Ticker B3").performTextInput("SNAG11")
+        onNodeWithText("Quantidade").performTextInput("10")
+        onNodeWithText("Preço unitário").performTextReplacement("1000")
+        onNodeWithText("Data de compra").performTextInput("2026-01-05")
+        onNodeWithText("Salvar ação").performClick()
+        waitForIdle()
+
+        assertEquals(AssetType.FIAGRO, gateway.registeredStocks.single().assetType)
+    }
+
+    @Test
+    fun `altera a classe e a posicao passa para o novo grupo`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway(emptyPortfolioSummary().copy(stocks = listOf(position("MXRF11"))))
+        showTall(gateway)
+
+        press(onNodeWithContentDescription("Alterar classe de MXRF11"))
+        press(onNodeWithText("FII"))
+        press(onNodeWithText("Salvar classe"))
+
+        assertEquals(listOf("MXRF11" to AssetType.FII), gateway.classChanges)
+        assertInGroup("MXRF11", "FIIs")
+    }
+
+    @Test
+    fun `falha ao alterar a classe mostra o erro e mantem o grupo`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway(emptyPortfolioSummary().copy(stocks = listOf(position("MXRF11"))))
+        gateway.changeError = ApiException(400, "INVALID_REQUEST", "Classe recusada")
+        showTall(gateway)
+
+        press(onNodeWithContentDescription("Alterar classe de MXRF11"))
+        press(onNodeWithText("Fiagro"))
+        press(onNodeWithText("Salvar classe"))
+
+        assertTrue(
+            onAllNodesWithText("Classe recusada", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithText("Não foi possível", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        onNodeWithText("Fiagros").assertDoesNotExist()
+        onNodeWithText("Ações").assertExists()
+    }
+
+    @Test
+    fun `evolucao inclui Fiagros e o provento cita Fiagro`() = runComposeUiTest {
+        val gateway = FakeInvestmentsGateway()
+        val zero = ClassValue(Money(0), Money(0))
+        gateway.evolution = listOf(
+            EvolutionMonthView("2026-11", true, zero, zero, zero, zero, zero, fiagros = ClassValue(Money(600), Money(600))),
+        )
+        showTall(gateway)
+
+        assertTrue(onAllNodesWithText("Fiagros", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals("Rendimento de FII/Fiagro", IncomeType.FII_INCOME.label)
     }
 }
 
