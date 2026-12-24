@@ -46,8 +46,12 @@ public final class IncomeTaxRules {
         return new Taxes(iof, percent(yield.subtract(iof), new BigDecimal(rate)));
     }
 
+    public static boolean lciLcaExempt(LocalDate issueDate) {
+        return issueDate.isBefore(LCI_LCA_TAXED_FROM);
+    }
+
     public static Taxes lciLca(Money yield, LocalDate issueDate) {
-        if (issueDate.isBefore(LCI_LCA_TAXED_FROM) || yield.compareTo(Money.zero()) <= 0) return Taxes.NONE;
+        if (lciLcaExempt(issueDate) || yield.compareTo(Money.zero()) <= 0) return Taxes.NONE;
         return new Taxes(Money.zero(), percent(yield, BigDecimal.valueOf(5)));
     }
 

@@ -17,8 +17,10 @@ módulo de depender de `investments`.
 ## Decisão
 
 - `reporting`, e só ele, pode depender de `investments`, pela interface nomeada de
-  leitura `investments :: positions` (`InvestmentPositionsQuery`): compras de ações e
-  CDBs do usuário autenticado, com o valor estimado do CDB em duas datas. Sem cotação.
+  leitura `investments :: positions` (`InvestmentPositionsQuery`): compras de ações,
+  FIIs e Tesouro, CDBs, LCIs, LCAs, depósitos de poupança e proventos do usuário
+  autenticado, com o valor estimado de CDB, LCI, LCA e poupança em duas datas.
+  Sem cotação nem preço de título.
 - `investments` continua dependendo apenas de `identity` e `shared`.
 - Os relatórios novos (por período e apoio ao IR) passam pelo `PremiumAccess`
   ([ADR-0043](0043-assinaturas-contas-a-pagar-e-ponto-premium.md)).
