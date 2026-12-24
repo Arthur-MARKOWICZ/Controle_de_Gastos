@@ -113,6 +113,8 @@ app:
     # Código de handoff do login social nativo (ADR-020). Vive pouco porque
     # transita pela URL do App Link entregue ao aplicativo pelo sistema.
     mobile-handoff-lifetime: ${AUTH_OAUTH_MOBILE_HANDOFF_LIFETIME:60s}
+    # Prova de reautenticação OAuth para exclusão de conta (ADR-0052).
+    reauth-lifetime: ${AUTH_OAUTH_REAUTH_LIFETIME:5m}
     # Destino do redirect após o callback quando o cliente é nativo. Precisa ser
     # um App Link verificado no mesmo domínio do backend, nunca um custom scheme.
     mobile-redirect-url: ${AUTH_OAUTH_MOBILE_REDIRECT_URL:${AUTH_PUBLIC_APP_URL:http://localhost:8080}/app/oauth/callback}

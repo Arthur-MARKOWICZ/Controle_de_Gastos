@@ -820,6 +820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oauth/{provider}/reauth-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reauthUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/{provider}/authorize-url": {
         parameters: {
             query?: never;
@@ -830,6 +846,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["authorizeUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/mobile-reauth-handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mobileReauthHandoff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2313,11 +2345,19 @@ export interface components {
         PasswordResetRequest: {
             email: string;
         };
+        ReauthUrlRequest: {
+            client?: string;
+        };
         AuthorizationUrlResponse: {
             authorizationUrl?: string;
         };
         MobileHandoffRequest: {
             code: string;
+        };
+        ReauthTokenResponse: {
+            reauthToken?: string;
+            /** Format: int64 */
+            expiresIn?: number;
         };
         MobileSessionResponse: {
             accessToken?: string;
@@ -2801,6 +2841,11 @@ export interface components {
             referenceMonth?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        /** @description Senha da conta ou prova OAuth de reautenticação; exatamente um dos dois. */
+        EraseAccountRequest: {
+            password?: string;
+            reauthToken?: string;
         };
     };
     responses: never;
@@ -4453,6 +4498,32 @@ export interface operations {
             };
         };
     };
+    reauthUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReauthUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AuthorizationUrlResponse"];
+                };
+            };
+        };
+    };
     authorizeUrl: {
         parameters: {
             query?: never;
@@ -4471,6 +4542,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AuthorizationUrlResponse"];
+                };
+            };
+        };
+    };
+    mobileReauthHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MobileHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReauthTokenResponse"];
                 };
             };
         };
@@ -5665,7 +5760,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["JsonNode"];
+                "application/json": components["schemas"]["EraseAccountRequest"];
             };
         };
         responses: {

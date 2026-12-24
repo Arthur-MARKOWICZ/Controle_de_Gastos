@@ -5,6 +5,7 @@ import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
+import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
 import br.com.controlegastos.identity.infrastructure.PasswordResetTokenRepository;
 import br.com.controlegastos.identity.infrastructure.RecoveryCodeRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
@@ -27,6 +28,7 @@ public class IdentityRetentionService {
     private final TotpCredentialRepository totpCredentials;
     private final OAuthAuthorizationStateRepository oauthAuthorizationStates;
     private final OAuthMobileHandoffRepository mobileHandoffs;
+    private final OAuthReauthProofRepository reauthProofs;
     private final AgentPairingRepository agentPairings;
     private final Clock clock;
 
@@ -37,6 +39,7 @@ public class IdentityRetentionService {
                                     TotpCredentialRepository totpCredentials,
                                     OAuthAuthorizationStateRepository oauthAuthorizationStates,
                                     OAuthMobileHandoffRepository mobileHandoffs,
+                                    OAuthReauthProofRepository reauthProofs,
                                     AgentPairingRepository agentPairings,
                                     Clock clock) {
         this.attempts = attempts;
@@ -47,6 +50,7 @@ public class IdentityRetentionService {
         this.totpCredentials = totpCredentials;
         this.oauthAuthorizationStates = oauthAuthorizationStates;
         this.mobileHandoffs = mobileHandoffs;
+        this.reauthProofs = reauthProofs;
         this.agentPairings = agentPairings;
         this.clock = clock;
     }
@@ -63,6 +67,7 @@ public class IdentityRetentionService {
         totpCredentials.discardAbandonedPending(now);
         oauthAuthorizationStates.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
         mobileHandoffs.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
+        reauthProofs.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
         agentPairings.deleteEndedBefore(now.minus(MFA_ARTIFACT_RETENTION));
     }
 }

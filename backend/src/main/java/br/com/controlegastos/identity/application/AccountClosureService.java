@@ -1,11 +1,13 @@
 package br.com.controlegastos.identity.application;
 
+import br.com.controlegastos.identity.domain.OAuthReauthProof;
 import br.com.controlegastos.identity.domain.UserAccount;
 import br.com.controlegastos.identity.domain.UserStatus;
 import br.com.controlegastos.identity.infrastructure.IdentityProviderLinkRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthAuthorizationStateRepository;
 import br.com.controlegastos.identity.infrastructure.OAuthMobileHandoffRepository;
+import br.com.controlegastos.identity.infrastructure.OAuthReauthProofRepository;
 import br.com.controlegastos.identity.infrastructure.PasswordResetTokenRepository;
 import br.com.controlegastos.identity.infrastructure.RecoveryCodeRepository;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
@@ -34,6 +36,7 @@ public class AccountClosureService {
     private final IdentityProviderLinkRepository providerLinks;
     private final OAuthAuthorizationStateRepository oauthStates;
     private final OAuthMobileHandoffRepository mobileHandoffs;
+    private final OAuthReauthProofRepository reauthProofs;
     private final Clock clock;
 
     public AccountClosureService(
@@ -47,6 +50,7 @@ public class AccountClosureService {
             IdentityProviderLinkRepository providerLinks,
             OAuthAuthorizationStateRepository oauthStates,
             OAuthMobileHandoffRepository mobileHandoffs,
+            OAuthReauthProofRepository reauthProofs,
             Clock clock) {
         this.users = users;
         this.sessions = sessions;
@@ -58,6 +62,7 @@ public class AccountClosureService {
         this.providerLinks = providerLinks;
         this.oauthStates = oauthStates;
         this.mobileHandoffs = mobileHandoffs;
+        this.reauthProofs = reauthProofs;
         this.clock = clock;
     }
 
@@ -84,6 +89,36 @@ public class AccountClosureService {
                 || !passwordEncoder.matches(password, user.passwordCredential().passwordHash())) {
             throw new InvalidCredentialsException();
         }
+        closeVerifiedAccount(user, userId);
+    }
+
+    @Transactional
+    public void closeAccountWithReauth(UUID userId, UUID sessionId, String reauthToken) {
+        UserAccount user = requireActive(userId);
+        if (user.hasPassword()) {
+            throw new InvalidCredentialsException();
+        }
+        consumeReauthProof(userId, sessionId, reauthToken);
+        closeVerifiedAccount(user, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasPassword(UUID userId) {
+        return requireActive(userId).hasPassword();
+    }
+
+    private void consumeReauthProof(UUID userId, UUID sessionId, String reauthToken) {
+        if (reauthToken == null || reauthToken.isBlank() || sessionId == null) {
+            throw new InvalidCredentialsException();
+        }
+        Instant now = clock.instant();
+        OAuthReauthProof proof = reauthProofs.findLockedByTokenHash(Sha256.hex(reauthToken))
+                .filter(candidate -> candidate.canBeConsumedAt(now) && candidate.belongsTo(userId, sessionId))
+                .orElseThrow(InvalidCredentialsException::new);
+        proof.consume(now);
+    }
+
+    private void closeVerifiedAccount(UserAccount user, UUID userId) {
         Instant now = clock.instant();
         sessions.revokeAllForAccountClosure(userId);
         passwordResetTokens.invalidateActiveForUserId(userId, now);
@@ -93,6 +128,7 @@ public class AccountClosureService {
         providerLinks.deleteByUserId(userId);
         oauthStates.deleteByLinkingUserId(userId);
         mobileHandoffs.deleteByUserId(userId);
+        reauthProofs.deleteByUserId(userId);
         user.closeAsDeleted(now);
         users.save(user);
     }

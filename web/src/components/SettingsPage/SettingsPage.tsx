@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AppShell } from "../AppShell/AppShell";
+import { AccountDeletionPanel } from "../AccountDeletionPanel/AccountDeletionPanel";
 import { DataExportPanel } from "../DataExportPanel/DataExportPanel";
 import { NotificationSettingsSection } from "../NotificationSettings/NotificationSettingsSection";
 import { PageHeader } from "../ui/PageHeader";
@@ -36,6 +37,7 @@ export function SettingsPage({ email, onLogout }: { email: string; onLogout(): v
         </li>
       </ul>
       <DataExportPanel />
+      <AccountDeletionPanel onDeleted={onLogout} />
       <NotificationSettingsSection />
     </AppShell>
   );

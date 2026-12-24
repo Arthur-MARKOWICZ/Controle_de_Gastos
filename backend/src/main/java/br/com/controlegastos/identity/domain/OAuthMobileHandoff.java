@@ -2,6 +2,8 @@ package br.com.controlegastos.identity.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Duration;
@@ -28,6 +30,13 @@ public class OAuthMobileHandoff {
     @Column(name = "code_hash", nullable = false, unique = true, length = 64)
     private String codeHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private OAuthPurpose purpose;
+
+    @Column(name = "session_id")
+    private UUID sessionId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -40,16 +49,25 @@ public class OAuthMobileHandoff {
     protected OAuthMobileHandoff() {
     }
 
-    private OAuthMobileHandoff(UUID userId, String codeHash, Instant now, Duration lifetime) {
+    private OAuthMobileHandoff(UUID userId, String codeHash, OAuthPurpose purpose, UUID sessionId,
+                               Instant now, Duration lifetime) {
         this.id = UUID.randomUUID();
         this.userId = Objects.requireNonNull(userId);
         this.codeHash = Objects.requireNonNull(codeHash);
+        this.purpose = Objects.requireNonNull(purpose);
+        this.sessionId = sessionId;
         this.createdAt = Objects.requireNonNull(now);
         this.expiresAt = now.plus(Objects.requireNonNull(lifetime));
     }
 
     public static OAuthMobileHandoff issue(UUID userId, String codeHash, Instant now, Duration lifetime) {
-        return new OAuthMobileHandoff(userId, codeHash, now, lifetime);
+        return new OAuthMobileHandoff(userId, codeHash, OAuthPurpose.LOGIN, null, now, lifetime);
+    }
+
+    public static OAuthMobileHandoff issueReauth(UUID userId, UUID sessionId, String codeHash, Instant now,
+                                                 Duration lifetime) {
+        return new OAuthMobileHandoff(
+                userId, codeHash, OAuthPurpose.REAUTH, Objects.requireNonNull(sessionId), now, lifetime);
     }
 
     public boolean canBeConsumedAt(Instant now) {
@@ -65,5 +83,13 @@ public class OAuthMobileHandoff {
 
     public UUID userId() {
         return userId;
+    }
+
+    public OAuthPurpose purpose() {
+        return purpose;
+    }
+
+    public UUID sessionId() {
+        return sessionId;
     }
 }

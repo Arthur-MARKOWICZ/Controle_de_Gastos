@@ -25,6 +25,7 @@ data class VerbasGateways(
     val subscriptions: SubscriptionsGateway = UnavailableGateway,
     val business: BusinessGateway = UnavailableGateway,
     val dataExport: DataExportGateway = UnavailableGateway,
+    val accountDeletion: AccountDeletionGateway = UnavailableAccountDeletionGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(

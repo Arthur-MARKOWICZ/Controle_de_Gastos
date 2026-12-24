@@ -89,6 +89,8 @@ fun VerbasApp(
     val authController = remember(gateways) { AuthSessionController(gateways.auth) }
     val themeController = remember(themePreferenceStore) { ThemePreferenceController(themePreferenceStore) }
     var authState by remember { mutableStateOf<AuthState>(AuthState.Loading) }
+    var pendingReauthToken by remember { mutableStateOf<String?>(null) }
+    var pendingReauthError by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(themeController.mode) }
     val darkTheme = rememberResolvedTheme(themeMode)
     val scope = rememberCoroutineScope()
@@ -110,8 +112,20 @@ fun VerbasApp(
                 authState = authController.requireMfa(callback.challengeId)
                 onOAuthCallbackHandled()
             }
+            is OAuthCallback.ReauthCode -> {
+                val redeemed = runCatching { gateways.accountDeletion.redeemOAuthReauth(callback.code) }
+                pendingReauthToken = redeemed.getOrNull()
+                pendingReauthError = redeemed.exceptionOrNull()?.let {
+                    "Não foi possível concluir a reautenticação. Tente de novo."
+                }
+                onOAuthCallbackHandled()
+            }
             OAuthCallback.Failed -> {
-                authState = AuthState.Anonymous
+                if (authState is AuthState.Authenticated) {
+                    pendingReauthError = "Não foi possível concluir a reautenticação. Tente de novo."
+                } else {
+                    authState = AuthState.Anonymous
+                }
                 onOAuthCallbackHandled()
             }
         }
@@ -217,7 +231,15 @@ fun VerbasApp(
                 quickExpenseIntent = quickExpenseIntent,
                 quickExpenseEnvelopeId = quickExpenseEnvelopeId,
                 onQuickExpenseIntentHandled = onQuickExpenseIntentHandled,
+                pendingReauthToken = pendingReauthToken,
+                pendingReauthError = pendingReauthError,
+                onReauthConsumed = {
+                    pendingReauthToken = null
+                    pendingReauthError = null
+                },
                 onSignOut = {
+                    pendingReauthToken = null
+                    pendingReauthError = null
                     authState = AuthState.Anonymous
                     scope.launch { runCatching { authController.logout() } }
                 },
@@ -267,6 +289,9 @@ private fun SignedInApp(
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     quickExpenseVoice: Boolean,
+    pendingReauthToken: String? = null,
+    pendingReauthError: String? = null,
+    onReauthConsumed: () -> Unit = {},
 ) {
     var backStack by remember { mutableStateOf<BackStack>(listOf(Route.Overview)) }
     var quickExpenseRequested by remember { mutableStateOf(false) }
@@ -475,6 +500,12 @@ private fun SignedInApp(
                         dataExport = gateways.dataExport,
                         today = today,
                         onOpenFile = onOpenReport,
+                        accountDeletion = gateways.accountDeletion,
+                        pendingReauthToken = pendingReauthToken,
+                        pendingReauthError = pendingReauthError,
+                        onOpenInBrowser = onOpenInBrowser,
+                        onReauthConsumed = onReauthConsumed,
+                        onAccountDeleted = onSignOut,
                     )
                     Route.Subscriptions -> SubscriptionsScreen(gateways.subscriptions, currentMonth)
                     Route.Business -> BusinessScreen(gateways.business, today)

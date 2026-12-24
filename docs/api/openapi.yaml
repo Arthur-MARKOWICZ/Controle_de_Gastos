@@ -1322,6 +1322,29 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
+  /api/v1/auth/oauth/{provider}/reauth-url:
+    post:
+      tags:
+      - o-auth-controller
+      operationId: reauthUrl
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReauthUrlRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AuthorizationUrlResponse"
   /api/v1/auth/oauth/{provider}/authorize-url:
     post:
       tags:
@@ -1340,6 +1363,24 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/AuthorizationUrlResponse"
+  /api/v1/auth/oauth/mobile-reauth-handoff:
+    post:
+      tags:
+      - o-auth-controller
+      operationId: mobileReauthHandoff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileHandoffRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReauthTokenResponse"
   /api/v1/auth/oauth/mobile-handoff:
     post:
       tags:
@@ -2378,7 +2419,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/JsonNode"
+              $ref: "#/components/schemas/EraseAccountRequest"
         required: true
       responses:
         "204":
@@ -3511,6 +3552,11 @@ components:
           type: string
       required:
       - email
+    ReauthUrlRequest:
+      type: object
+      properties:
+        client:
+          type: string
     AuthorizationUrlResponse:
       type: object
       properties:
@@ -3525,6 +3571,14 @@ components:
           minLength: 0
       required:
       - code
+    ReauthTokenResponse:
+      type: object
+      properties:
+        reauthToken:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
     MobileSessionResponse:
       type: object
       properties:
@@ -4486,3 +4540,12 @@ components:
         createdAt:
           type: string
           format: date-time
+    EraseAccountRequest:
+      type: object
+      description: Senha da conta ou prova OAuth de reautenticação; exatamente um
+        dos dois.
+      properties:
+        password:
+          type: string
+        reauthToken:
+          type: string

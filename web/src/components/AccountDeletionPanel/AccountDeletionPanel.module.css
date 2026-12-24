@@ -1,0 +1,4 @@
+.panel{display:grid;gap:.75rem;max-width:40rem;margin-top:1.5rem}
+.warning{margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.providers{display:flex;flex-wrap:wrap;gap:.75rem}

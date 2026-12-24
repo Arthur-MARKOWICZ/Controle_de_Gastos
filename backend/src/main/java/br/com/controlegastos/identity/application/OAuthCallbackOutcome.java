@@ -21,4 +21,12 @@ public sealed interface OAuthCallbackOutcome {
 
     record Linked(OAuthProvider provider) implements OAuthCallbackOutcome {
     }
+
+    /** Reautenticação Web concluída; o token segue na URL de Configurações. */
+    record Reauthenticated(String reauthToken) implements OAuthCallbackOutcome {
+    }
+
+    /** Reautenticação nativa: o App Link leva o código de handoff de reauth. */
+    record ReauthHandedOffToMobile(String code) implements OAuthCallbackOutcome {
+    }
 }

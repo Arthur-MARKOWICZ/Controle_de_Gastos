@@ -62,9 +62,23 @@ public class TitularRightsService {
 
     @Transactional
     public void eraseCurrentTitular(String password) {
+        eraseCurrentTitular(password, null);
+    }
+
+    @Transactional
+    public void eraseCurrentTitular(String password, String reauthToken) {
         UUID userId = authentication.currentUserId();
+        boolean passwordPresent = password != null && !password.isBlank();
+        boolean reauthPresent = reauthToken != null && !reauthToken.isBlank();
+        if (passwordPresent == reauthPresent) {
+            throw new IllegalArgumentException("Informe a senha ou a prova de reautenticação");
+        }
         eraseFinancialData(userId);
-        accountClosure.closeAccount(userId, password);
+        if (passwordPresent) {
+            accountClosure.closeAccount(userId, password);
+        } else {
+            accountClosure.closeAccountWithReauth(userId, authentication.currentSessionId(), reauthToken);
+        }
     }
 
     private void eraseFinancialData(UUID userId) {
