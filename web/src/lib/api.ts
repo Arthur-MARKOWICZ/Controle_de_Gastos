@@ -545,6 +545,7 @@ export type EvolutionMonthDTO = {
   savings: EvolutionBucketDTO;
   stocks: EvolutionBucketDTO;
   fiis: EvolutionBucketDTO;
+  fiagros: EvolutionBucketDTO;
 };
 
 export type PortfolioSummaryDTO = {
@@ -557,16 +558,19 @@ export type PortfolioSummaryDTO = {
   totalNet?: MoneyDTO | null;
   totalIncome?: MoneyDTO;
   fiis?: PortfolioStockPositionDTO[];
+  fiagros?: PortfolioStockPositionDTO[];
   treasuries?: TreasuryPositionDTO[];
   savings?: SavingsDepositDTO[];
 };
+
+export type AssetType = "STOCK" | "FII" | "FIAGRO";
 
 export type RegisterStockLotRequest = {
   ticker: string;
   quantity: number;
   unitPrice: MoneyDTO;
   purchaseDate: string;
-  assetType?: "STOCK" | "FII";
+  assetType?: AssetType;
 };
 
 export type StockQuoteDTO = { price: MoneyDTO; quotedAt: string };
@@ -581,7 +585,7 @@ export type StockLotDTO = {
   createdAt: string;
   currentQuote: StockQuoteDTO | null;
   currentValue: MoneyDTO | null;
-  assetType?: "STOCK" | "FII";
+  assetType?: AssetType;
 };
 
 /** Prefixado envia `annualRate` (decimal, "0.1250"); CDI envia `cdiPercent` (percentual, "110.00"). */
@@ -657,7 +661,7 @@ export type StockImportConfirmLineDTO = {
   quantity: number;
   unitPrice: MoneyDTO;
   purchaseDate: string;
-  assetType: "STOCK" | "FII";
+  assetType: AssetType;
   acceptDuplicate: boolean;
   /** Só conta para o casamento de duplicados; a API nunca a cria. */
   matchOnly?: boolean;
@@ -1251,6 +1255,15 @@ export function createApiClient(authClient: AuthClient) {
     deleteStockLot(id: string): Promise<void> {
       return authClient
         .request(`/api/v1/investments/stocks/${encodeURIComponent(id)}`, { method: "DELETE" })
+        .then(handleResponse<void>);
+    },
+    changeStockAssetType(ticker: string, assetType: AssetType): Promise<void> {
+      return authClient
+        .request(`${investments}/stocks/tickers/${encodeURIComponent(ticker)}/asset-type`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assetType }),
+        })
         .then(handleResponse<void>);
     },
     registerCdb(body: RegisterCdbRequest): Promise<CdbPositionDTO> {

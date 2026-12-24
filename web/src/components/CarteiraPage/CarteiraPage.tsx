@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { useAuth } from "../../auth/auth-context";
 import {
   ApiError,
+  type AssetType,
   type CdbIndexer,
   createApiClient,
   type FixedIncomeProduct,
@@ -44,7 +45,15 @@ const deletedMessages: Record<DeleteKind, string> = {
   income: "Provento excluído.",
 };
 
-type AssetTab = "ALL" | "STOCKS" | "FIIS" | "CDBS" | "TREASURY" | "SAVINGS";
+const assetTypeNames: Record<AssetType, string> = { STOCK: "Ação", FII: "FII", FIAGRO: "Fiagro" };
+
+const assetTypeOptions = Object.entries(assetTypeNames).map(([value, label]) => (
+  <option key={value} value={value}>
+    {label}
+  </option>
+));
+
+type AssetTab = "ALL" | "STOCKS" | "FIIS" | "FIAGROS" | "CDBS" | "TREASURY" | "SAVINGS";
 
 function pnlToneClass(amount: string): string {
   if (amount.startsWith("-")) return styles.negative;
@@ -72,9 +81,12 @@ export function CarteiraPage({ email, onLogout }: Props) {
   const [stockQuantity, setStockQuantity] = useState("");
   const [stockUnitPrice, setStockUnitPrice] = useState("");
   const [stockPurchaseDate, setStockPurchaseDate] = useState("");
-  const [stockAssetType, setStockAssetType] = useState<"STOCK" | "FII">("STOCK");
+  const [stockAssetType, setStockAssetType] = useState<AssetType>("STOCK");
   const [stockError, setStockError] = useState<string | null>(null);
   const [stockBusy, setStockBusy] = useState(false);
+
+  const [classBusy, setClassBusy] = useState(false);
+  const [classDrafts, setClassDrafts] = useState<Partial<Record<string, AssetType>>>({});
 
   const [cdbDialogOpen, setCdbDialogOpen] = useState(false);
   const [cdbProduct, setCdbProduct] = useState<FixedIncomeProduct>("CDB");
@@ -196,10 +208,10 @@ export function CarteiraPage({ email, onLogout }: Props) {
         quantity,
         unitPrice: { amount, currency: "BRL" },
         purchaseDate: stockPurchaseDate.trim(),
-        ...(stockAssetType === "FII" ? { assetType: stockAssetType } : {}),
+        ...(stockAssetType === "STOCK" ? {} : { assetType: stockAssetType }),
       });
       setStockDialogOpen(false);
-      const msg = `Lote de ${stockAssetType === "FII" ? "FII" : "ação"} cadastrado na sua carteira.`;
+      const msg = `Lote de ${stockAssetType === "STOCK" ? "ação" : assetTypeNames[stockAssetType]} cadastrado na sua carteira.`;
       setFeedback(msg);
       showToast(msg);
       await loadSummary();
@@ -207,6 +219,27 @@ export function CarteiraPage({ email, onLogout }: Props) {
       setStockError(err instanceof ApiError ? err.message : "Não foi possível cadastrar o lote de ação.");
     } finally {
       setStockBusy(false);
+    }
+  }
+
+  async function changeClass(ticker: string, assetType: AssetType) {
+    if (classBusy) return;
+    setClassBusy(true);
+    setError(null);
+    try {
+      await api.changeStockAssetType(ticker, assetType);
+      const msg = `${ticker} agora está como ${assetTypeNames[assetType]}.`;
+      setFeedback(msg);
+      showToast(msg);
+      setAssetTab("ALL");
+      await loadSummary();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Não foi possível alterar a classe do ativo.");
+      // o botão some junto com o rascunho; devolve o foco ao select
+      document.getElementById(`classe-${ticker}`)?.focus();
+    } finally {
+      setClassDrafts((drafts) => ({ ...drafts, [ticker]: undefined }));
+      setClassBusy(false);
     }
   }
 
@@ -277,11 +310,12 @@ export function CarteiraPage({ email, onLogout }: Props) {
   }
 
   const fiis = summary?.fiis ?? [];
+  const fiagros = summary?.fiagros ?? [];
   const treasuries = summary?.treasuries ?? [];
   const savings = summary?.savings ?? [];
   const isEmpty =
     summary !== null &&
-    summary.stocks.length + summary.cdbs.length + fiis.length + treasuries.length + savings.length === 0;
+    summary.stocks.length + summary.cdbs.length + fiis.length + fiagros.length + treasuries.length + savings.length === 0;
   // nulo = sem acesso premium; ausente não mostra nada
   const netNote =
     summary?.totalNet === null ? (
@@ -307,6 +341,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
     heading: string,
     one: string,
     many: string,
+    assetType: AssetType,
     positions: PortfolioStockPositionDTO[],
   ) {
     return (
@@ -327,6 +362,31 @@ export function CarteiraPage({ email, onLogout }: Props) {
                             {stock.quantity} {stock.quantity === 1 ? one : many} · Preço médio{" "}
                             {formatBRL(stock.averagePrice.amount)}
                           </p>
+                        </div>
+                        <div className={styles.classControl}>
+                          <select
+                            id={`classe-${stock.ticker}`}
+                            className={styles.classSelect}
+                            aria-label={`Classe de ${stock.ticker}`}
+                            value={classDrafts[stock.ticker] ?? assetType}
+                            onChange={(event) => {
+                              const next = event.target.value as AssetType;
+                              setClassDrafts((drafts) => ({ ...drafts, [stock.ticker]: next }));
+                            }}
+                          >
+                            {assetTypeOptions}
+                          </select>
+                          {(classDrafts[stock.ticker] ?? assetType) !== assetType && (
+                            // aria-disabled em vez de disabled: não tira o foco durante o envio
+                            <Button
+                              variant="secondary"
+                              aria-label={`Salvar classe de ${stock.ticker}`}
+                              aria-disabled={classBusy}
+                              onClick={() => void changeClass(stock.ticker, classDrafts[stock.ticker]!)}
+                            >
+                              Salvar classe
+                            </Button>
+                          )}
                         </div>
                       </div>
                       <dl className={styles.kvGrid}>
@@ -492,6 +552,8 @@ export function CarteiraPage({ email, onLogout }: Props) {
               value: summary.cdbs.reduce((acc, c) => acc + Number(c.estimatedValue.amount), 0) },
             { tab: "FIIS" as const, label: "FIIs", tabLabel: "FIIs", color: "var(--warning)",
               dot: styles.legendDotFiis, count: fiis.length, value: quotedValue(fiis) },
+            { tab: "FIAGROS" as const, label: "Fiagros", tabLabel: "Fiagros", color: "var(--purpose-savings)",
+              dot: styles.legendDotFiagros, count: fiagros.length, value: quotedValue(fiagros) },
             { tab: "TREASURY" as const, label: "Tesouro Direto", tabLabel: "Tesouro", color: "var(--success)",
               dot: styles.legendDotTreasury, count: treasuries.length,
               value: treasuries.reduce((acc, t) => acc + Number(t.currentValue?.amount ?? t.cost.amount), 0) },
@@ -592,8 +654,10 @@ export function CarteiraPage({ email, onLogout }: Props) {
               )}
             </div>
 
-            {showStocks && quotedSection("acoes", "Ações", "ação", "ações", summary.stocks)}
-            {shown("FIIS") && fiis.length > 0 && quotedSection("fiis", "FIIs", "cota", "cotas", fiis)}
+            {showStocks && quotedSection("acoes", "Ações", "ação", "ações", "STOCK", summary.stocks)}
+            {shown("FIIS") && fiis.length > 0 && quotedSection("fiis", "FIIs", "cota", "cotas", "FII", fiis)}
+            {shown("FIAGROS") && fiagros.length > 0 &&
+              quotedSection("fiagros", "Fiagros", "cota", "cotas", "FIAGRO", fiagros)}
 
             {showCdbs && (
               <section className={styles.section} aria-labelledby="carteira-cdbs-heading">
@@ -824,9 +888,8 @@ export function CarteiraPage({ email, onLogout }: Props) {
           <form className={styles.form} onSubmit={(event) => void submitStock(event)}>
             {stockError && <Notice tone="danger">{stockError}</Notice>}
             <Field id="stock-asset-type" label="Tipo do ativo">
-              <select value={stockAssetType} onChange={(event) => setStockAssetType(event.target.value as "STOCK" | "FII")}>
-                <option value="STOCK">Ação</option>
-                <option value="FII">FII</option>
+              <select value={stockAssetType} onChange={(event) => setStockAssetType(event.target.value as AssetType)}>
+                {assetTypeOptions}
               </select>
             </Field>
             <Field id="stock-ticker" label="Ticker B3" hint="Ex.: PETR4, VALE3, ITUB4">

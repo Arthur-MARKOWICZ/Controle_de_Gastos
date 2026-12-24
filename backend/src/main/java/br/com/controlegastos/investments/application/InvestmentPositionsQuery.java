@@ -53,7 +53,7 @@ public class InvestmentPositionsQuery {
         this.authentication = authentication;
     }
 
-    public record StockPurchase(String ticker, boolean fii, Money cost, LocalDate purchaseDate) {
+    public record StockPurchase(String ticker, AssetType assetType, Money cost, LocalDate purchaseDate) {
     }
 
     /**
@@ -80,7 +80,7 @@ public class InvestmentPositionsQuery {
     @Transactional(readOnly = true)
     public List<StockPurchase> stockPurchases() {
         return lots.findListing(authentication.currentUserId()).stream()
-                .map(lot -> new StockPurchase(lot.ticker(), lot.assetType() == AssetType.FII, lot.acquisitionCost(),
+                .map(lot -> new StockPurchase(lot.ticker(), lot.assetType(), lot.acquisitionCost(),
                         lot.purchaseDate()))
                 .toList();
     }

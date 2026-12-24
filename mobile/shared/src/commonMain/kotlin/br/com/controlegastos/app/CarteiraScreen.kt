@@ -31,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,7 @@ internal fun CarteiraScreen(
     var showCdbDialog by remember { mutableStateOf(false) }
     var productDialog by remember { mutableStateOf<ProductDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<PortfolioDeleteTarget?>(null) }
+    var classTarget by remember { mutableStateOf<Pair<String, AssetType>?>(null) }
     var incomes by remember { mutableStateOf<List<InvestmentIncomeView>?>(null) }
     var incomesError by remember { mutableStateOf<String?>(null) }
     var evolution by remember { mutableStateOf<List<EvolutionMonthView>?>(null) }
@@ -174,8 +177,19 @@ internal fun CarteiraScreen(
                 }
                 item { PortfolioTotalsCard(data) }
 
-                quotedPositions("Ações", "ações", data.stocks) { deleteTarget = it }
-                quotedPositions("FIIs", "cotas", data.fiis) { deleteTarget = it }
+                listOf(
+                    Triple("Ações", AssetType.STOCK, data.stocks),
+                    Triple("FIIs", AssetType.FII, data.fiis),
+                    Triple("Fiagros", AssetType.FIAGRO, data.fiagros),
+                ).forEach { (title, type, positions) ->
+                    quotedPositions(
+                        title = title,
+                        unit = if (type == AssetType.STOCK) "ações" else "cotas",
+                        positions = positions,
+                        onChangeClass = { classTarget = it to type },
+                        onDelete = { deleteTarget = it },
+                    )
+                }
 
                 if (data.cdbs.isNotEmpty()) {
                     item {
@@ -261,6 +275,20 @@ internal fun CarteiraScreen(
         )
     }
 
+    classTarget?.let { (ticker, current) ->
+        ChangeClassDialog(
+            gateway = gateway,
+            ticker = ticker,
+            current = current,
+            onDismiss = { classTarget = null },
+            onSaved = { chosen ->
+                classTarget = null
+                onNotify("$ticker agora está como ${chosen.label}.")
+                reload()
+            },
+        )
+    }
+
     deleteTarget?.let { target ->
         ConfirmDialog(
             title = "Excluir posição",
@@ -315,18 +343,19 @@ internal fun TotalRow(label: String, value: String) {
 }
 
 private fun PortfolioSummaryView.isEmpty() =
-    stocks.isEmpty() && cdbs.isEmpty() && fiis.isEmpty() && treasuries.isEmpty() && savings.isEmpty()
+    stocks.isEmpty() && cdbs.isEmpty() && fiis.isEmpty() && fiagros.isEmpty() && treasuries.isEmpty() && savings.isEmpty()
 
 private fun LazyListScope.quotedPositions(
     title: String,
     unit: String,
     positions: List<PortfolioStockPositionView>,
+    onChangeClass: (ticker: String) -> Unit,
     onDelete: (PortfolioDeleteTarget) -> Unit,
 ) {
     if (positions.isEmpty()) return
     item { SectionTitle(title, "Cotações atualizadas só ao fim do pregão, não em tempo real.") }
     items(positions, key = { "$title-${it.ticker}" }) { stock ->
-        StockPositionCard(stock, unit) { lot ->
+        StockPositionCard(stock, unit, { onChangeClass(stock.ticker) }) { lot ->
             onDelete(
                 PortfolioDeleteTarget.StockLot(
                     id = lot.id,
@@ -410,6 +439,7 @@ private fun LazyListScope.incomeSection(
 private fun StockPositionCard(
     stock: PortfolioStockPositionView,
     unit: String,
+    onChangeClass: () -> Unit,
     onDeleteLot: (PortfolioStockLotDetailView) -> Unit,
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -422,6 +452,11 @@ private fun StockPositionCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            TextButton(
+                onClick = onChangeClass,
+                modifier = Modifier.height(TouchTarget)
+                    .semantics { contentDescription = "Alterar classe de ${stock.ticker}" },
+            ) { Text("Alterar classe") }
             TotalRow("Custo de aquisição", stock.acquisitionCost.toBrl())
             TotalRow("Valor atual", stock.currentValue?.toBrl() ?: "Sem cotação")
             stock.quotedOn?.let { date ->
@@ -537,8 +572,9 @@ private fun RegisterStockDialog(
         },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IndexerChoice("Ação", assetType == AssetType.STOCK, !busy) { assetType = AssetType.STOCK }
-            IndexerChoice("FII", assetType == AssetType.FII, !busy) { assetType = AssetType.FII }
+            AssetType.entries.forEach { option ->
+                IndexerChoice(option.label, assetType == option, !busy) { assetType = option }
+            }
         }
         OutlinedTextField(
             value = ticker,
@@ -572,6 +608,44 @@ private fun RegisterStockDialog(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun ChangeClassDialog(
+    gateway: InvestmentsGateway,
+    ticker: String,
+    current: AssetType,
+    onDismiss: () -> Unit,
+    onSaved: (AssetType) -> Unit,
+) {
+    var chosen by remember { mutableStateOf(current) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    FormDialog(
+        title = "Classe de $ticker",
+        confirmLabel = "Salvar classe",
+        busy = busy,
+        message = message,
+        onDismiss = onDismiss,
+        onConfirm = {
+            scope.launch {
+                busy = true
+                message = null
+                runCatching { gateway.changeStockAssetType(ticker, chosen) }
+                    .onSuccess { onSaved(chosen) }
+                    .onFailure { message = describeFailure(it, "Não foi possível alterar a classe do ativo.") }
+                busy = false
+            }
+        },
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AssetType.entries.forEach { option ->
+                IndexerChoice(option.label, chosen == option, !busy) { chosen = option }
+            }
+        }
     }
 }
 

@@ -109,6 +109,7 @@ const month = {
   savings: { cost: money("1000.00"), current: money("1010.02") },
   stocks: { cost: money("0.00"), current: money("0.00") },
   fiis: { cost: money("1000.00"), current: money("1100.00") },
+  fiagros: { cost: money("0.00"), current: money("0.00") },
 };
 
 const bond = { type: "SELIC", maturityDate: "2031-03-01", unitPrice: money("10500.00"), priceDate: "2026-11-25" };

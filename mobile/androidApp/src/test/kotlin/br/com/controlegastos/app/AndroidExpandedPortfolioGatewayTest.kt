@@ -40,6 +40,8 @@ class AndroidExpandedPortfolioGatewayTest {
          "fiis": [{"ticker": "MXRF11", "quantity": 100, "averagePrice": ${m("10.00")},
                    "acquisitionCost": ${m("1000.00")}, "currentValue": ${m("1100.00")}, "pnl": ${m("100.00")},
                    "lots": []}],
+         "fiagros": [{"ticker": "SNAG11", "quantity": 100, "averagePrice": ${m("10.00")},
+                   "acquisitionCost": ${m("1000.00")}, "currentValue": null, "pnl": null, "lots": []}],
          "cdbs": [{"id": "l-1", "product": "LCI", "principal": ${m("1000.00")}, "indexer": "PREFIXED",
                    "cdiPercent": null, "estimatedValue": ${m("1001.00")}, "pnl": ${m("1.00")},
                    "iof": null, "incomeTax": null, "netValue": null}],
@@ -61,6 +63,7 @@ class AndroidExpandedPortfolioGatewayTest {
         assertEquals(Money(2_291_100), summary.totalNet)
         assertEquals(Money(5_000), summary.totalIncome)
         assertEquals("MXRF11", summary.fiis.single().ticker)
+        assertEquals("SNAG11", summary.fiagros.single().ticker)
         assertEquals(FixedIncomeProduct.LCI, summary.cdbs.single().product)
         assertNull(summary.cdbs.single().net)
         val treasury = summary.treasuries.single()
@@ -137,6 +140,19 @@ class AndroidExpandedPortfolioGatewayTest {
     }
 
     @Test
+    fun `altera a classe do ticker e preserva o erro da API`() = runBlocking {
+        on("PUT", "stocks/tickers/MXRF11/asset-type", "", 204)
+
+        gateway.changeStockAssetType("MXRF11", AssetType.FIAGRO)
+
+        assertEquals("FIAGRO", sent().getString("assetType"))
+        assertEquals("PUT", server.requests.single().method)
+
+        on("PUT", "stocks/tickers/MXRF11/asset-type", """{"code": "NOT_FOUND", "title": "Não encontrado"}""", 404)
+        assertEquals(404, assertFailsWith<ApiException> { gateway.changeStockAssetType("MXRF11", AssetType.FII) }.status)
+    }
+
+    @Test
     fun `le catalogo e proventos e exclui pelos ids`() = runBlocking {
         on(
             "GET",
@@ -196,12 +212,14 @@ class AndroidExpandedPortfolioGatewayTest {
             "GET",
             "evolution",
             """[{"month": "2026-11", "complete": false, "fixedIncome": $value, "treasury": $value,
-                 "savings": $value, "stocks": $value, "fiis": $value}]""",
+                 "savings": $value, "stocks": $value, "fiis": $value,
+                 "fiagros": {"cost": ${m("5.00")}, "current": ${m("6.00")}}}]""",
         )
         val month = gateway.loadEvolution().single()
         assertEquals("2026-11", month.month)
         assertFalse(month.complete)
         assertEquals(Money(1_100), month.savings.current)
+        assertEquals(Money(600), month.fiagros.current)
 
         on("GET", "evolution", """{"code": "PREMIUM_REQUIRED", "title": "Recurso premium"}""", 403)
         assertEquals("PREMIUM_REQUIRED", assertFailsWith<ApiException> { gateway.loadEvolution() }.code)

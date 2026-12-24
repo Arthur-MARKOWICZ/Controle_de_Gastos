@@ -39,7 +39,7 @@ public class StockLot {
     private LocalDate purchaseDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "asset_type", nullable = false, length = 5)
+    @Column(name = "asset_type", nullable = false, length = 6)
     private AssetType assetType = AssetType.STOCK;
 
     @Column(name = "created_at", nullable = false)

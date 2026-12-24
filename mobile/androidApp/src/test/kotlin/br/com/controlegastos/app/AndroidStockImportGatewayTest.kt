@@ -58,7 +58,9 @@ class AndroidStockImportGatewayTest {
                   {"row": 3, "status": "DUPLICATE", "reason": null, "ticker": "MXRF11", "quantity": 5,
                    "unitPrice": {"amount": "9.90", "currency": "BRL"}, "purchaseDate": "2026-09-01", "assetType": "FII"},
                   {"row": 4, "status": "REJECTED", "reason": "Ticker inválido", "ticker": null, "quantity": null,
-                   "unitPrice": null, "purchaseDate": null, "assetType": null}
+                   "unitPrice": null, "purchaseDate": null, "assetType": null},
+                  {"row": 5, "status": "NEW", "reason": null, "ticker": "SNAG11", "quantity": 1,
+                   "unitPrice": {"amount": "9.90", "currency": "BRL"}, "purchaseDate": "2026-09-01", "assetType": "FIAGRO"}
                 ]}
                 """.trimIndent(),
             ),
@@ -72,6 +74,7 @@ class AndroidStockImportGatewayTest {
         )
         assertEquals(StockImportStatus.DUPLICATE, lines[1].status)
         assertEquals(AssetType.FII, lines[1].assetType)
+        assertEquals(AssetType.FIAGRO, lines[3].assetType)
         assertEquals("Ticker inválido", lines[2].reason)
         assertNull(lines[2].ticker)
         assertNull(lines[2].unitPrice)

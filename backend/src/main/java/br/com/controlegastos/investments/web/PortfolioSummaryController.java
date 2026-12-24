@@ -41,6 +41,7 @@ class PortfolioSummaryController {
             MoneyJson.Dto totalNet,
             MoneyJson.Dto totalIncome,
             List<StockResponse> fiis,
+            List<StockResponse> fiagros,
             List<TreasuryResponse> treasuries,
             List<SavingsResponse> savings) {
 
@@ -56,6 +57,7 @@ class PortfolioSummaryController {
                     JsonFields.moneyOrNull(summary.totalNet()),
                     MoneyJson.Dto.of(summary.totalIncome()),
                     summary.fiis().stream().map(StockResponse::from).toList(),
+                    summary.fiagros().stream().map(StockResponse::from).toList(),
                     summary.treasuries().stream().map(view -> TreasuryResponse.from(view, net)).toList(),
                     summary.savings().stream().map(view -> SavingsResponse.from(view, net)).toList());
         }

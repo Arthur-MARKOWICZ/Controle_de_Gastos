@@ -156,7 +156,7 @@ private fun ImportLineRow(line: StockImportLine, checked: Boolean, enabled: Bool
         Column {
             Text(
                 if (rejected) "Linha ${line.row}" else "Linha ${line.row}: ${line.ticker}" +
-                    if (line.assetType == AssetType.FII) " (FII)" else "",
+                    line.assetType?.takeIf { it != AssetType.STOCK }?.let { " (${it.label})" }.orEmpty(),
                 fontWeight = FontWeight.Bold,
             )
             if (!rejected) {

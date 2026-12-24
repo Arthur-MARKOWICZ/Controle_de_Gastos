@@ -24,13 +24,14 @@ class EvolutionController {
 
     record EvolutionMonthResponse(String month, boolean complete, EvolutionBucketResponse fixedIncome,
                                   EvolutionBucketResponse treasury, EvolutionBucketResponse savings,
-                                  EvolutionBucketResponse stocks, EvolutionBucketResponse fiis) {
+                                  EvolutionBucketResponse stocks, EvolutionBucketResponse fiis,
+                                  EvolutionBucketResponse fiagros) {
 
         static EvolutionMonthResponse from(PortfolioSnapshot s) {
             return new EvolutionMonthResponse(s.month().toString(), s.complete(),
                     EvolutionBucketResponse.from(s.fixedIncome()), EvolutionBucketResponse.from(s.treasury()),
                     EvolutionBucketResponse.from(s.savings()), EvolutionBucketResponse.from(s.stocks()),
-                    EvolutionBucketResponse.from(s.fiis()));
+                    EvolutionBucketResponse.from(s.fiis()), EvolutionBucketResponse.from(s.fiagros()));
         }
     }
 

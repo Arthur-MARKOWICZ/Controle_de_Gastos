@@ -79,6 +79,9 @@ class StockImportApiIntegrationTest extends AbstractInvestmentsApiTest {
             assertThat(format.formatCellValue(sheet.getRow(1).getCell(5))).isEqualTo("sim");
             assertThat(workbook.getNumberOfSheets()).isGreaterThanOrEqualTo(2);
             assertThat(workbook.getSheetAt(1).getPhysicalNumberOfRows()).isPositive();
+            List<String> instructions = new ArrayList<>();
+            workbook.getSheetAt(1).forEach(row -> row.forEach(cell -> instructions.add(format.formatCellValue(cell))));
+            assertThat(String.join(" ", instructions)).contains("fiagro");
         }
     }
 
@@ -170,17 +173,18 @@ class StockImportApiIntegrationTest extends AbstractInvestmentsApiTest {
     }
 
     @Test
-    void typeDefaultsToStockAndOnlyAcceptsAcaoAndFii() throws Exception {
+    void typeDefaultsToStockAndOnlyAcceptsAcaoFiiAndFiagro() throws Exception {
         String titular = token("xlsx-tipo@example.com");
 
         JsonNode lines = preview(titular, sheet(
                 typed("PETR4", null), typed("PETR4", "acao"), typed("PETR4", "AÇÃO"),
-                typed("MXRF11", "fii"), typed("MXRF11", "FII"), typed("BOVA11", "etf")));
+                typed("MXRF11", "fii"), typed("MXRF11", "FII"), typed("SNAG11", "fiagro"), typed("SNAG11", "Fiagro"),
+                typed("BOVA11", "etf")));
 
-        List<String> types = IntStream.range(0, 5).mapToObj(i -> lines.get(i).get("assetType").asString()).toList();
-        assertThat(types).containsExactly("STOCK", "STOCK", "STOCK", "FII", "FII");
-        assertThat(lines.get(5).get("status").asString()).isEqualTo("REJECTED");
-        assertThat(lines.get(5).get("reason").asString()).isNotBlank();
+        List<String> types = IntStream.range(0, 7).mapToObj(i -> lines.get(i).get("assetType").asString()).toList();
+        assertThat(types).containsExactly("STOCK", "STOCK", "STOCK", "FII", "FII", "FIAGRO", "FIAGRO");
+        assertThat(lines.get(7).get("status").asString()).isEqualTo("REJECTED");
+        assertThat(lines.get(7).get("reason").asString()).isNotBlank();
     }
 
     @Test

@@ -87,7 +87,7 @@ class StockImportController {
     record StockImportConfirmBody(List<StockImportConfirmLine> lines) { }
 
     record StockImportConfirmLine(String ticker, long quantity, MoneyJson.Dto unitPrice, String purchaseDate,
-                           @Schema(allowableValues = {"STOCK", "FII"}) String assetType, boolean acceptDuplicate,
+                           @Schema(allowableValues = {"STOCK", "FII", "FIAGRO"}) String assetType, boolean acceptDuplicate,
                                   @Schema(description = "Só conta para o casamento de duplicados; nunca é criada")
                                   boolean matchOnly) { }
 
@@ -102,7 +102,7 @@ class StockImportController {
             @Schema(nullable = true) Long quantity,
             MoneyJson.Dto unitPrice,
             @Schema(nullable = true) String purchaseDate,
-            @Schema(nullable = true, allowableValues = {"STOCK", "FII"}) String assetType) {
+            @Schema(nullable = true, allowableValues = {"STOCK", "FII", "FIAGRO"}) String assetType) {
 
         static StockImportPreviewLine from(StockImportService.PreviewLine line) {
             var command = line.command();

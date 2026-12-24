@@ -34,7 +34,7 @@ class CarteiraExpandedScreenUiTest {
     private fun value(cents: Long) = ClassValue(Money(cents), Money(cents))
 
     private val november = EvolutionMonthView(
-        "2026-11", true, value(100), value(200), value(300), value(400), value(500),
+        "2026-11", true, value(100), value(200), value(300), value(400), value(500), value(0),
     )
 
     private fun summary(
@@ -124,6 +124,7 @@ class CarteiraExpandedScreenUiTest {
         override suspend fun deleteIncome(id: String) = Unit
         override suspend fun deleteStockLot(id: String) = Unit
         override suspend fun deleteCdb(id: String) = Unit
+        override suspend fun changeStockAssetType(ticker: String, assetType: AssetType): Unit = error("não usado")
     }
 
     private fun ComposeUiTest.show(gateway: Fake) {
