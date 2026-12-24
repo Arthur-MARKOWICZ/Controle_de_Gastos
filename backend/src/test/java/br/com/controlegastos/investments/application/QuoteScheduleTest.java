@@ -15,13 +15,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.support.CronExpression;
 import org.yaml.snakeyaml.Yaml;
 
-/** Cadência padrão das rodadas no application.yml (ADR-0035). */
+/** Cadência padrão das rodadas no application.yml (ADR-0051). */
 class QuoteScheduleTest {
 
     private static final ZoneId SAO_PAULO = ZoneId.of("America/Sao_Paulo");
 
     @Test
-    @DisplayName("rodada do fechamento: 1 por dia útil às 18h30, nenhuma no fim de semana nem em horário de pregão")
+    @DisplayName("rodada do fechamento: 06h de terça a sábado, depois de cada pregão")
     void closeCronRunsOncePerBusinessDayAfterClose() {
         CronExpression cron = CronExpression.parse(quotesProperty("close-cron"));
 
@@ -29,8 +29,8 @@ class QuoteScheduleTest {
         List<ZonedDateTime> runs = runsBetween(cron, at(2026, 11, 23, 0, 0), at(2026, 11, 30, 0, 0));
 
         assertThat(runs).hasSize(5)
-                .allSatisfy(run -> assertThat(run.toLocalTime()).hasToString("18:30"))
-                .noneMatch(run -> run.getDayOfWeek() == DayOfWeek.SATURDAY || run.getDayOfWeek() == DayOfWeek.SUNDAY);
+                .allSatisfy(run -> assertThat(run.toLocalTime()).hasToString("06:00"))
+                .noneMatch(run -> run.getDayOfWeek() == DayOfWeek.SUNDAY || run.getDayOfWeek() == DayOfWeek.MONDAY);
     }
 
     private static List<ZonedDateTime> runsBetween(CronExpression cron, ZonedDateTime from, ZonedDateTime to) {

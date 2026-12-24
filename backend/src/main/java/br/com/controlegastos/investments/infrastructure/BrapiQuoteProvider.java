@@ -11,11 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
@@ -24,12 +21,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Adaptador da brapi.dev (ADR-0035). O token vai só no header Bearer. O preço é
+ * Adaptador da brapi.dev (ADR-0035), reserva quando não há chave da bolsai (ADR-0051). O token vai só no header Bearer. O preço é
  * lido como BigDecimal do texto JSON e arredondado a 2 casas com HALF_EVEN, a
  * única exceção de arredondamento na fronteira registrada no ADR-0035.
  * Este adaptador não loga e não propaga o corpo da resposta.
  */
-@Component
 class BrapiQuoteProvider implements QuoteProvider {
 
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -43,9 +39,7 @@ class BrapiQuoteProvider implements QuoteProvider {
     private final String baseUrl;
     private final String token;
 
-    @Autowired
-    BrapiQuoteProvider(@Value("${app.investments.quotes.brapi-base-url}") String baseUrl,
-                       @Value("${app.investments.quotes.brapi-token:}") String token) {
+    BrapiQuoteProvider(String baseUrl, String token) {
         this(RestClient.builder().requestFactory(requestFactory()).build(), baseUrl, token);
     }
 
@@ -55,7 +49,7 @@ class BrapiQuoteProvider implements QuoteProvider {
         this.token = token == null ? "" : token.strip();
     }
 
-    private static JdkClientHttpRequestFactory requestFactory() {
+    static JdkClientHttpRequestFactory requestFactory() {
         var httpClient = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
         var factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(READ_TIMEOUT);
@@ -65,6 +59,12 @@ class BrapiQuoteProvider implements QuoteProvider {
     @Override
     public boolean isConfigured() {
         return !token.isEmpty();
+    }
+
+    /** 22 pregões × 45 = 990 das 1.000 requisições mensais (ADR-0047). */
+    @Override
+    public int dailyTickerLimit() {
+        return 45;
     }
 
     @Override

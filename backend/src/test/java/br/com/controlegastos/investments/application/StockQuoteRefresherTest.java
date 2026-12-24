@@ -192,4 +192,18 @@ class StockQuoteRefresherTest {
     private static QuoteResult quoted(String price) {
         return new QuoteResult.Quoted(Money.brl(price), MARKET);
     }
+
+    @Test
+    @DisplayName("sem limite configurado vale o limite do provedor")
+    void zeroUsesProviderLimit() {
+        refresher = new StockQuoteRefresher(quotes, provider, Clock.fixed(NOW, ZoneOffset.UTC), 0);
+        when(provider.dailyTickerLimit()).thenReturn(1);
+        when(quotes.findHeldTickers()).thenReturn(List.of("ITUB4", "PETR4"));
+        when(provider.fetch(any())).thenReturn(new QuoteResult.NotFound());
+
+        refresher.refreshAtClose();
+
+        verify(provider).fetch(B3Ticker.of("ITUB4"));
+        verify(provider, never()).fetch(B3Ticker.of("PETR4"));
+    }
 }

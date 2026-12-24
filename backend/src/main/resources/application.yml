@@ -77,14 +77,16 @@ app:
       recovery-session-lifetime: ${AUTH_MFA_RECOVERY_SESSION_LIFETIME:10m}
   investments:
     quotes:
-      # Cotação de ações da B3 pela brapi.dev (ADR-0035). Sem token, as rodadas
-      # ficam desligadas e a API responde com as cotações já gravadas ou nulas.
+      # Cotação de fechamento pela bolsai (ADR-0051). Sem a chave, vale a brapi (ADR-0035);
+      # sem nenhuma credencial, as rodadas ficam desligadas e valem as cotações já gravadas.
+      bolsai-key: ${INVESTMENTS_QUOTES_BOLSAI_KEY:}
+      bolsai-base-url: ${INVESTMENTS_QUOTES_BOLSAI_BASE_URL:https://api.usebolsai.com}
       brapi-token: ${INVESTMENTS_QUOTES_BRAPI_TOKEN:}
       brapi-base-url: ${INVESTMENTS_QUOTES_BRAPI_BASE_URL:https://brapi.dev}
-      # Plano gratuito da brapi: 22 pregões × 45 = 990 das 1.000 requisições (ADR-0047).
-      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:45}
-      # Uma rodada por dia útil, 18h30 em America/Sao_Paulo (após o after-market); "-" desliga.
-      close-cron: "0 30 18 * * MON-FRI"
+      # 0 usa o limite do plano gratuito do provedor (bolsai 150, brapi 45).
+      max-tickers: ${INVESTMENTS_QUOTES_MAX_TICKERS:0}
+      # 06h de terça a sábado em America/Sao_Paulo: a bolsai publica o fechamento perto da meia-noite.
+      close-cron: "0 0 6 * * TUE-SAT"
     cdi:
       # Série do CDI (SGS 12) na API pública do BCB, sem credencial (ADR-0039).
       bcb-base-url: ${INVESTMENTS_CDI_BCB_BASE_URL:https://api.bcb.gov.br}
@@ -98,7 +100,7 @@ app:
       csv-url: ${INVESTMENTS_TREASURY_CSV_URL:https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv}
       cron: ${INVESTMENTS_TREASURY_CRON:0 0 19 * * *}
     snapshot:
-      # Depois da rodada de cotações das 18h30 e do Tesouro das 19h.
+      # Depois do Tesouro das 19h; ações usam o fechamento buscado às 06h.
       cron: ${INVESTMENTS_SNAPSHOT_CRON:0 30 19 * * *}
   notifications:
     # Web Push (ADR-0033). Sem as chaves, o envio fica desligado e o resto funciona.

@@ -86,6 +86,7 @@ class StockQuoteRefreshIntegrationTest {
         jdbc.update("DELETE FROM stock_quote");
         jdbc.update("DELETE FROM stock_lot");
         when(provider.isConfigured()).thenReturn(true);
+        when(provider.dailyTickerLimit()).thenReturn(45);
     }
 
     @Test

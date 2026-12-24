@@ -64,6 +64,7 @@ class StockQuoteBudgetIntegrationTest {
                     UUID.randomUUID(), owner, ticker, i % 2 == 0 ? "STOCK" : "FII");
         }
         when(provider.isConfigured()).thenReturn(true);
+        when(provider.dailyTickerLimit()).thenReturn(45);
         when(provider.fetch(any())).thenReturn(new QuoteResult.NotFound());
 
         refresher.refreshAtClose();
