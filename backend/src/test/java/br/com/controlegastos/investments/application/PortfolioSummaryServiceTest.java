@@ -1,6 +1,7 @@
 package br.com.controlegastos.investments.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -58,7 +59,8 @@ class PortfolioSummaryServiceTest {
     void setUp() {
         service = new PortfolioSummaryService(
                 lots, quotes, cdbs, cdiPeriods, authentication, Clock.fixed(NOW, ZoneOffset.UTC),
-                treasuries, savings, incomes, premium);
+                treasuries, savings, incomes, premium,
+                mock(br.com.controlegastos.investments.infrastructure.StockSaleRepository.class));
     }
 
     @Test

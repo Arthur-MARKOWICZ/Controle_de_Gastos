@@ -8,18 +8,23 @@ import br.com.controlegastos.investments.domain.FixedIncomeProduct;
 import br.com.controlegastos.investments.domain.IncomeTaxRules;
 import br.com.controlegastos.investments.domain.SavingsRate;
 import br.com.controlegastos.investments.domain.SavingsYield;
+import br.com.controlegastos.investments.domain.StockLot;
+import br.com.controlegastos.investments.domain.StockPosition;
+import br.com.controlegastos.investments.domain.StockSale;
 import br.com.controlegastos.investments.infrastructure.CdbPositionRepository;
 import br.com.controlegastos.investments.infrastructure.CdiRatePeriodRepository;
 import br.com.controlegastos.investments.infrastructure.InvestmentIncomeRepository;
 import br.com.controlegastos.investments.infrastructure.SavingsDepositRepository;
 import br.com.controlegastos.investments.infrastructure.SavingsRateRepository;
 import br.com.controlegastos.investments.infrastructure.StockLotRepository;
+import br.com.controlegastos.investments.infrastructure.StockSaleRepository;
 import br.com.controlegastos.investments.infrastructure.TreasuryPositionRepository;
 import br.com.controlegastos.shared.money.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
@@ -38,11 +43,12 @@ public class InvestmentPositionsQuery {
     private final SavingsRateRepository savingsRates;
     private final InvestmentIncomeRepository proceeds;
     private final AuthenticationService authentication;
+    private final StockSaleRepository sales;
 
     InvestmentPositionsQuery(StockLotRepository lots, CdbPositionRepository cdbs, CdiRatePeriodRepository cdiPeriods,
                              TreasuryPositionRepository treasuries, SavingsDepositRepository savings,
                              SavingsRateRepository savingsRates, InvestmentIncomeRepository proceeds,
-                             AuthenticationService authentication) {
+                             AuthenticationService authentication, StockSaleRepository sales) {
         this.lots = lots;
         this.cdbs = cdbs;
         this.cdiPeriods = cdiPeriods;
@@ -51,9 +57,11 @@ public class InvestmentPositionsQuery {
         this.savingsRates = savingsRates;
         this.proceeds = proceeds;
         this.authentication = authentication;
+        this.sales = sales;
     }
 
-    public record StockPurchase(String ticker, AssetType assetType, Money cost, LocalDate purchaseDate) {
+    /** Custo, pelo preço médio, do que ainda estava em carteira na data. */
+    public record StockHolding(String ticker, AssetType assetType, Money cost) {
     }
 
     /**
@@ -77,11 +85,25 @@ public class InvestmentPositionsQuery {
     public record Proceed(LocalDate paymentDate, String ticker, String type, Money grossAmount) {
     }
 
+    /** Compras menos vendas até {@code at}, inclusive; posição zerada não aparece. */
     @Transactional(readOnly = true)
-    public List<StockPurchase> stockPurchases() {
-        return lots.findListing(authentication.currentUserId()).stream()
-                .map(lot -> new StockPurchase(lot.ticker(), lot.assetType(), lot.acquisitionCost(),
-                        lot.purchaseDate()))
+    public List<StockHolding> stockHoldings(LocalDate at) {
+        UUID ownerId = authentication.currentUserId();
+        List<StockLot> listing = lots.findListing(ownerId);
+        Map<String, List<StockSale>> sold = sales.findListing(ownerId).stream()
+                .collect(Collectors.groupingBy(StockSale::ticker));
+        // Ticker com venda fica inteiro na classe do primeiro lote, como no resumo da carteira.
+        Map<String, AssetType> firstClass = listing.stream().collect(Collectors.toMap(
+                StockLot::ticker, StockLot::assetType, (first, later) -> first));
+        return listing.stream()
+                .filter(lot -> !lot.purchaseDate().isAfter(at))
+                .collect(Collectors.groupingBy(lot -> Map.entry(lot.ticker(),
+                        sold.containsKey(lot.ticker()) ? firstClass.get(lot.ticker()) : lot.assetType())))
+                .entrySet().stream()
+                .map(group -> new StockHolding(group.getKey().getKey(), group.getKey().getValue(),
+                        StockPosition.replay(group.getValue(), sold.getOrDefault(group.getKey().getKey(), List.of())
+                                .stream().filter(sale -> !sale.saleDate().isAfter(at)).toList()).acquisitionCost()))
+                .filter(holding -> holding.cost().compareTo(Money.zero()) > 0)
                 .toList();
     }
 

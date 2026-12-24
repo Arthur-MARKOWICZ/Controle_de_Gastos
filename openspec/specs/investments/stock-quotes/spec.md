@@ -152,3 +152,11 @@ O limite padrão de tickers distintos por rodada SHALL ser 45, configurável. A�
 - **GIVEN** 46 tickers distintos e configuração padrão
 - **WHEN** a rodada executa
 - **THEN** 45 são consultados e o log avisa o excesso só com contagens
+
+### Requirement: Fully sold tickers are not queried
+A rodada de cotações MUST consultar apenas tickers em que algum titular tenha quantidade líquida maior que zero.
+
+#### Scenario: Sold out
+- **GIVEN** o único titular de MGLU3 vendeu tudo
+- **WHEN** a rodada executa
+- **THEN** MGLU3 não é consultado
