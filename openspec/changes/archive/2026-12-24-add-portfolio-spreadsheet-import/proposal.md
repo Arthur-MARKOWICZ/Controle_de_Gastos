@@ -14,7 +14,7 @@ conexão com a B3, Open Finance ou scraping (issue #154).
   os lotes. Duplicado vem desmarcado e pode ser marcado.
 - Web e Android: botão **Importar** no hub e no estado vazio da Carteira, com passo a passo,
   download do modelo, envio do arquivo, prévia e confirmação.
-- ADR-0049 novo (contrato público) emendando o ADR-0034; atualizar o intent
+- ADR-0051 novo (contrato público) emendando o ADR-0034; atualizar o intent
   `rastreamento-investimentos` e o inventário de `docs/privacy`.
 
 ## Fora de escopo

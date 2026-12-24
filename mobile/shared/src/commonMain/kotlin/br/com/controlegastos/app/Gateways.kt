@@ -23,6 +23,8 @@ data class VerbasGateways(
     val sharedEnvelope: SharedEnvelopeGateway = UnavailableGateway,
     val projection: ProjectionGateway = UnavailableGateway,
     val subscriptions: SubscriptionsGateway = UnavailableGateway,
+    val business: BusinessGateway = UnavailableGateway,
+    val dataExport: DataExportGateway = UnavailableGateway,
 ) {
     companion object {
         val Unavailable = VerbasGateways(
@@ -43,7 +45,18 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
     NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
-    SharedEnvelopeGateway, ProjectionGateway, SubscriptionsGateway {
+    SharedEnvelopeGateway, ProjectionGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway {
+    override suspend fun loadBusinessProfile(): BusinessProfileView? = error(UNAVAILABLE)
+    override suspend fun saveBusinessProfile(profile: BusinessProfileView): BusinessProfileView = error(UNAVAILABLE)
+    override suspend fun deleteBusinessProfile() = error(UNAVAILABLE)
+    override suspend fun loadRevenues(year: Int): List<BusinessRevenueView> = error(UNAVAILABLE)
+    override suspend fun createRevenue(amount: Money, description: String, receivedOn: String) = error(UNAVAILABLE)
+    override suspend fun deleteRevenue(id: String) = error(UNAVAILABLE)
+    override suspend fun loadBusinessSummary(year: Int): BusinessSummaryView = error(UNAVAILABLE)
+    override suspend fun loadDas(): List<DasView> = error(UNAVAILABLE)
+    override suspend fun setDasPaid(competence: String, paid: Boolean) = error(UNAVAILABLE)
+    override suspend fun downloadDataCopy(today: String): DownloadedReport = error(UNAVAILABLE)
+
     override suspend fun project(
         cuts: List<ProjectionAdjustment>,
         extraContributions: List<ProjectionAdjustment>,

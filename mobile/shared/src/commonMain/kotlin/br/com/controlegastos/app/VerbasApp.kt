@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +81,10 @@ fun VerbasApp(
     /** Verba forçada pelo widget; nulo no atalho genérico. */
     quickExpenseEnvelopeId: String? = null,
     onQuickExpenseIntentHandled: () -> Unit = {},
+    /** Ditado do sistema; nulo onde não há (iOS). */
+    voiceInput: VoiceInput? = null,
+    /** O atalho "Gasto por voz" pede o ditado junto com o lançamento rápido. */
+    quickExpenseVoice: Boolean = false,
 ) {
     val authController = remember(gateways) { AuthSessionController(gateways.auth) }
     val themeController = remember(themePreferenceStore) { ThemePreferenceController(themePreferenceStore) }
@@ -118,6 +123,7 @@ fun VerbasApp(
     }
 
     VerbasTheme(darkTheme) {
+        CompositionLocalProvider(LocalVoiceInput provides voiceInput) {
         when (val current = authState) {
             AuthState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.semantics { contentDescription = "Restaurando sua sessão" })
@@ -218,7 +224,9 @@ fun VerbasApp(
                 // O refresh falhou: volta ao login explicando o motivo, em vez de
                 // deixar as telas repetirem "sessão expirada" sem saída.
                 onSessionExpired = { authState = AuthState.Expired },
+                quickExpenseVoice = quickExpenseVoice,
             )
+        }
         }
     }
 }
@@ -258,10 +266,12 @@ private fun SignedInApp(
     onQuickExpenseIntentHandled: () -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
+    quickExpenseVoice: Boolean,
 ) {
     var backStack by remember { mutableStateOf<BackStack>(listOf(Route.Overview)) }
     var quickExpenseRequested by remember { mutableStateOf(false) }
     var forcedEnvelopeId by remember { mutableStateOf<String?>(null) }
+    var voiceRequested by remember { mutableStateOf(false) }
     val reminder = remember(gateways, reminderScheduler) {
         ReminderSettingsController(gateways.notifications, reminderScheduler)
     }
@@ -271,6 +281,7 @@ private fun SignedInApp(
         if (quickExpenseIntent) {
             backStack = listOf(Route.Overview)
             forcedEnvelopeId = quickExpenseEnvelopeId
+            voiceRequested = quickExpenseVoice
             quickExpenseRequested = true
             onQuickExpenseIntentHandled()
         }
@@ -280,6 +291,11 @@ private fun SignedInApp(
     // Escopo do app, não da tela: a gravação pendente sobrevive à saída da home.
     val homeNote = remember(gateways, scope) { HomeNoteController(gateways.userNote, scope) }
     var panelSyncToken by remember { mutableStateOf(0) }
+    // Recarregado a cada navegação: ativar ou desativar em "Negócio" reflete nas outras telas.
+    var business by remember(gateways) { mutableStateOf<BusinessProfileView?>(null) }
+    LaunchedEffect(gateways, backStack.current) {
+        business = runCatching { gateways.business.loadBusinessProfile() }.getOrNull()
+    }
 
     val monthClosingController = remember(gateways) {
         MonthClosingController(gateways.monthClosing, gateways.envelopes)
@@ -410,14 +426,18 @@ private fun SignedInApp(
                         onMonthChanged = { panelMonth = it },
                         quickExpenseRequested = quickExpenseRequested,
                         quickExpenseEnvelopeId = forcedEnvelopeId,
+                        quickExpenseVoice = voiceRequested,
                         onQuickExpenseHandled = {
                             quickExpenseRequested = false
                             forcedEnvelopeId = null
+                            voiceRequested = false
                         },
                         panelSyncToken = panelSyncToken,
+                        business = business,
                     )
                     Route.Simulation -> SimulationScreen(
-                        envelopes = financeController.dashboard?.envelopes.orEmpty(),
+                        // A API não simula verbas fora do orçamento pessoal.
+                        envelopes = financeController.dashboard?.envelopes.orEmpty().inPersonalBudget(),
                         gateway = gateways.projection,
                         onSessionExpired = onSessionExpired,
                     )
@@ -447,12 +467,17 @@ private fun SignedInApp(
                         onThemeSelected = onThemeSelected,
                         onOpen = ::go,
                         reminder = reminder,
+                        mei = business?.type == BusinessType.MEI,
                         onLogout = {
                             reminder.signOut()
                             onSignOut()
                         },
+                        dataExport = gateways.dataExport,
+                        today = today,
+                        onOpenFile = onOpenReport,
                     )
                     Route.Subscriptions -> SubscriptionsScreen(gateways.subscriptions, currentMonth)
+                    Route.Business -> BusinessScreen(gateways.business, today)
                     Route.Reports -> ReportsScreen(
                         gateway = gateways.reports,
                         currentMonth = currentMonth,

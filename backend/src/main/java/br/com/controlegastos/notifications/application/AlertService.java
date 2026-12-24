@@ -109,6 +109,21 @@ public class AlertService {
         log.info("bill_due_alert_created alertId={} envelopeId={} ownerId={}", alertId, envelopeId, ownerId);
     }
 
+    /**
+     * {@code uniqueDate} e {@code threshold} formam a unicidade: 1º de janeiro e faixa (MEI) ou o
+     * vencimento (DAS). O opt-in é verificado por quem chama.
+     */
+    @Transactional
+    public void onBusiness(UUID ownerId, AlertType type, LocalDate referenceMonth, LocalDate uniqueDate,
+                           Integer threshold, Instant now) {
+        UUID alertId = UUID.randomUUID();
+        if (alerts.insertBusiness(alertId, ownerId, type.name(), referenceMonth, now, uniqueDate, threshold) == 0) {
+            return;
+        }
+        events.publishEvent(new AlertRaised(ownerId, type, null));
+        log.info("business_alert_created alertId={} type={} ownerId={}", alertId, type, ownerId);
+    }
+
     @Transactional(readOnly = true)
     public List<InAppAlert> listActive() {
         return alerts.findActiveByOwner(authentication.currentUserId());

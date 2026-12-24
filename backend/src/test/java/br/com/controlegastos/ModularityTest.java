@@ -32,6 +32,14 @@ class ModularityTest {
         assertThat(dependents).containsExactly("reporting");
     }
 
+    /** ADR-0049: o negócio não conhece verbas nem lançamentos; eles é que dependem dele. */
+    @Test
+    void businessDoesNotDependOnEnvelopesOrLedger() {
+        ApplicationModule business = MODULES.getModuleByName("business").orElseThrow();
+
+        assertThat(dependencyNames(business)).doesNotContain("envelopes", "ledger", "income");
+    }
+
     private static Set<String> dependencyNames(ApplicationModule module) {
         return module.getDirectDependencies(MODULES).stream()
                 .map(ApplicationModuleDependency::getTargetModule)

@@ -36,11 +36,12 @@ class NotificationJsonTest {
     }
 
     @Test
-    fun `salvar envia so os seis campos do contrato`() {
+    fun `salvar envia so os oito campos do contrato`() {
         val json = JSONObject(notificationPreferencesJson(NotificationPreferencesView(true, true, true, "20:00")))
 
         assertEquals(
-            setOf("dailyReminder", "negativeBalance", "sharedExpense", "reminderTime", "priceIncrease", "billDue"),
+            setOf("dailyReminder", "negativeBalance", "sharedExpense", "reminderTime", "priceIncrease", "billDue",
+                "meiLimit", "dasDue"),
             json.keys().asSequence().toSet(),
         )
     }

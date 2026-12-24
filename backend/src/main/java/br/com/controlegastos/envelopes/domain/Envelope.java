@@ -76,6 +76,10 @@ public class Envelope {
     private boolean wealthAllocation;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private EnvelopeContext context = EnvelopeContext.PERSONAL;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "system_kind", length = 20)
     private SystemKind systemKind;
 
@@ -129,6 +133,16 @@ public class Envelope {
         Envelope envelope = new Envelope(UUID.randomUUID(), ownerId, UNCATEGORIZED_NAME, EnvelopePurpose.LIMIT, Money.zero(), null, now);
         envelope.systemKind = SystemKind.UNCATEGORIZED;
         return envelope;
+    }
+
+    public EnvelopeContext context() {
+        return context;
+    }
+
+    /** "Sem categoria" é sempre pessoal. */
+    public void changeContext(EnvelopeContext newContext) {
+        requireNotSystem();
+        this.context = Objects.requireNonNull(newContext);
     }
 
     public boolean isSystem() {

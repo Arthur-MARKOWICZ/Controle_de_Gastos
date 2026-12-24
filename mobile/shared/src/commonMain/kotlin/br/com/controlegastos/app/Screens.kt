@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +41,9 @@ private sealed interface MonthDialog {
         val initialEnvelopeId: String?,
         val kind: LedgerKind,
         val initialAmountDigits: String = "",
+        val startListening: Boolean = false,
+        /** Distingue pedidos iguais do atalho ou widget: cada um reabre a folha do zero. */
+        val request: Int = 0,
     ) : MonthDialog
     data class Edit(val envelope: EnvelopeView) : MonthDialog
     data class Archive(val envelope: EnvelopeView) : MonthDialog
@@ -90,9 +94,13 @@ internal fun MonthWorkspaceScreen(
     quickExpenseRequested: Boolean = false,
     quickExpenseEnvelopeId: String? = null,
     onQuickExpenseHandled: () -> Unit = {},
+    quickExpenseVoice: Boolean = false,
     /** Incrementado pela casca após Desfazer, para espelhar o controller no estado local. */
     panelSyncToken: Int = 0,
+    /** Perfil de negócio ativo; nulo não mostra filtro nem campo de contexto. */
+    business: BusinessProfileView? = null,
 ) {
+    var contextChoice by remember { mutableStateOf<EnvelopeContext?>(null) }
     var state by remember(controller) { mutableStateOf(controller.state) }
     var alerts by remember(controller) { mutableStateOf(controller.activeAlerts) }
     var spendingPaceById by remember(controller) { mutableStateOf(controller.spendingPaceById) }
@@ -107,6 +115,11 @@ internal fun MonthWorkspaceScreen(
 
     androidx.compose.runtime.LaunchedEffect(quickExpenseRequested, quickExpenseEnvelopeId) {
         if (quickExpenseRequested) {
+            // Abrindo pelo atalho ou widget o painel ainda não carregou, e a folha precisa das verbas.
+            if (controller.dashboard == null) {
+                controller.refresh()
+                state = controller.state
+            }
             val envelopes = controller.expenseEnvelopes
             val suggestions = runCatching { controller.loadExpenseSuggestions() }.getOrNull()
             val prefill = resolveExpensePrefill(
@@ -119,6 +132,8 @@ internal fun MonthWorkspaceScreen(
                 initialEnvelopeId = prefill.envelopeId,
                 kind = LedgerKind.EXPENSE,
                 initialAmountDigits = prefill.amountDigits,
+                startListening = quickExpenseVoice,
+                request = ((dialog as? MonthDialog.Entry)?.request ?: 0) + 1,
             )
             onQuickExpenseHandled()
         }
@@ -217,6 +232,14 @@ internal fun MonthWorkspaceScreen(
             }
         },
     ) { dashboard ->
+        val filter = contextChoice.takeIf { business != null }
+        @Suppress("NAME_SHADOWING")
+        val dashboard = dashboard.copy(envelopes = dashboard.envelopes.inContext(filter))
+        if (business != null && (route == Route.Envelopes || route == Route.Overview)) {
+            item {
+                ChipRow(listOf(null) + EnvelopeContext.entries, filter, { contextChoice = it }) { it?.label ?: "Tudo" }
+            }
+        }
         when (route) {
             Route.Envelopes -> {
                 item {
@@ -395,32 +418,37 @@ internal fun MonthWorkspaceScreen(
 
     when (val open = dialog) {
         null -> Unit
-        is MonthDialog.Entry -> EntrySheet(
-            envelopes = open.envelopes,
-            initialEnvelopeId = open.initialEnvelopeId,
-            initialAmountDigits = open.initialAmountDigits,
-            kind = open.kind,
-            month = controller.month,
-            today = today,
-            onSubmit = { envelopeId, entry, result ->
-                scope.launch {
-                    val outcome = runCatching { controller.registerEntry(envelopeId, entry) }
-                    state = controller.state
-                    alerts = controller.activeAlerts
-                    recentEpoch++
-                    if (outcome.exceptionOrNull()?.isSessionExpired() == true) onSessionExpired()
-                    outcome
-                        .onSuccess { registered ->
-                            result(null)
-                            onEntryRegistered(registered)
-                        }
-                        .onFailure { result(describeFailure(it, "Não foi possível concluir a operação.")) }
-                }
-            },
-            onDismiss = { dialog = null },
-        )
+        is MonthDialog.Entry -> key(open.request) {
+            VoiceEntrySheet(
+                envelopes = open.envelopes,
+                voiceEnvelopes = controller.expenseEnvelopes,
+                startListening = open.startListening,
+                initialEnvelopeId = open.initialEnvelopeId,
+                initialAmountDigits = open.initialAmountDigits,
+                kind = open.kind,
+                month = controller.month,
+                today = today,
+                onSubmit = { envelopeId, entry, result ->
+                    scope.launch {
+                        val outcome = runCatching { controller.registerEntry(envelopeId, entry) }
+                        state = controller.state
+                        alerts = controller.activeAlerts
+                        recentEpoch++
+                        if (outcome.exceptionOrNull()?.isSessionExpired() == true) onSessionExpired()
+                        outcome
+                            .onSuccess { registered ->
+                                result(null)
+                                onEntryRegistered(registered)
+                            }
+                            .onFailure { result(describeFailure(it, "Não foi possível concluir a operação.")) }
+                    }
+                },
+                onDismiss = { dialog = null },
+            )
+        }
         is MonthDialog.Edit -> EnvelopeEditDialog(
             envelope = open.envelope,
+            showContext = business != null,
             onSubmit = { edit, result ->
                 submit(result) {
                     if (edit.isEmpty) null else { controller.updateEnvelope(open.envelope.id, edit); null }
@@ -508,6 +536,7 @@ internal fun MonthWorkspaceScreen(
             allowedPurposes = open.allowed,
             onSubmit = { envelope, result -> submit(result) { controller.createEnvelope(envelope); null } },
             onDismiss = { dialog = null },
+            showContext = business != null,
         )
         MonthDialog.Income -> IncomeFormDialog(
             current = controller.dashboard?.income?.amount,

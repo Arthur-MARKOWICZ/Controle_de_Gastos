@@ -42,7 +42,8 @@ class EnvelopeServiceTest {
     private final org.springframework.context.ApplicationEventPublisher events =
             mock(org.springframework.context.ApplicationEventPublisher.class);
     private final EnvelopeService service =
-            new EnvelopeService(envelopes, participants, authentication, incomes, Clock.fixed(NOW, ZoneOffset.UTC), events);
+            new EnvelopeService(envelopes, participants, authentication, incomes, Clock.fixed(NOW, ZoneOffset.UTC), events,
+                    mock(br.com.controlegastos.business.application.BusinessProfileService.class));
     private final UUID owner = UUID.randomUUID();
     private final UUID stranger = UUID.randomUUID();
 

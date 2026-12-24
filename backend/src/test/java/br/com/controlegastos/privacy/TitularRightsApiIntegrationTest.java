@@ -373,4 +373,166 @@ class TitularRightsApiIntegrationTest {
                 "SELECT COUNT(*) FROM envelope WHERE owner_id = ? AND target_month IS NOT NULL", Integer.class, ownerId))
                 .isZero();
     }
+
+    @Test
+    @DisplayName("exportação traz rendas extras (inclusive removidas) e fechamentos vistos")
+    void exportaRendasExtrasEFechamentos() throws Exception {
+        String token = tokenFor("titular-extra@example.com");
+        UUID id = userId("titular-extra@example.com");
+        createExtraIncome(token, "250.00", "Freela");
+        String removed = createExtraIncome(token, "10.00", "Engano");
+        mockMvc.perform(delete("/api/v1/income/extra/{id}", removed).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        insertMonthClosingAck(id, "2026-08");
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraIncomes.length()").value(2))
+                .andExpect(jsonPath("$.extraIncomes[?(@.description == 'Freela')].amount").value("250.00"))
+                .andExpect(jsonPath("$.extraIncomes[?(@.description == 'Freela')].currency").value("BRL"))
+                .andExpect(jsonPath("$.extraIncomes[?(@.description == 'Engano' && @.deletedAt != null)]").isNotEmpty())
+                .andExpect(jsonPath("$.monthClosingAcks[0].month").value("2026-08"));
+    }
+
+    @Test
+    @DisplayName("exportação traz acertos pagos ou recebidos pelo titular e nenhum de terceiros")
+    void exportaAcertosDoTitular() throws Exception {
+        String owner = tokenFor("acerto-dono@example.com");
+        UUID ownerId = userId("acerto-dono@example.com");
+        String participant = tokenFor("acerto-participante@example.com");
+        UUID participantId = userId("acerto-participante@example.com");
+        String outsider = tokenFor("acerto-terceiro@example.com");
+        String envelopeId = createEnvelope(owner, "Casa", "LIMIT", "200.00");
+        insertSettlement(envelopeId, participantId, ownerId, "40.00");
+
+        for (String token : new String[] {participant, owner}) {
+            mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$.settlements.length()").value(1))
+                    .andExpect(jsonPath("$.settlements[0].amount").value("40.00"))
+                    .andExpect(jsonPath("$.settlements[0].currency").value("BRL"))
+                    .andExpect(jsonPath("$.settlements[0].payerId").value(participantId.toString()))
+                    .andExpect(jsonPath("$.settlements[0].receiverId").value(ownerId.toString()));
+        }
+        // a outra parte aparece só por identificador
+        String copy = mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + participant))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(copy).doesNotContain("acerto-dono@example.com");
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + outsider))
+                .andExpect(jsonPath("$.settlements.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("eliminação apaga renda extra, fechamentos vistos e alertas só do titular")
+    void eliminacaoApagaRestantes() throws Exception {
+        String token = tokenFor("apaga-restantes@example.com");
+        UUID id = userId("apaga-restantes@example.com");
+        String other = tokenFor("apaga-terceiro@example.com");
+        UUID otherId = userId("apaga-terceiro@example.com");
+        createExtraIncome(token, "250.00", "Freela");
+        createExtraIncome(other, "250.00", "Freela");
+        insertMonthClosingAck(id, "2026-08");
+        insertMonthClosingAck(otherId, "2026-08");
+        insertAlert(id);
+        insertAlert(otherId);
+
+        erase(token, Map.of("password", PASSWORD)).andExpect(status().isNoContent());
+
+        for (String table : new String[] {"income_entry", "month_closing_ack", "in_app_alert"}) {
+            assertThat(countByOwner(table, id)).as(table).isZero();
+            assertThat(countByOwner(table, otherId)).as(table).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("acerto em verba alheia permanece depois que o titular exclui a conta")
+    void acertoPreservadoNaEliminacao() throws Exception {
+        String owner = tokenFor("preserva-dono@example.com");
+        UUID ownerId = userId("preserva-dono@example.com");
+        String participant = tokenFor("preserva-participante@example.com");
+        UUID participantId = userId("preserva-participante@example.com");
+        String envelopeId = createEnvelope(owner, "Casa", "LIMIT", "200.00");
+        insertSettlement(envelopeId, participantId, ownerId, "40.00");
+
+        erase(participant, Map.of("password", PASSWORD)).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement_payment WHERE payer_id = ?",
+                Integer.class, participantId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("senha errada preserva renda extra, fechamentos vistos e alertas")
+    void senhaErradaPreservaRestantes() throws Exception {
+        String token = tokenFor("preserva-senha@example.com");
+        UUID id = userId("preserva-senha@example.com");
+        createExtraIncome(token, "250.00", "Freela");
+        insertMonthClosingAck(id, "2026-08");
+        insertAlert(id);
+
+        erase(token, Map.of("password", "senha errada de teste")).andExpect(status().isUnauthorized());
+
+        for (String table : new String[] {"income_entry", "month_closing_ack", "in_app_alert"}) {
+            assertThat(countByOwner(table, id)).as(table).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("exportação traz os gastos pendentes do titular e nenhum de outro usuário")
+    void exportaGastosPendentes() throws Exception {
+        String owner = tokenFor("pendente-dono@example.com");
+        String requester = tokenFor("pendente-solicitante@example.com");
+        UUID requesterId = userId("pendente-solicitante@example.com");
+        String envelopeId = createEnvelope(owner, "Casa", "LIMIT", "200.00");
+        jdbc.update("""
+                INSERT INTO pending_expense(id, envelope_id, requester_id, amount, description, occurred_at, status, created_at)
+                VALUES (?, ?, ?, 90.00, 'Sofá', DATE '2026-09-10', 'PENDING', now())
+                """, UUID.randomUUID(), UUID.fromString(envelopeId), requesterId);
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + requester))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingExpenses.length()").value(1))
+                .andExpect(jsonPath("$.pendingExpenses[0].amount").value("90.00"))
+                .andExpect(jsonPath("$.pendingExpenses[0].currency").value("BRL"))
+                .andExpect(jsonPath("$.pendingExpenses[0].description").value("Sofá"))
+                .andExpect(jsonPath("$.pendingExpenses[0].occurredAt").value("2026-09-10"))
+                .andExpect(jsonPath("$.pendingExpenses[0].status").value("PENDING"));
+
+        // nem o dono da verba leva o pendente de outra pessoa na própria cópia
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + owner))
+                .andExpect(jsonPath("$.pendingExpenses.length()").value(0));
+    }
+
+    private String createExtraIncome(String token, String amount, String description) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/income/extra")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "amount", amount, "description", description, "date", "2026-09-10"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("id").asString();
+    }
+
+    private void insertMonthClosingAck(UUID ownerId, String month) {
+        jdbc.update("INSERT INTO month_closing_ack(owner_id, month, seen_at) VALUES (?, ?, now())", ownerId, month);
+    }
+
+    private void insertAlert(UUID ownerId) {
+        jdbc.update("""
+                INSERT INTO in_app_alert(id, owner_id, envelope_id, envelope_name, alert_type, reference_month, created_at)
+                VALUES (?, ?, ?, 'Mercado', 'NEGATIVE_BALANCE', DATE '2026-09-01', now())
+                """, UUID.randomUUID(), ownerId, UUID.randomUUID());
+    }
+
+    private void insertSettlement(String envelopeId, UUID payerId, UUID receiverId, String amount) {
+        jdbc.update("""
+                INSERT INTO settlement_payment(id, envelope_id, payer_id, receiver_id, amount, registered_at)
+                VALUES (?, ?, ?, ?, ?, now())
+                """, UUID.randomUUID(), UUID.fromString(envelopeId), payerId, receiverId,
+                new java.math.BigDecimal(amount));
+    }
+
+    private int countByOwner(String table, UUID ownerId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id = ?", Integer.class, ownerId);
+    }
 }

@@ -40,10 +40,12 @@ public class NotificationPreferenceService {
 
     @Transactional
     public NotificationPreference update(boolean dailyReminder, boolean negativeBalance, boolean sharedExpense,
-                                         LocalTime reminderTime, Boolean priceIncrease, Boolean billDue) {
+                                         LocalTime reminderTime, Boolean priceIncrease, Boolean billDue,
+                                         Boolean meiLimit, Boolean dasDue) {
         NotificationPreference preference = find(authentication.currentUserId());
         preference.update(dailyReminder, negativeBalance, sharedExpense, reminderTime, clock.instant());
         preference.updateSubscriptionAlerts(priceIncrease, billDue);
+        preference.updateBusinessAlerts(meiLimit, dasDue);
         preference.skipTodayIfPast(LocalDateTime.now(clock.withZone(BUSINESS_ZONE)));
         return preferences.save(preference);
     }

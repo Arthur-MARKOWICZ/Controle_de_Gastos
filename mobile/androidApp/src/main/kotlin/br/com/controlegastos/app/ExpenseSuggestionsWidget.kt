@@ -2,6 +2,9 @@ package br.com.controlegastos.app
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -26,8 +29,13 @@ import kotlinx.coroutines.withContext
 class ExpenseSuggestionsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = withContext(Dispatchers.IO) { loadState(context) }
+        val initialVersion = VerbasWidgets.version.value
+        val initial = withContext(Dispatchers.IO) { loadState(context) }
         provideContent {
+            val version by VerbasWidgets.version.collectAsState()
+            val state by produceState(initial, version) {
+                if (version != initialVersion) value = withContext(Dispatchers.IO) { loadState(context) }
+            }
             GlanceTheme {
                 WidgetContent(context, state)
             }

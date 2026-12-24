@@ -46,6 +46,13 @@ public class TitularRightsService {
         payload.put("savingsDeposits", exportSavingsDeposits(userId));
         payload.put("investmentIncomes", exportInvestmentIncomes(userId));
         payload.put("portfolioSnapshots", exportPortfolioSnapshots(userId));
+        payload.put("businessProfile", exportBusinessProfile(userId));
+        payload.put("businessRevenues", exportBusinessRevenues(userId));
+        payload.put("dasPayments", exportDasPayments(userId));
+        payload.put("extraIncomes", exportExtraIncomes(userId));
+        payload.put("settlements", exportSettlements(userId));
+        payload.put("monthClosingAcks", exportMonthClosingAcks(userId));
+        payload.put("pendingExpenses", exportPendingExpenses(userId));
         Map<String, Object> note = exportUserNote(userId);
         if (note != null) {
             payload.put("userNote", note);
@@ -67,6 +74,13 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM savings_deposit WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM investment_income WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM portfolio_snapshot WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM business_profile WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM business_revenue WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM das_payment WHERE owner_id = ?", userId);
+        // A linha de user_account fica (ADR-0023), então o ON DELETE CASCADE destas nunca dispara.
+        jdbc.update("DELETE FROM income_entry WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM month_closing_ack WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM in_app_alert WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM envelope WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
@@ -75,6 +89,34 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM envelope_participant WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM income_revision WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM monthly_income WHERE owner_id = ?", userId);
+    }
+
+    private List<Map<String, Object>> exportBusinessProfile(UUID userId) {
+        return rows("""
+                SELECT type, opening_date AS "openingDate", budget_mode AS "budgetMode", active,
+                       created_at AS "createdAt", updated_at AS "updatedAt"
+                FROM business_profile
+                WHERE owner_id = ?
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportBusinessRevenues(UUID userId) {
+        return rows("""
+                SELECT id, amount::text AS amount, 'BRL' AS currency, description, received_on AS "receivedOn",
+                       created_at AS "createdAt", removed_at AS "removedAt"
+                FROM business_revenue
+                WHERE owner_id = ?
+                ORDER BY received_on, created_at
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportDasPayments(UUID userId) {
+        return rows("""
+                SELECT competence, paid_at AS "paidAt"
+                FROM das_payment
+                WHERE owner_id = ?
+                ORDER BY competence
+                """, userId);
     }
 
     private List<Map<String, Object>> exportTreasuryPositions(UUID userId) {
@@ -119,6 +161,60 @@ public class TitularRightsService {
                 FROM portfolio_snapshot
                 WHERE owner_id = ?
                 ORDER BY month
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportExtraIncomes(UUID userId) {
+        return rows("""
+                SELECT id, amount::text AS amount, 'BRL' AS currency, description, occurred_on AS "occurredOn",
+                       competence, created_at AS "createdAt", deleted_at AS "deletedAt"
+                FROM income_entry
+                WHERE owner_id = ?
+                ORDER BY occurred_on, created_at
+                """, userId);
+    }
+
+    /** A outra parte sai só como identificador. */
+    private List<Map<String, Object>> exportSettlements(UUID userId) {
+        return jdbc.query(
+                """
+                SELECT id, envelope_id, payer_id, receiver_id, amount::text AS amount, registered_at
+                FROM settlement_payment
+                WHERE payer_id = ? OR receiver_id = ?
+                ORDER BY registered_at
+                """,
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", rs.getObject("id", UUID.class).toString());
+                    row.put("envelopeId", rs.getObject("envelope_id", UUID.class).toString());
+                    row.put("payerId", rs.getObject("payer_id", UUID.class).toString());
+                    row.put("receiverId", rs.getObject("receiver_id", UUID.class).toString());
+                    row.put("amount", rs.getString("amount"));
+                    row.put("currency", "BRL");
+                    row.put("registeredAt", rs.getTimestamp("registered_at").toInstant().toString());
+                    return row;
+                },
+                userId,
+                userId);
+    }
+
+    private List<Map<String, Object>> exportMonthClosingAcks(UUID userId) {
+        return rows("""
+                SELECT month, seen_at AS "seenAt"
+                FROM month_closing_ack
+                WHERE owner_id = ?
+                ORDER BY month
+                """, userId);
+    }
+
+    private List<Map<String, Object>> exportPendingExpenses(UUID userId) {
+        return rows("""
+                SELECT id, envelope_id AS "envelopeId", amount::text AS amount, 'BRL' AS currency, description,
+                       occurred_at AS "occurredAt", status, decided_by AS "decidedBy", decided_at AS "decidedAt",
+                       ledger_entry_id AS "ledgerEntryId", created_at AS "createdAt"
+                FROM pending_expense
+                WHERE requester_id = ?
+                ORDER BY created_at
                 """, userId);
     }
 
@@ -216,7 +312,7 @@ public class TitularRightsService {
         return jdbc.query(
                 """
                 SELECT id, name, purpose, base_amount::text AS base_amount,
-                       to_char(target_month, 'YYYY-MM') AS target_month, created_at, archived_at
+                       to_char(target_month, 'YYYY-MM') AS target_month, context, created_at, archived_at
                 FROM envelope
                 WHERE owner_id = ?
                 ORDER BY created_at
@@ -228,6 +324,7 @@ public class TitularRightsService {
                     row.put("purpose", rs.getString("purpose"));
                     row.put("baseAmount", rs.getString("base_amount"));
                     row.put("targetMonth", rs.getString("target_month"));
+                    row.put("context", rs.getString("context"));
                     row.put("currency", "BRL");
                     row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
                     row.put("archivedAt", rs.getTimestamp("archived_at") == null
@@ -291,7 +388,7 @@ public class TitularRightsService {
     private Map<String, Object> exportNotificationPreferences(UUID userId) {
         List<Map<String, Object>> rows = jdbc.query(
                 """
-                SELECT daily_reminder, negative_balance, shared_expense, price_increase, bill_due,
+                SELECT daily_reminder, negative_balance, shared_expense, price_increase, bill_due, mei_limit, das_due,
                        to_char(reminder_time, 'HH24:MI') AS reminder_time, last_reminder_date, updated_at
                 FROM notification_preference
                 WHERE user_id = ?
@@ -303,6 +400,8 @@ public class TitularRightsService {
                     row.put("sharedExpense", rs.getBoolean("shared_expense"));
                     row.put("priceIncrease", rs.getBoolean("price_increase"));
                     row.put("billDue", rs.getBoolean("bill_due"));
+                    row.put("meiLimit", rs.getBoolean("mei_limit"));
+                    row.put("dasDue", rs.getBoolean("das_due"));
                     row.put("reminderTime", rs.getString("reminder_time"));
                     row.put("lastReminderDate", rs.getDate("last_reminder_date") == null
                             ? null

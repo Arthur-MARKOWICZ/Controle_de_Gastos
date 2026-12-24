@@ -4,19 +4,105 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val DATA_COPY_PREFIX = "verbas-meus-dados-"
+
 /**
  * Implementação Android de todas as portas do aplicativo.
  *
  * O parsing é manual com `org.json`, como no restante do módulo: o projeto não
  * carrega biblioteca de serialização e os corpos são pequenos e estáveis.
  */
+private const val BUSINESS_PROFILE = "/api/v1/business/profile"
+
 class AndroidApiGateway(
     private val client: AndroidApiClient,
     /** Diretório privado onde os relatórios baixados ficam até serem compartilhados. */
     private val cacheDir: File,
+    /** Chamado quando a sessão é encerrada, para os widgets largarem os valores. */
+    private val onSessionEnded: suspend () -> Unit = {},
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
-    SharedEnvelopeGateway, SubscriptionsGateway {
+    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway {
+
+    // ---------------------------------------------------------------- negócio (ADR-0049)
+
+    override suspend fun loadBusinessProfile(): BusinessProfileView? {
+        val response = client.request("GET", BUSINESS_PROFILE)
+        if (response.status == 404) return null
+        return readBusinessProfile(JSONObject(response.orThrow("Não foi possível carregar o negócio").body))
+    }
+
+    override suspend fun saveBusinessProfile(profile: BusinessProfileView): BusinessProfileView = readBusinessProfile(
+        client.requestJson(
+            "PUT", BUSINESS_PROFILE,
+            jsonBody = JSONObject().put("type", profile.type.name).put("budgetMode", profile.budgetMode.name)
+                .apply { profile.openingDate?.let { put("openingDate", it) } }.toString(),
+            failure = "Não foi possível salvar o perfil",
+        ),
+    )
+
+    override suspend fun deleteBusinessProfile() {
+        client.request("DELETE", BUSINESS_PROFILE).orThrow("Não foi possível desativar o perfil")
+    }
+
+    override suspend fun loadRevenues(year: Int): List<BusinessRevenueView> = client.requestJson(
+        "GET", "/api/v1/business/revenues", query = mapOf("year" to year.toString()),
+        failure = "Não foi possível carregar as receitas",
+    ).getJSONArray("items").mapObjects { json ->
+        BusinessRevenueView(
+            id = json.getString("id"),
+            amount = money(json.getJSONObject("amount")),
+            description = json.getString("description"),
+            receivedOn = json.getString("receivedOn"),
+        )
+    }
+
+    override suspend fun createRevenue(amount: Money, description: String, receivedOn: String) {
+        val body = JSONObject()
+            .put("amount", JSONObject().put("amount", amount.toApiAmount()).put("currency", "BRL"))
+            .put("description", description)
+            .put("receivedOn", receivedOn)
+        client.request("POST", "/api/v1/business/revenues", jsonBody = body.toString())
+            .orThrow("Não foi possível registrar a receita")
+    }
+
+    override suspend fun deleteRevenue(id: String) {
+        client.request("DELETE", "/api/v1/business/revenues/$id").orThrow("Não foi possível remover a receita")
+    }
+
+    override suspend fun loadBusinessSummary(year: Int): BusinessSummaryView {
+        val json = client.requestJson(
+            "GET", "/api/v1/business/revenues/summary", query = mapOf("year" to year.toString()),
+            failure = "Não foi possível carregar o faturamento",
+        )
+        return BusinessSummaryView(
+            year = json.getInt("year"),
+            revenue = money(json.getJSONObject("revenue")),
+            limit = json.optJSONObject("limit")?.let(::money),
+            percent = if (json.isNull("percent")) null else json.getDouble("percent"),
+            remaining = json.optJSONObject("remaining")?.let(::money),
+            law = json.optStringOrNull("law"),
+            checkedOn = json.optStringOrNull("checkedOn"),
+        )
+    }
+
+    override suspend fun loadDas(): List<DasView> = client.requestJson(
+        "GET", "/api/v1/business/das", failure = "Não foi possível carregar o DAS",
+    ).getJSONArray("items").mapObjects { json ->
+        DasView(json.getString("competence"), json.getString("dueDate"), json.getBoolean("paid"))
+    }
+
+    override suspend fun setDasPaid(competence: String, paid: Boolean) {
+        client.request(if (paid) "PUT" else "DELETE", "/api/v1/business/das/$competence")
+            .orThrow("Não foi possível atualizar o DAS")
+    }
+
+    private fun readBusinessProfile(json: JSONObject) = BusinessProfileView(
+        type = BusinessType.valueOf(json.getString("type")),
+        openingDate = json.optStringOrNull("openingDate"),
+        budgetMode = BudgetMode.valueOf(json.getString("budgetMode")),
+    )
+
 
     // ---------------------------------------------------------------- sessão
 
@@ -45,6 +131,9 @@ class AndroidApiGateway(
             client.request("POST", "/api/v1/auth/logout")
         } finally {
             client.clearSession()
+            reportsDirectory().listFiles().orEmpty().filter { it.name.startsWith(DATA_COPY_PREFIX) }
+                .forEach(File::delete)
+            onSessionEnded()
         }
     }
 
@@ -443,8 +532,8 @@ class AndroidApiGateway(
             InAppAlertView(
                 id = json.getString("id"),
                 type = json.getString("type"),
-                envelopeId = json.getString("envelopeId"),
-                envelopeName = json.getString("envelopeName"),
+                envelopeId = json.optStringOrNull("envelopeId"),
+                envelopeName = json.optStringOrNull("envelopeName"),
                 referenceMonth = json.getString("referenceMonth"),
                 createdAt = json.getString("createdAt"),
             )
@@ -837,12 +926,31 @@ class AndroidApiGateway(
     ) { suggestedName, stream ->
         // Diretório privado do app: compartilhar por FileProvider dispensa
         // permissão de armazenamento, que o minSdk 24 ainda exigiria.
-        val directory = File(cacheDir, "relatorios").apply { mkdirs() }
+        val directory = reportsDirectory().apply { mkdirs() }
         val fileName = suggestedName ?: "${report.api}_${from}_$to.${format.extension}"
         val target = File(directory, fileName)
         target.outputStream().use(stream::copyTo)
         DownloadedReport(fileName = fileName, location = target.absolutePath)
     }
+
+    override suspend fun downloadDataCopy(today: String): DownloadedReport = client.download(
+        path = "/api/v1/privacy/export",
+        query = emptyMap(),
+        failure = "Não foi possível baixar a cópia",
+    ) { _, stream ->
+        val directory = reportsDirectory().apply { mkdirs() }
+        directory.listFiles().orEmpty().filter { it.name.startsWith(DATA_COPY_PREFIX) }.forEach(File::delete)
+        val target = File(directory, "$DATA_COPY_PREFIX$today.json")
+        try {
+            target.outputStream().use(stream::copyTo)
+        } catch (failure: Throwable) {
+            target.delete()
+            throw failure
+        }
+        DownloadedReport(fileName = target.name, location = target.absolutePath)
+    }
+
+    private fun reportsDirectory() = File(cacheDir, "relatorios")
 
     override suspend fun loadLimitSpendingPace(month: String): List<LimitSpendingPaceRow> {
         val response = client.request(
@@ -1274,6 +1382,8 @@ class AndroidApiGateway(
         shared = json.optBoolean("shared", false),
         pendingApprovalCount = json.optInt("pendingApprovalCount", 0),
         deadline = json.optJSONObject("deadline")?.let(::readDeadline),
+        context = if (json.optString("context") == "BUSINESS") EnvelopeContext.BUSINESS else EnvelopeContext.PERSONAL,
+        countsInPersonalBudget = json.optBoolean("countsInPersonalBudget", true),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(
@@ -1329,6 +1439,7 @@ private fun NewEnvelope.toJson(): String = JSONObject()
     .put("purpose", purpose.api)
     .put("wealthAllocation", wealthAllocation)
     .apply {
+        if (context == EnvelopeContext.BUSINESS) put("context", context.name)
         if (purpose == EnvelopePurpose.ANNUAL_EXPENSE) {
             put("annualAmount", moneyJson(annualAmount ?: Money(0)))
             put("dueMonth", dueMonth)
@@ -1355,6 +1466,7 @@ internal fun EnvelopeEdit.toJson(): String = JSONObject()
         wealthAllocation?.let { put("wealthAllocation", it) }
         targetMonth?.let { put("targetMonth", it) }
     }
+    .apply { context?.let { put("context", it.name) } }
     .toString()
 
 private fun RecurringEntryInput.toJson(): JSONObject = JSONObject()

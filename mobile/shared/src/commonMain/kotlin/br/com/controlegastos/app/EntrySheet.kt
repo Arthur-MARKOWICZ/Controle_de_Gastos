@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private const val MAX_ENTRY_DESCRIPTION = 140
+internal const val MAX_ENTRY_DESCRIPTION = 140
 
 /**
  * Lançamento de gasto ou aporte numa única superfície.
@@ -63,21 +63,27 @@ internal fun EntrySheet(
     onSubmit: (envelopeId: String, entry: NewLedgerEntry, result: FormResult) -> Unit,
     onDismiss: () -> Unit,
     initialAmountDigits: String = "",
+    initialOccurredAt: String? = null,
+    initialDescription: String = "",
+    /** Nulo onde não há ditado. */
+    onVoiceRequest: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var envelopeId by remember {
         mutableStateOf(defaultEntryEnvelopeId(initialEnvelopeId, envelopes, kind))
     }
     var digits by remember { mutableStateOf(AmountInput.sanitize(initialAmountDigits)) }
-    var occurredAt by remember { mutableStateOf(defaultOccurredAt(month, today).orEmpty()) }
-    var description by remember { mutableStateOf("") }
+    // Uma data ditada leva a folha para o mês dela.
+    val entryMonth = initialOccurredAt?.let(::monthOf) ?: month
+    var occurredAt by remember { mutableStateOf(initialOccurredAt ?: defaultOccurredAt(month, today).orEmpty()) }
+    var description by remember { mutableStateOf(initialDescription) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val selected = envelopes.firstOrNull { it.id == envelopeId }
     val uncategorized = envelopeId == UNCATEGORIZED_OPTION_ID
     val amount = AmountInput.toMoney(digits)
-    val dateValid = isSelectableEntryDate(occurredAt, month, today)
+    val dateValid = isSelectableEntryDate(occurredAt, entryMonth, today)
     val contribution = kind == LedgerKind.CONTRIBUTION
     // "Sem categoria" é sempre uma escolha de gasto, mesmo sem nenhuma outra verba.
     val optionCount = envelopes.size + if (contribution) 0 else 1
@@ -101,7 +107,7 @@ internal fun EntrySheet(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Lançamento em ${month.label()}",
+                    "Lançamento em ${entryMonth.label()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -118,6 +124,14 @@ internal fun EntrySheet(
                     modifier = Modifier.fillMaxWidth().height(TouchTarget),
                 ) { Text("Fechar") }
                 return@Column
+            }
+
+            if (!contribution && onVoiceRequest != null) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = onVoiceRequest,
+                    modifier = Modifier.fillMaxWidth().height(TouchTarget),
+                ) { Text("Gasto por voz") }
             }
 
             if (optionCount > 1) {
@@ -145,13 +159,13 @@ internal fun EntrySheet(
             AmountField(digits, { digits = it }, if (contribution) "Valor do aporte" else "Valor do gasto")
 
             // Aporte não consome saldo: a prévia é só do gasto.
-            if (!contribution && selected != null && amount.cents > 0) {
+            if (!contribution && selected != null && amount.cents > 0 && entryMonth == month) {
                 BalancePreview(balanceAfterExpense(selected.available, amount))
             }
 
             EntrySheetDateField(
                 value = occurredAt,
-                month = month,
+                month = entryMonth,
                 today = today,
                 onChange = { occurredAt = it },
             )

@@ -69,7 +69,12 @@ public class MonthClosingService {
             return MonthClosing.empty(closed);
         }
 
-        List<Envelope> activeOwned = owned.stream().filter(envelope -> !envelope.isArchived()).toList();
+        // Verbas do negócio mantidas separadas (próprias ou compartilhadas comigo) ficam fora do fechamento.
+        Set<UUID> outside = envelopes.listVisibleIncludingArchived().stream()
+                .filter(envelopes::isOutsidePersonalBudget).map(Envelope::id)
+                .collect(java.util.stream.Collectors.toSet());
+        List<Envelope> activeOwned = owned.stream()
+                .filter(envelope -> !envelope.isArchived() && !outside.contains(envelope.id())).toList();
         Money income = incomes.findEffective(userId, closed).map(snapshot -> snapshot.amount()).orElse(Money.zero())
                 .add(incomes.extraTotal(userId, closed));
         Money allocated = activeOwned.stream()
@@ -106,7 +111,9 @@ public class MonthClosingService {
             }
         }
 
-        LedgerService.HistorySummary history = ledger.historySummary(closed.atDay(1), closed.atEndOfMonth());
+        LedgerService.HistorySummary history = outside.isEmpty()
+                ? ledger.historySummary(closed.atDay(1), closed.atEndOfMonth())
+                : ledger.historySummary(closed.atDay(1), closed.atEndOfMonth(), outside);
         boolean pending = !acks.existsByOwnerIdAndMonth(userId, closed.toString());
         return new MonthClosing(
                 closed,

@@ -33,6 +33,7 @@ sealed interface Route {
     data object Simulation : Route
     data object AnnualExpenses : Route
     data object Subscriptions : Route
+    data object Business : Route
     data object Reports : Route
     data object Security : Route
     data object IncomeHistory : Route
@@ -50,6 +51,7 @@ val Route.title: String
         Route.Simulation -> "Simulação"
         Route.AnnualExpenses -> "Gastos anuais"
         Route.Subscriptions -> "Assinaturas"
+        Route.Business -> "Negócio"
         Route.Reports -> "Relatórios"
         Route.Security -> "Segurança"
         Route.IncomeHistory -> "Histórico de renda"

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
+import { useBusinessProfile } from "../../hooks/useBusinessProfile";
+import { contextChanger } from "../../lib/envelope-context";
 import type { EnvelopeDTO } from "../../lib/api";
 import { createApiClient } from "../../lib/api";
 import { AppShell } from "../AppShell/AppShell";
@@ -26,6 +28,7 @@ const ARCHIVE_MESSAGE =
 export function AnnualExpensesPage({ email, onLogout }: { email: string; onLogout(): void }) {
   const { summary, loading, busy, error, refresh } = useLedgerSummary();
   const { client } = useAuth();
+  const { profile } = useBusinessProfile();
   const { showToast } = useToast();
   const api = useMemo(() => createApiClient(client), [client]);
   const [creating, setCreating] = useState(false);
@@ -136,6 +139,7 @@ export function AnnualExpensesPage({ email, onLogout }: { email: string; onLogou
                     setFeedback(null);
                     setPendingArchive(target);
                   }}
+                  onChangeContext={contextChanger(client, profile, refresh)}
                   onToggleWealthAllocation={(target) => {
                     setFeedback(null);
                     void toggleWealthAllocation(target);

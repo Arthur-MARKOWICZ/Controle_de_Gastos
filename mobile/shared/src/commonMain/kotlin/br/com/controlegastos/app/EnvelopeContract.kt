@@ -88,6 +88,9 @@ data class EnvelopeView(
     val pendingApprovalCount: Int = 0,
     /** Prazo da meta de acumulação; nulo sem prazo. */
     val deadline: SavingsDeadlineView? = null,
+    val context: EnvelopeContext = EnvelopeContext.PERSONAL,
+    /** Falso para verba do negócio que o dono mantém separada; calculado pela API. */
+    val countsInPersonalBudget: Boolean = true,
 ) {
     /** Saldo negativo que merece destaque de estouro; na verba de sistema ele é o normal. */
     val overspent: Boolean get() = isNegative && !system
@@ -114,6 +117,7 @@ data class NewEnvelope(
     val wealthAllocation: Boolean = false,
     /** Prazo `YYYY-MM` da meta de acumulação. */
     val targetMonth: String? = null,
+    val context: EnvelopeContext = EnvelopeContext.PERSONAL,
 )
 
 /** Alteração parcial de verba: só os campos de negócio não nulos são enviados; version é obrigatória. */
@@ -129,11 +133,12 @@ data class EnvelopeEdit(
     val wealthAllocation: Boolean? = null,
     /** `YYYY-MM`; vazio remove o prazo. */
     val targetMonth: String? = null,
+    val context: EnvelopeContext? = null,
 ) {
     val isEmpty: Boolean
         get() = name == null && baseAmount == null && targetAmount == null &&
             annualAmount == null && dueMonth == null && dueDay == null && fundingMode == null &&
-            wealthAllocation == null && targetMonth == null
+            wealthAllocation == null && targetMonth == null && context == null
 }
 
 interface EnvelopeGateway {

@@ -44,6 +44,8 @@ describe("service worker", () => {
     [{ category: "DAILY_REMINDER", path: "/" }, "Nenhum lançamento hoje"],
     [{ category: "PRICE_INCREASE", purpose: "LIMIT", path: "/" }, expect.stringMatching(/reajuste/i)],
     [{ category: "BILL_DUE", purpose: "ANNUAL_EXPENSE", path: "/" }, expect.stringMatching(/conta a vencer/i)],
+    [{ category: "MEI_LIMIT", path: "/negocio" }, expect.stringMatching(/limite/i)],
+    [{ category: "DAS_DUE", path: "/negocio" }, expect.stringMatching(/DAS/)],
   ])("monta o texto localmente a partir de %o", async (payload, body) => {
     const { listeners, showNotification } = loadWorker();
 

@@ -9,6 +9,8 @@ internal fun readNotificationPreferences(json: JSONObject) = NotificationPrefere
     reminderTime = json.getString("reminderTime"),
     priceIncrease = json.optBoolean("priceIncrease"),
     billDue = json.optBoolean("billDue"),
+    meiLimit = json.optBoolean("meiLimit"),
+    dasDue = json.optBoolean("dasDue"),
 )
 
 internal fun notificationPreferencesJson(preferences: NotificationPreferencesView): String = JSONObject()
@@ -18,6 +20,8 @@ internal fun notificationPreferencesJson(preferences: NotificationPreferencesVie
     .put("reminderTime", preferences.reminderTime)
     .put("priceIncrease", preferences.priceIncrease)
     .put("billDue", preferences.billDue)
+    .put("meiLimit", preferences.meiLimit)
+    .put("dasDue", preferences.dasDue)
     .toString()
 
 internal fun readHasExpense(json: JSONObject): Boolean = json.getBoolean("hasExpense")

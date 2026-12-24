@@ -63,7 +63,7 @@ public class LedgerController {
 
     @GetMapping("/summary")
     SummaryResponse summary(@RequestParam(required = false) String month) {
-        YearMonth ym = month == null ? YearMonth.now(EnvelopeService.BUSINESS_ZONE) : parseMonth(month);
+        YearMonth ym = month == null ? YearMonth.now(clock.withZone(EnvelopeService.BUSINESS_ZONE)) : parseMonth(month);
         UUID userId = authentication.currentUserId();
         var visible = envelopes.listVisible();
         LocalDate today = LocalDate.now(clock.withZone(EnvelopeService.BUSINESS_ZONE));
@@ -88,11 +88,14 @@ public class LedgerController {
                     profile == null ? null : profile.name(),
                     envelopes.isShared(e, userId),
                     role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0,
-                    hide ? null : deadlineOf(e, today));
+                    hide ? null : deadlineOf(e, today),
+                    e.context().name(),
+                    !envelopes.isOutsidePersonalBudget(e));
         }).toList();
 
         Money allocated = visible.stream()
                 .filter(envelope -> envelopes.canSeeBalance(envelope, userId))
+                .filter(envelope -> !envelopes.isOutsidePersonalBudget(envelope))
                 .map(envelope -> ledger.provisionFor(envelope, ym))
                 .reduce(Money.zero(), Money::add);
 
@@ -149,7 +152,9 @@ public class LedgerController {
     record SummaryEnvelope(UUID id, UUID ownerId, String name, String purpose, MoneyDTO baseAmount, MoneyDTO targetAmount, Instant targetReachedAt, AnnualExpenseDTO annualExpense, GoalProgressDTO goalProgress, MoneyDTO available, boolean isNegative, String role, boolean wealthAllocation, Instant createdAt, Instant archivedAt, long version, boolean system,
                             @Schema(nullable = true, allowableValues = {"MEMBER", "DEPENDENT"}) String participantProfile,
                             boolean shared, int pendingApprovalCount,
-                            DeadlineDTO deadline) {}
+                            DeadlineDTO deadline,
+                            @Schema(allowableValues = {"PERSONAL", "BUSINESS"}) String context,
+                            boolean countsInPersonalBudget) {}
     record DeadlineDTO(String targetMonth, @Schema(allowableValues = {"OPEN", "REACHED", "OVERDUE"}) String status,
                        int monthsLeft, MoneyDTO monthlyRequired) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}

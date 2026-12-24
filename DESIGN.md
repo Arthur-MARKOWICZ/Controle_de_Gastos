@@ -103,7 +103,7 @@ como ícone estrutural.
 - Sidebar tonal que **acompanha** o tema (não bloco preto fixo no claro).
 - Agrupamento por domínio no modo Orçamento:
   - **Dia a dia:** Visão geral, Verbas, Histórico
-  - **Planejamento:** Metas, Gastos anuais, Relatórios
+  - **Planejamento:** Metas, Gastos anuais, Negócio (perfil MEI/autônomo, ADR-0049), Relatórios
   - **Conta:** Configurações
 - **Patrimônio:** Carteira (pode viver no seletor de área do ADR-0034).
 - Manter rotas próprias (`/metas`, `/gastos-anuais`, …). **Não** colapsar em

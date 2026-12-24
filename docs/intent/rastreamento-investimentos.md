@@ -3,7 +3,7 @@
 Status: confirmado (entrevista 2026-11-10)
 
 Decisão de arquitetura: [ADR-0034](../decisions/0034-modulo-de-investimentos.md), emendado pelo
-[ADR-0049](../decisions/0049-importacao-da-carteira-por-planilha.md) (importação por planilha).
+[ADR-0051](../decisions/0051-importacao-da-carteira-por-planilha.md) (importação por planilha).
 
 ## Outcome
 

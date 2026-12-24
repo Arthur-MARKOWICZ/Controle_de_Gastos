@@ -47,6 +47,10 @@ internal fun MoreScreen(
     onOpen: (Route) -> Unit,
     reminder: ReminderSettingsController,
     onLogout: () -> Unit,
+    mei: Boolean = false,
+    dataExport: DataExportGateway = UnavailableGateway,
+    today: String = "",
+    onOpenFile: (DownloadedReport) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -70,6 +74,9 @@ internal fun MoreScreen(
                     }
                     NavigationRow("Assinaturas", "Custo mensal e contas a vencer") {
                         onOpen(Route.Subscriptions)
+                    }
+                    NavigationRow("Negócio", "Faturamento, limite do MEI e DAS") {
+                        onOpen(Route.Business)
                     }
                     NavigationRow("Relatórios", "Exportar o período em planilha") { onOpen(Route.Reports) }
                 }
@@ -123,7 +130,8 @@ internal fun MoreScreen(
                 }
             }
         }
-        item { DailyReminderCard(reminder) }
+        item { DailyReminderCard(reminder, mei) }
+        item { DataCopyCard(dataExport, today, onOpenFile) }
         item {
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("Sair da conta")
@@ -158,7 +166,7 @@ private fun NavigationRow(title: String, subtitle: String, onClick: () -> Unit) 
  * ficam na API; os outros avisos aparecem só dentro do app neste canal.
  */
 @Composable
-internal fun DailyReminderCard(reminder: ReminderSettingsController) {
+internal fun DailyReminderCard(reminder: ReminderSettingsController, mei: Boolean = false) {
     var state by remember(reminder) { mutableStateOf(reminder.state) }
     var choosingTime by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -206,6 +214,20 @@ internal fun DailyReminderCard(reminder: ReminderSettingsController) {
                 state.preferences?.billDue == true,
                 state.preferences != null && !state.busy,
             ) { enabled -> run { reminder.setBillDue(enabled) } }
+            if (mei) {
+                AlertToggle(
+                    "Limite do MEI",
+                    "Quando o faturamento do ano chega a 80% e a 100% do limite.",
+                    state.preferences?.meiLimit == true,
+                    state.preferences != null && !state.busy,
+                ) { enabled -> run { reminder.setMeiLimit(enabled) } }
+                AlertToggle(
+                    "DAS a vencer",
+                    "Do dia 15 ao 20, se o DAS do mês anterior não estiver pago.",
+                    state.preferences?.dasDue == true,
+                    state.preferences != null && !state.busy,
+                ) { enabled -> run { reminder.setDasDue(enabled) } }
+            }
             Box {
                 TextButton(
                     onClick = { choosingTime = true },

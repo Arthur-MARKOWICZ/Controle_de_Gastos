@@ -20,7 +20,7 @@
 
 ## 4. Documentação
 
-- [x] 4.1 ADR-0049 (importação da carteira por planilha, emendando o ADR-0034), intent `rastreamento-investimentos` e inventário de `docs/privacy` (arquivo transitório; lotes iguais aos manuais); revisar contra proposal.md.
+- [x] 4.1 ADR-0051 (importação da carteira por planilha, emendando o ADR-0034), intent `rastreamento-investimentos` e inventário de `docs/privacy` (arquivo transitório; lotes iguais aos manuais); revisar contra proposal.md.
 
 ## 5. Integração
 
