@@ -8,7 +8,7 @@
 ## 2. Upgrade transparente e fluxos de senha (TDD)
 
 - [x] 2.1 Escrever testes de `AuthenticationService` e de API para cadastro Argon2id, login com BCrypt legado que regrava Argon2id, login seguinte sem rehash, upgrade no login com MFA e falha de login sem rehash; verificar a falha inicial
-- [x] 2.2 Implementar o upgrade no login e o método de domínio que substitui só o hash; verificar que os testes do 2.1 passam
+- [x] 2.2 Implementar o upgrade no login com `UPDATE` condicional no repositório, sem mutar a entidade gerenciada; verificar que os testes do 2.1 passam
 - [x] 2.3 Cobrir redefinição/definição de senha gravando Argon2id e `matches` de MFA, encerramento de conta e login methods com BCrypt legado e Argon2id; verificar os testes verdes
 
 ## 3. Governança
@@ -19,3 +19,8 @@
 ## 4. Verificação
 
 - [x] 4.1 Rodar `cd backend && ./gradlew check` (JaCoCo ADR-0030 e Modulith) e registrar o resultado
+
+## 5. Correção de review: CAS no upgrade
+
+- [x] 5.1 Trocar `replacePasswordHash` + `save` por `UPDATE` condicional; cobrir zero linhas quando o hash mudou ou a conta não está `ACTIVE`
+- [x] 5.2 Restringir Argon2id a `v=19` e completar os testes pedidos no review

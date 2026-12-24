@@ -59,38 +59,39 @@ class UserAccountTest {
     }
 
     @Test
-    void replacingThePasswordHashKeepsTheOriginalChangeInstant() {
+    void changingThePasswordUpdatesTheHashAndMarksTheEmailVerified() {
         Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
-        Instant upgradedAt = registeredAt.plusSeconds(90);
+        Instant changedAt = registeredAt.plusSeconds(120);
         UserAccount account = UserAccount.register(
-                EmailAddress.from("pessoa@example.com"), "$2a$legacy", registeredAt);
+                EmailAddress.from("pessoa@example.com"), "$argon2id$old", registeredAt);
 
-        account.replacePasswordHash("$argon2id$upgraded", upgradedAt);
+        account.changePasswordAndVerifyEmail("$argon2id$new", changedAt);
 
-        assertThat(account.passwordCredential().passwordHash()).isEqualTo("$argon2id$upgraded");
-        assertThat(account.passwordCredential().passwordChangedAt()).isEqualTo(registeredAt);
-        assertThat(account.updatedAt()).isEqualTo(upgradedAt);
+        assertThat(account.passwordCredential().passwordHash()).isEqualTo("$argon2id$new");
+        assertThat(account.passwordCredential().passwordChangedAt()).isEqualTo(changedAt);
+        assertThat(account.emailVerifiedAt()).isEqualTo(changedAt);
     }
 
     @Test
-    void cannotReplaceThePasswordHashWhenTheAccountHasNoPassword() {
-        Instant registeredAt = Instant.parse("2026-09-05T12:00:00Z");
-        UserAccount account = UserAccount.registerWithProvider(
-                EmailAddress.from("pessoa@example.com"), registeredAt);
-
-        assertThatThrownBy(() -> account.replacePasswordHash("$argon2id$upgraded", registeredAt.plusSeconds(1)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("A conta não tem senha para atualizar");
-    }
-
-    @Test
-    void cannotReplaceThePasswordHashWithANullHash() {
+    void closingTheAccountClearsThePasswordCredential() {
         Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
         UserAccount account = UserAccount.register(
                 EmailAddress.from("pessoa@example.com"), "$argon2id$hash", registeredAt);
 
-        assertThatThrownBy(() -> account.replacePasswordHash(null, registeredAt.plusSeconds(1)))
-                .isInstanceOf(NullPointerException.class)
-                .hasMessage("Hash da senha é obrigatório");
+        account.closeAsDeleted(registeredAt.plusSeconds(30));
+
+        assertThat(account.hasPassword()).isFalse();
+        assertThat(account.status()).isEqualTo(UserStatus.DELETED);
+    }
+
+    @Test
+    void blockingTheAccountChangesTheStatus() {
+        Instant registeredAt = Instant.parse("2026-08-28T12:00:00Z");
+        UserAccount account = UserAccount.register(
+                EmailAddress.from("pessoa@example.com"), "$argon2id$hash", registeredAt);
+
+        account.block(registeredAt.plusSeconds(15));
+
+        assertThat(account.status()).isEqualTo(UserStatus.BLOCKED);
     }
 }

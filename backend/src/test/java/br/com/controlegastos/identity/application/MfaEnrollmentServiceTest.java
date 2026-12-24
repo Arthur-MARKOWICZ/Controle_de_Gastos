@@ -31,6 +31,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class MfaEnrollmentServiceTest {
@@ -120,6 +121,21 @@ class MfaEnrollmentServiceTest {
         assertThatThrownBy(() -> service.start(user.id(), "errada", IP, false))
                 .isInstanceOf(InvalidPasswordConfirmationException.class);
         verify(attempts).recordMfaSetupFailure(IP);
+        verify(credentials, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("senha errada com hash BCrypt legado recusa o início do MFA")
+    void senhaErradaComHashBcryptLegadoFalha() {
+        String bcryptHash = new BCryptPasswordEncoder(12).encode(PASSWORD);
+        UserAccount legacy = UserAccount.register(EmailAddress.from("mfa-legado@example.com"), bcryptHash, NOW);
+        when(users.findById(legacy.id())).thenReturn(Optional.of(legacy));
+        MfaEnrollmentService realEncoderService = new MfaEnrollmentService(
+                users, credentials, recoveryCodes, cipher, totp, sessions, attempts,
+                new IdentityPasswordEncoder(), Clock.fixed(NOW, ZoneOffset.UTC), PENDING);
+
+        assertThatThrownBy(() -> realEncoderService.start(legacy.id(), "senha totalmente errada", IP, false))
+                .isInstanceOf(InvalidPasswordConfirmationException.class);
         verify(credentials, never()).save(any());
     }
 

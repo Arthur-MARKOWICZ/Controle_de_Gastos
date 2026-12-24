@@ -56,10 +56,13 @@ responder de forma genérica.
 ### Requirement: Upgrade legacy hashes on successful password login
 Quando o login por e-mail e senha for bem-sucedido e o hash atual precisar de
 atualização, o sistema SHALL gravar um novo hash Argon2id na mesma operação,
-sem impedir o login. Hash já em Argon2id com os parâmetros atuais MUST NOT
-ser regravado. Login com senha incorreta MUST NOT alterar o hash. Se o login
-exigir MFA, o upgrade MUST ocorrer depois da senha conferir e antes do
-desafio.
+sem impedir o login. A gravação MUST ser um `UPDATE` condicional que altere
+somente `password_hash` e `updated_at` quando o hash anterior ainda for o
+mesmo e a conta continuar `ACTIVE`. Se zero linhas forem afetadas, o sistema
+MUST NOT sobrescrever o registro. Hash já em Argon2id com os parâmetros
+atuais MUST NOT ser regravado. Login com senha incorreta MUST NOT alterar o
+hash. Se o login exigir MFA, o upgrade MUST ocorrer depois da senha conferir
+e antes do desafio.
 
 #### Scenario: Login legado migra o hash
 - **GIVEN** uma conta ativa com hash BCrypt legado
@@ -83,3 +86,15 @@ desafio.
 - **WHEN** o login usa senha incorreta
 - **THEN** a API responde credenciais inválidas
 - **AND** o hash persistido continua BCrypt
+
+#### Scenario: Upgrade condicional não sobrescreve hash já alterado
+- **GIVEN** uma conta cujo `password_hash` mudou depois da leitura do login
+- **WHEN** o upgrade condicional tenta gravar o hash Argon2id antigo
+- **THEN** zero linhas são afetadas
+- **AND** o hash persistido permanece o da alteração concorrente
+
+#### Scenario: Upgrade condicional não reabre conta excluída
+- **GIVEN** uma conta que deixou de estar `ACTIVE` durante o login
+- **WHEN** o upgrade condicional executa
+- **THEN** zero linhas são afetadas
+- **AND** o status e o hash da exclusão permanecem

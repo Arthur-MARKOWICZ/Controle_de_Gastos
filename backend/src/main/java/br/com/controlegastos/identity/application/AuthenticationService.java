@@ -141,8 +141,8 @@ public class AuthenticationService {
         if (!passwordEncoder.upgradeEncoding(currentHash)) {
             return;
         }
-        user.replacePasswordHash(passwordEncoder.encode(password), clock.instant());
-        users.save(user);
+        users.upgradePasswordHashIfUnchanged(
+                user.id(), currentHash, passwordEncoder.encode(password), clock.instant());
     }
 
     static void validatePassword(EmailAddress email, String password) {

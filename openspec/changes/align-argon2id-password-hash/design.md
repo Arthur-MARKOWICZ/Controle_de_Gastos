@@ -45,10 +45,15 @@ pelo tempo.
 
 - **Escolha:** em `AuthenticationService`, depois de senha correta e conta
   `ACTIVE`, se `upgradeEncoding` for verdadeiro, gravar o novo hash Argon2id
-  na mesma transação do login. O upgrade ocorre antes de emitir sessão ou
-  desafio MFA.
+  com `UPDATE` condicional no repositório: só `password_hash` e `updated_at`,
+  com `WHERE id = :id AND password_hash = :previousHash AND status = 'ACTIVE'`.
+  A entidade gerenciada não é mutada, para o dirty-checking não reescrever as
+  demais colunas. `@Modifying(flushAutomatically = true, clearAutomatically = false)`
+  evita interferir com `sessions.start(...)`. Zero linhas afetadas não
+  sobrescreve o registro. O upgrade ocorre antes de emitir sessão ou desafio MFA.
 - **Por quê:** a senha em claro só existe nesse ponto; o MFA não deve adiar a
-  migração.
+  migração. O compare-and-swap impede lost update contra redefinição de senha
+  ou exclusão LGPD concorrente.
 - Login com falha, conta inexistente ou bloqueada não regrava o hash.
 - `password_changed_at` permanece o da última troca real de senha.
 

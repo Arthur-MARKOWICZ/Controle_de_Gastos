@@ -20,6 +20,7 @@ class IdentityPasswordEncoderTest {
         String encoded = encoder.encode(PASSWORD);
 
         assertThat(encoded).startsWith("$argon2id$");
+        assertThat(encoded).contains("v=19");
         assertThat(encoded).contains("m=19456");
         assertThat(encoded).contains("t=2");
         assertThat(encoded).contains("p=1");
@@ -67,6 +68,17 @@ class IdentityPasswordEncoderTest {
 
         assertThat(encoder.matches(PASSWORD, outdated)).isTrue();
         assertThat(encoder.upgradeEncoding(outdated)).isTrue();
+    }
+
+    @Test
+    @DisplayName("hash Argon2id v=18 não corresponde aos parâmetros atuais")
+    void argon2Version18DoesNotMatchCurrentParameters() {
+        String current = encoder.encode(PASSWORD);
+        String version18 = current.replace("$v=19$", "$v=18$");
+
+        assertThat(version18).contains("$v=18$");
+        assertThat(encoder.matches(PASSWORD, version18)).isFalse();
+        assertThat(encoder.upgradeEncoding(version18)).isFalse();
     }
 
     @Test

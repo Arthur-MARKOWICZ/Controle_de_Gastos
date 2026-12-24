@@ -93,10 +93,12 @@ class PasswordHashMigrationIntegrationTest {
         String email = "legado-" + prefix.charAt(2) + "@example.com";
         register(email, PASSWORD);
         overwriteHash(email, withPrefix(LEGACY_BCRYPT.encode(PASSWORD), prefix));
+        Instant changedAtBefore = passwordChangedAt(email);
 
         login(email, PASSWORD);
 
         assertArgon2id(storedHash(email));
+        assertThat(passwordChangedAt(email)).isEqualTo(changedAtBefore);
         login(email, PASSWORD);
         String afterSecondLogin = storedHash(email);
         assertArgon2id(afterSecondLogin);
@@ -251,8 +253,8 @@ class PasswordHashMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("login methods não verifica senha, mas a conta autenticada segue válida após hash legado")
-    void loginAposHashLegadoMantemSessao() throws Exception {
+    @DisplayName("após login com hash legado, definir senha de novo responde conflito e o hash já é Argon2id")
+    void loginComHashLegadoMigraERecusaDefinirSenhaDuplicada() throws Exception {
         String email = "legado-sessao@example.com";
         register(email, PASSWORD);
         overwriteHash(email, withPrefix(LEGACY_BCRYPT.encode(PASSWORD), "$2b$"));
@@ -328,6 +330,13 @@ class PasswordHashMigrationIntegrationTest {
     private String storedHash(String email) {
         return jdbcTemplate.queryForObject(
                 "SELECT password_hash FROM user_account WHERE email_normalized = ?", String.class, email);
+    }
+
+    private Instant passwordChangedAt(String email) {
+        return jdbcTemplate.queryForObject(
+                "SELECT password_changed_at FROM user_account WHERE email_normalized = ?",
+                Instant.class,
+                email);
     }
 
     private static void assertArgon2id(String hash) {

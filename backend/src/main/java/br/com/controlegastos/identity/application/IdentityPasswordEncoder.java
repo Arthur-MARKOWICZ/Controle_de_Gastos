@@ -18,7 +18,7 @@ public final class IdentityPasswordEncoder implements PasswordEncoder {
     static final int ITERATIONS = 2;
 
     private static final Pattern LEGACY_BCRYPT = Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
-    private static final Pattern ARGON2ID = Pattern.compile("^\\$argon2id\\$v=\\d+\\$m=\\d+,t=\\d+,p=\\d+\\$.+");
+    private static final Pattern ARGON2ID = Pattern.compile("^\\$argon2id\\$v=19\\$m=\\d+,t=\\d+,p=\\d+\\$.+");
 
     private final Argon2PasswordEncoder argon2 = new Argon2PasswordEncoder(
             SALT_LENGTH, HASH_LENGTH, PARALLELISM, MEMORY_KIB, ITERATIONS);
