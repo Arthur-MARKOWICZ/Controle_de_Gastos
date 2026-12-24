@@ -1,4 +1,4 @@
-# ADR-0053: Verificação de e-mail da conta
+# ADR-0055: Verificação de e-mail da conta
 
 ## Status
 

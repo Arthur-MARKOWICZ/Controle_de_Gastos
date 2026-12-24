@@ -2,8 +2,8 @@
 
 ## 0. Verificação de e-mail
 
-- [ ] 0.1 Confirmar que `main` não tem mais versões Flyway duplicadas; verificar que o backend sobe em banco vazio
-- [x] 0.2 Escrever o ADR-0053 (verificação de e-mail); verificar que cobre sessão no confirm, prazo e contas existentes
+- [x] 0.1 Confirmar que `main` não tem mais versões Flyway duplicadas; verificar que o backend sobe em banco vazio
+- [x] 0.2 Escrever o ADR-0055 (verificação de e-mail); verificar que cobre sessão no confirm, prazo e contas existentes
 - [x] 0.3 TDD: tabela de tokens, emissão no cadastro, reenvio com limite, confirmação (dono, sem sessão 401, outra conta, expirado, usado, substituído, falha de envio); verificar com os testes de integração
 - [x] 0.4 TDD: login social grava a verificação só com e-mail confirmado (Google `email_verified`) e migração marca contas sociais existentes; verificar com testes
 - [x] 0.5 TDD: exclusão de conta e retenção cobrem os tokens; verificar com testes

@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Posse do e-mail (ADR-0053): link de uso único, confirmado com a sessão da própria conta. */
+/** Posse do e-mail (ADR-0055): link de uso único, confirmado com a sessão da própria conta. */
 @Service
 public class EmailVerificationService {
     private static final Logger LOG = LoggerFactory.getLogger(EmailVerificationService.class);

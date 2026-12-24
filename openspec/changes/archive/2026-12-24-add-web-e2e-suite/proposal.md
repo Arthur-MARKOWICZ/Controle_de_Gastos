@@ -38,7 +38,7 @@ Nenhuma. `quality/ci-verification` trata das verificações por módulo e não m
 - ADR-0030 (padrão de testes) ganha a camada E2E. 
 - Backend (`identity`): dois endpoints novos, migração Flyway, envio de e-mail; Google passa a ler `email_verified`.
 - Contrato OpenAPI e tipos gerados do MCP; Web.
-- ADR-0053 novo (contrato público de verificação); restringem: ADR-0005, ADR-0018 (e-mail), ADR-0020 (login social).
+- ADR-0055 novo (contrato público de verificação); restringem: ADR-0005, ADR-0018 (e-mail), ADR-0020 (login social).
 - Em produção o envio depende de `AUTH_PASSWORD_RESET_MAIL_ENABLED=true` e `AUTH_PUBLIC_APP_URL` em https.
 - **Pré-requisito:** a `main` tem duas migrações `V49`, o que impede o backend de subir; precisa estar corrigido antes da suíte.
 - Dependência da issue (exclusão de conta na UI) já está na `main`.

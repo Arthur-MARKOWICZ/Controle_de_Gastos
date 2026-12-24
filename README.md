@@ -134,7 +134,7 @@ porque serve HTTP. Ele não é configuração de produção.
 
 O cadastro por senha envia um link de confirmação de e-mail (24 horas, uso único),
 que só vale com a sessão da própria conta; o login funciona sem confirmar e o
-reenvio fica em `/conta/seguranca` ([ADR-0053](docs/decisions/0053-verificacao-de-email.md)).
+reenvio fica em `/conta/seguranca` ([ADR-0055](docs/decisions/0055-verificacao-de-email.md)).
 Uma recuperação de senha bem-sucedida também confirma o e-mail e revoga todas as
 sessões existentes. O envio exige `AUTH_PASSWORD_RESET_MAIL_ENABLED=true` e
 `AUTH_PUBLIC_APP_URL` em `https`. Não abra o cadastro ao público antes

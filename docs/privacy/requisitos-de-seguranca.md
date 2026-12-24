@@ -21,7 +21,7 @@
 - Privilégios administrativos separados das contas comuns.
 - Confirmação de e-mail por token aleatório de 256 bits, válido por 24 horas, de
   uso único, somente hash persistido; exige sessão da própria conta e o reenvio
-  é limitado por conta e por IP (ADR-0053).
+  é limitado por conta e por IP (ADR-0055).
 - Revogar tokens push ao sair e ao excluir a conta.
 - MFA por TOTP opcional e configurável pelo titular, com QR Code e chave
   manual gerados no backend; segredo cifrado com AES-256-GCM e nunca exposto

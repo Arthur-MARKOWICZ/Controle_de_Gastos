@@ -30,7 +30,7 @@ Ver proposal.md. Restrições observadas no código:
 8. **ADR-0030** ganha uma seção sobre a camada E2E (não conta para cobertura; a regra de 7 testes por unidade não se aplica a jornadas). Não precisa de ADR novo: não há módulo nem contrato público novo.
 
 9. **Verificação de e-mail no `identity`, copiando a redefinição de senha:** tabela própria de tokens (hash, 24 h), envio após o commit, token no fragmento da URL, mesmo interruptor `mail-enabled` e mesma exigência de https. O remetente existente ganha um método; sem interface nova. Alternativa: reusar a tabela de reset com uma coluna de finalidade — um erro ali permitiria trocar senha com link de confirmação.
-10. **Endpoints:** `POST /api/v1/auth/email-verification` (reenvio) e `POST /api/v1/auth/email-verification/confirm`, ambos autenticados. Exigir sessão no confirm impede que alguém cadastre o e-mail de outra pessoa e seja verificado pelo clique dela. ADR-0053 registra.
+10. **Endpoints:** `POST /api/v1/auth/email-verification` (reenvio) e `POST /api/v1/auth/email-verification/confirm`, ambos autenticados. Exigir sessão no confirm impede que alguém cadastre o e-mail de outra pessoa e seja verificado pelo clique dela. ADR-0055 registra.
 11. **Web:** rota `/verificar-email` que guarda o token em `sessionStorage` até o login; o aviso fica na tela de segurança e usa o `emailVerified` que a API já devolve.
 12. **Migração:** cria a tabela e marca `email_verified_at` de contas sem senha cujo `provider_email` é igual ao e-mail da conta. Exclusão de conta e retenção tratam os tokens como os de reset.
 
