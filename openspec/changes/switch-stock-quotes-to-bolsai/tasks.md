@@ -1,0 +1,4 @@
+- [x] Testes do adaptador e do limite
+- [x] Adaptador, seleção por credencial e horário
+- [x] ADR-0051, deploy e inventário de dados
+- [ ] Cadastrar o secret `INVESTMENTS_QUOTES_BOLSAI_KEY` e sincronizar o ambiente

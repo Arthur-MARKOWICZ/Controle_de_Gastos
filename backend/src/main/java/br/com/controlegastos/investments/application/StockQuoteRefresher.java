@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Atualiza a última cotação válida dos tickers que têm lote, uma vez por dia útil após o
- * fechamento (ADR-0034 e ADR-0035).
+ * fechamento (ADR-0034, ADR-0035 e ADR-0051).
  * Um ticker por vez e nunca duas rodadas juntas: o plano gratuito aceita uma
  * requisição simultânea. Os logs levam só contagens e códigos, nunca ticker com preço.
  */
@@ -35,7 +35,7 @@ public class StockQuoteRefresher {
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     public StockQuoteRefresher(StockQuoteRepository quotes, QuoteProvider provider, Clock clock,
-                               @Value("${app.investments.quotes.max-tickers:45}") int maxTickers) {
+                               @Value("${app.investments.quotes.max-tickers:0}") int maxTickers) {
         this.quotes = quotes;
         this.provider = provider;
         this.clock = clock;
@@ -47,7 +47,7 @@ public class StockQuoteRefresher {
         if (!provider.isConfigured()) LOG.info("quote_refresh disabled reason=no_token");
     }
 
-    /** Rodada única do dia útil, após o fechamento: todos os tickers com lote. */
+    /** Rodada única na manhã seguinte ao pregão: todos os tickers com lote. */
     @Scheduled(cron = "${app.investments.quotes.close-cron}", zone = ZONE)
     public void refreshAtClose() {
         if (!provider.isConfigured()) return;
@@ -67,10 +67,11 @@ public class StockQuoteRefresher {
     private void refresh() {
         int orphans = quotes.deleteOrphans();
         List<String> held = quotes.findHeldTickers();
-        if (held.size() > maxTickers) {
-            LOG.warn("quote_budget_exceeded tickers={} limit={}", held.size(), maxTickers);
+        int limit = maxTickers > 0 ? maxTickers : provider.dailyTickerLimit();
+        if (held.size() > limit) {
+            LOG.warn("quote_budget_exceeded tickers={} limit={}", held.size(), limit);
         }
-        List<String> tickers = held.subList(0, Math.min(held.size(), maxTickers));
+        List<String> tickers = held.subList(0, Math.min(held.size(), limit));
         int updated = 0;
         int notFound = 0;
         int failed = 0;
