@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useOptionalModules } from "../../hooks/optional-modules";
 import type { OptionalModulePreferencesDTO } from "../../lib/api";
 import { Button } from "../ui/Button";
@@ -19,10 +19,13 @@ export function OptionalModulesSection() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [draft, setDraft] = useState<OptionalModulePreferencesDTO | null>(null);
+  const busyRef = useRef(false);
   const current = draft ?? modules;
 
   async function toggle(key: keyof OptionalModulePreferencesDTO, checked: boolean) {
+    if (busyRef.current) return;
     const next = { ...current, [key]: checked };
+    busyRef.current = true;
     setDraft(next);
     setBusy(true);
     setSaveError(null);
@@ -35,6 +38,7 @@ export function OptionalModulesSection() {
       setDraft(null);
       setSaveError("Não foi possível salvar os módulos. Tente novamente.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

@@ -5,6 +5,7 @@ import { HiddenModuleNotice } from "./HiddenModuleNotice";
 const state = vi.hoisted(() => ({
   modules: { carteira: false, business: false, agents: false },
   loading: false,
+  error: null as string | null,
   save: vi.fn(),
 }));
 
@@ -16,12 +17,19 @@ afterEach(() => {
   cleanup();
   state.modules = { carteira: false, business: false, agents: false };
   state.loading = false;
+  state.error = null;
   state.save.mockReset();
 });
 
 describe("HiddenModuleNotice", () => {
   it("não aparece enquanto carrega", () => {
     state.loading = true;
+    const { container } = render(<HiddenModuleNotice module="carteira" />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("não aparece quando o carregamento das preferências falhou", () => {
+    state.error = "Não foi possível carregar os módulos.";
     const { container } = render(<HiddenModuleNotice module="carteira" />);
     expect(container.textContent).toBe("");
   });
@@ -58,6 +66,7 @@ describe("HiddenModuleNotice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mostrar no menu" }));
     await waitFor(() => expect(state.save).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Mostrar no menu" })).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toMatch(/Não foi possível atualizar o menu/);
   });
 
   it("usa o tom informativo", () => {

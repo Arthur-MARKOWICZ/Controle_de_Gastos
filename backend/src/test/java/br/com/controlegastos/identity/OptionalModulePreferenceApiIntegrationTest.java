@@ -8,9 +8,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
+import br.com.controlegastos.identity.infrastructure.OptionalModulePreferenceRepository;
 import br.com.controlegastos.support.FixedClockTestConfiguration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +63,7 @@ class OptionalModulePreferenceApiIntegrationTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired AuthAttemptRepository authAttempts;
     @Autowired JdbcTemplate jdbc;
+    @Autowired OptionalModulePreferenceRepository preferences;
 
     @BeforeEach
     void resetRateLimits() {
@@ -146,6 +154,61 @@ class OptionalModulePreferenceApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carteira\":null,\"business\":false,\"agents\":false}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("PUT repetido permanece idempotente e mantém uma única linha")
+    void repeatedPutIsIdempotent() throws Exception {
+        String token = token("modulos-repete@example.com");
+
+        save(token, true, false, true).andExpect(status().isOk());
+        save(token, true, false, true).andExpect(status().isOk())
+                .andExpect(jsonPath("$.carteira").value(true))
+                .andExpect(jsonPath("$.agents").value(true));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM optional_module_preference p JOIN user_account u ON u.id = p.user_id WHERE u.email_normalized = ?",
+                Integer.class, "modulos-repete@example.com")).isEqualTo(1);
+        mockMvc.perform(get(PREFERENCES).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.carteira").value(true))
+                .andExpect(jsonPath("$.business").value(false))
+                .andExpect(jsonPath("$.agents").value(true));
+    }
+
+    @Test
+    @DisplayName("PUTs concorrentes não duplicam a linha e deixam as três flags consistentes")
+    void concurrentPutsKeepASingleConsistentRow() throws Exception {
+        String token = token("modulos-concorre@example.com");
+        UUID userId = jdbc.queryForObject(
+                "SELECT id FROM user_account WHERE email_normalized = ?", UUID.class, "modulos-concorre@example.com");
+        ExecutorService pool = Executors.newFixedThreadPool(6);
+        try {
+            List<Callable<Void>> tasks = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                boolean carteira = i % 2 == 0;
+                tasks.add(() -> {
+                    preferences.upsert(userId, carteira, !carteira, carteira, java.time.Instant.parse("2026-12-25T12:00:00Z"));
+                    return null;
+                });
+            }
+            for (Future<Void> future : pool.invokeAll(tasks)) {
+                future.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM optional_module_preference p JOIN user_account u ON u.id = p.user_id WHERE u.email_normalized = ?",
+                Integer.class, "modulos-concorre@example.com")).isEqualTo(1);
+        MvcResult result = mockMvc.perform(get(PREFERENCES).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        boolean carteira = objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("carteira").asBoolean();
+        boolean business = objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("business").asBoolean();
+        boolean agents = objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("agents").asBoolean();
+        assertThat(business).isEqualTo(!carteira);
+        assertThat(agents).isEqualTo(carteira);
     }
 
     @Test

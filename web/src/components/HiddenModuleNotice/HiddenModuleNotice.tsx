@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useOptionalModules } from "../../hooks/optional-modules";
 import { Button } from "../ui/Button";
@@ -15,28 +16,39 @@ const COPY: Record<ModuleKey, string> = {
 };
 
 export function HiddenModuleNotice({ module }: { module: ModuleKey }) {
-  const { modules, loading, save } = useOptionalModules();
-  if (loading || modules[module]) return null;
+  const { modules, loading, error, save } = useOptionalModules();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  if (loading || error || modules[module]) return null;
 
   async function showInMenu() {
+    setSaving(true);
+    setSaveError(false);
     try {
       await save({ ...modules, [module]: true });
     } catch {
-      // O aviso permanece para a pessoa tentar de novo.
+      setSaveError(true);
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <Notice tone="info">
-      <div className={styles.row}>
-        <span>{COPY[module]}</span>
-        <span className={styles.actions}>
-          <Button variant="secondary" onClick={() => void showInMenu()}>Mostrar no menu</Button>
-          {module === "carteira" && (
-            <Link className={styles.back} href="/">Voltar para Orçamento</Link>
-          )}
-        </span>
-      </div>
-    </Notice>
+    <>
+      <Notice tone="info">
+        <div className={styles.row}>
+          <span>{COPY[module]}</span>
+          <span className={styles.actions}>
+            <Button variant="secondary" busy={saving} onClick={() => void showInMenu()}>Mostrar no menu</Button>
+            {module === "carteira" && (
+              <Link className={styles.back} href="/">Voltar para Orçamento</Link>
+            )}
+          </span>
+        </div>
+      </Notice>
+      {saveError && (
+        <Notice tone="danger">Não foi possível atualizar o menu. Tente novamente.</Notice>
+      )}
+    </>
   );
 }

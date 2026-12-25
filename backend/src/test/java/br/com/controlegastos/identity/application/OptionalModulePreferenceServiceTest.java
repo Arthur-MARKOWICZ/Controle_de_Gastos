@@ -2,6 +2,7 @@ package br.com.controlegastos.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,7 +30,6 @@ class OptionalModulePreferenceServiceTest {
 
     OptionalModulePreferenceServiceTest() {
         when(authentication.currentUserId()).thenReturn(userId);
-        when(preferences.save(any(OptionalModulePreference.class))).thenAnswer(i -> i.getArgument(0));
     }
 
     @Test
@@ -41,23 +41,20 @@ class OptionalModulePreferenceServiceTest {
         assertThat(view.carteira()).isFalse();
         assertThat(view.business()).isFalse();
         assertThat(view.agents()).isFalse();
-        verify(preferences, never()).save(any());
+        verify(preferences, never()).upsert(any(), anyBoolean(), anyBoolean(), anyBoolean(), any());
     }
 
     @Test
     void firstSaveCreatesAndSecondReplaces() {
-        when(preferences.findById(userId)).thenReturn(Optional.empty());
         assertThat(service.save(true, false, false).carteira()).isTrue();
-
-        OptionalModulePreference existing = OptionalModulePreference.defaults(userId, NOW);
-        existing.replace(true, false, false, NOW);
-        when(preferences.findById(userId)).thenReturn(Optional.of(existing));
 
         OptionalModulePreferenceService.PreferenceView view = service.save(false, true, true);
 
         assertThat(view.carteira()).isFalse();
         assertThat(view.business()).isTrue();
         assertThat(view.agents()).isTrue();
+        verify(preferences).upsert(userId, true, false, false, NOW);
+        verify(preferences).upsert(userId, false, true, true, NOW);
     }
 
     @Test
@@ -75,21 +72,18 @@ class OptionalModulePreferenceServiceTest {
 
     @Test
     void saveUsesAuthenticatedUserOnly() {
-        when(preferences.findById(userId)).thenReturn(Optional.empty());
-
         service.save(false, false, true);
 
-        verify(preferences).findById(userId);
+        verify(preferences).upsert(userId, false, false, true, NOW);
         verify(authentication).currentUserId();
     }
 
     @Test
     void hidingDoesNotRequireExistingModules() {
-        when(preferences.findById(userId)).thenReturn(Optional.empty());
-
         OptionalModulePreferenceService.PreferenceView view = service.save(false, false, false);
 
         assertThat(view).isEqualTo(OptionalModulePreferenceService.PreferenceView.hidden());
+        verify(preferences).upsert(userId, false, false, false, NOW);
     }
 
     @Test
@@ -99,15 +93,13 @@ class OptionalModulePreferenceServiceTest {
 
         service.current();
 
-        verify(preferences, never()).save(any());
+        verify(preferences, never()).upsert(any(), anyBoolean(), anyBoolean(), anyBoolean(), any());
     }
 
     @Test
     void savePersistsThroughRepository() {
-        when(preferences.findById(userId)).thenReturn(Optional.empty());
-
         service.save(true, true, true);
 
-        verify(preferences).save(any(OptionalModulePreference.class));
+        verify(preferences).upsert(userId, true, true, true, NOW);
     }
 }

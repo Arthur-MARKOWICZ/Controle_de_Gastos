@@ -37,12 +37,8 @@ public class OptionalModulePreferenceService {
     public PreferenceView save(boolean carteira, boolean business, boolean agents) {
         UUID userId = authentication.currentUserId();
         Instant now = clock.instant();
-        OptionalModulePreference preference = preferences.findById(userId).orElse(null);
-        if (preference == null) {
-            preference = OptionalModulePreference.defaults(userId, now);
-        }
-        preference.replace(carteira, business, agents, now);
-        return PreferenceView.of(preferences.save(preference));
+        preferences.upsert(userId, carteira, business, agents, now);
+        return new PreferenceView(carteira, business, agents);
     }
 
     public record PreferenceView(boolean carteira, boolean business, boolean agents) {

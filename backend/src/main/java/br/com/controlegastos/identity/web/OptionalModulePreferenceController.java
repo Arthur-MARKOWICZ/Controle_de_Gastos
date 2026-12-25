@@ -20,25 +20,28 @@ class OptionalModulePreferenceController {
     }
 
     @GetMapping
-    PreferencesResponse read() {
-        return PreferencesResponse.from(preferences.current());
+    OptionalModulePreferencesResponse readOptionalModulePreferences() {
+        return OptionalModulePreferencesResponse.from(preferences.current());
     }
 
     @PutMapping
-    PreferencesResponse save(@Valid @RequestBody PreferencesRequest request) {
-        return PreferencesResponse.from(preferences.save(request.carteira(), request.business(), request.agents()));
+    OptionalModulePreferencesResponse saveOptionalModulePreferences(
+            @Valid @RequestBody OptionalModulePreferencesRequest request
+    ) {
+        return OptionalModulePreferencesResponse.from(
+                preferences.save(request.carteira(), request.business(), request.agents()));
     }
 
-    record PreferencesRequest(
+    record OptionalModulePreferencesRequest(
             @NotNull Boolean carteira,
             @NotNull Boolean business,
             @NotNull Boolean agents
     ) {
     }
 
-    record PreferencesResponse(boolean carteira, boolean business, boolean agents) {
-        static PreferencesResponse from(OptionalModulePreferenceService.PreferenceView view) {
-            return new PreferencesResponse(view.carteira(), view.business(), view.agents());
+    record OptionalModulePreferencesResponse(boolean carteira, boolean business, boolean agents) {
+        static OptionalModulePreferencesResponse from(OptionalModulePreferenceService.PreferenceView view) {
+            return new OptionalModulePreferencesResponse(view.carteira(), view.business(), view.agents());
         }
     }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/auth-context";
 import { createApiClient, type OptionalModulePreferencesDTO } from "../lib/api";
 
@@ -32,13 +32,16 @@ export function OptionalModulesProvider({ children }: { children: React.ReactNod
   const [modules, setModules] = useState<OptionalModulePreferencesDTO>(HIDDEN_MODULES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   const load = useCallback(() => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     void Promise.resolve()
       .then(() => api.getOptionalModulePreferences())
       .then((loaded) => {
+        if (id !== requestId.current) return;
         setModules({
           carteira: Boolean(loaded.carteira),
           business: Boolean(loaded.business),
@@ -46,15 +49,22 @@ export function OptionalModulesProvider({ children }: { children: React.ReactNod
         });
       })
       .catch(() => {
+        if (id !== requestId.current) return;
         setModules(HIDDEN_MODULES);
         setError("Não foi possível carregar os módulos.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (id !== requestId.current) return;
+        setLoading(false);
+      });
   }, [api]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      requestId.current += 1;
+      window.clearTimeout(timer);
+    };
   }, [load]);
 
   const save = useCallback(async (next: OptionalModulePreferencesDTO) => {

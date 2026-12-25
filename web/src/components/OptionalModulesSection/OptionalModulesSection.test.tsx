@@ -70,4 +70,19 @@ describe("OptionalModulesSection", () => {
     render(<OptionalModulesSection />);
     screen.getAllByRole("checkbox").forEach((box) => expect(box.getAttribute("type")).toBe("checkbox"));
   });
+
+  it("ignora clique concorrente enquanto o fieldset está ocupado e preserva o foco", async () => {
+    let release: (value: { carteira: boolean; business: boolean; agents: boolean }) => void = () => undefined;
+    state.save.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    render(<OptionalModulesSection />);
+    const carteira = screen.getByRole("checkbox", { name: /Carteira/ });
+    carteira.focus();
+    fireEvent.click(carteira);
+    expect(screen.getByRole("group").getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Negócio/ }));
+    expect(state.save).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(carteira);
+    release({ carteira: true, business: false, agents: false });
+    await waitFor(() => expect(screen.getByRole("group").getAttribute("aria-busy")).toBeNull());
+  });
 });
