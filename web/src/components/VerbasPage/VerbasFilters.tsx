@@ -13,6 +13,9 @@ type Props = {
   onQuery: (q: string) => void;
   sort: SortKey;
   onSort: (s: SortKey) => void;
+  sharedOnly: boolean;
+  onSharedOnly: (value: boolean) => void;
+  sharedCount: number;
 };
 
 const TABS: { key: PurposeFilter; label: string }[] = [
@@ -21,7 +24,9 @@ const TABS: { key: PurposeFilter; label: string }[] = [
   { key: "FIXED", label: "Compromisso fixo" },
 ];
 
-export function VerbasFilters({ active, onChangePurpose, counts, query, onQuery, sort, onSort }: Props) {
+export function VerbasFilters({
+  active, onChangePurpose, counts, query, onQuery, sort, onSort, sharedOnly, onSharedOnly, sharedCount,
+}: Props) {
   return (
     <div className={styles.filtersBar} role="toolbar" aria-label="Filtros de verbas">
       <div className={styles.tabs} role="tablist" aria-label="Filtrar por natureza">
@@ -38,6 +43,15 @@ export function VerbasFilters({ active, onChangePurpose, counts, query, onQuery,
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        className={styles.sharedToggle}
+        aria-pressed={sharedOnly}
+        onClick={() => onSharedOnly(!sharedOnly)}
+      >
+        Compartilhadas ({sharedCount})
+      </button>
 
       <div className={styles.searchBox}>
         <label htmlFor="verbas-q">Buscar</label>

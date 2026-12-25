@@ -203,6 +203,7 @@ export type BillDTO = {
 
 /** Anotação livre da pessoa; `updatedAt` é nulo enquanto ela nunca gravou. */
 export type UserNoteDTO = { text: string; updatedAt: string | null };
+export type OptionalModulePreferencesDTO = { carteira: boolean; business: boolean; agents: boolean };
 
 export type WebPushSubscriptionDTO = { endpoint: string; keys: { p256dh: string; auth: string } };
 
@@ -1204,6 +1205,18 @@ export function createApiClient(authClient: AuthClient) {
           body: JSON.stringify({ envelopeId, description }),
         })
         .then(handleResponse<void>);
+    },
+    getOptionalModulePreferences(): Promise<OptionalModulePreferencesDTO> {
+      return authClient.request("/api/v1/users/me/preferences").then(handleResponse<OptionalModulePreferencesDTO>);
+    },
+    updateOptionalModulePreferences(body: OptionalModulePreferencesDTO): Promise<OptionalModulePreferencesDTO> {
+      return authClient
+        .request("/api/v1/users/me/preferences", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+        .then(handleResponse<OptionalModulePreferencesDTO>);
     },
     getUserNote(): Promise<UserNoteDTO> {
       return authClient.request("/api/v1/users/me/note").then(handleResponse<UserNoteDTO>);

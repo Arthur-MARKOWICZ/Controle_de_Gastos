@@ -22,7 +22,7 @@ valem se não contradisserem o que está aqui.
 | Eixo | Escolha | Código interno |
 |---|---|---|
 | Identidade | Suíço Preciso + Carimbo & Tinta + Newsreader/DM Sans/IBM Plex Mono + monograma V | `design-swiss` |
-| Navegação | Sidebar tonal agrupada (~8 rotas), não hub de 5 destinos | `design-5a` |
+| Navegação | Sidebar tonal agrupada com 8 destinos padrão; Carteira, Negócio e Agentes de IA são módulos opcionais ocultos por padrão | `design-5a` |
 | Cards / Visão geral | Híbrido: layout operacional UX 3A + anel radial Design 6D | `ux-3a-6d` |
 | Backlog UX aceito | Histórico cronológico · formulários contextuais · toast+undo+menu ARIA | `5A`, `4A`, `6A` |
 
@@ -103,18 +103,16 @@ como ícone estrutural.
 - Sidebar tonal que **acompanha** o tema (não bloco preto fixo no claro).
 - Agrupamento por domínio no modo Orçamento:
   - **Dia a dia:** Visão geral, Verbas, Histórico
-  - **Planejamento:** Metas, Gastos anuais, Negócio (perfil MEI/autônomo, ADR-0049), Relatórios
-  - **Conta:** Configurações
-- **Patrimônio:** Carteira (pode viver no seletor de área do ADR-0034).
+  - **Planejamento:** Metas, Gastos anuais, Assinaturas, Relatórios; **Negócio** só com o módulo ativo
+  - **Conta:** Configurações; **Agentes de IA** só com o módulo ativo
+- Os 8 destinos padrão (Visão geral, Verbas, Histórico, Metas, Gastos anuais, Assinaturas, Relatórios, Configurações) aparecem para todos. Carteira, Negócio e Agentes de IA começam ocultos e ligam em Configurações; ocultar não apaga dados; o endereço direto continua válido.
+- **Patrimônio:** Carteira no seletor de área do ADR-0034, visível só com o módulo Carteira ativo ou na rota `/carteira`.
 - Manter rotas próprias (`/metas`, `/gastos-anuais`, …). **Não** colapsar em
-  hub de 5 itens com sub-abas.
+  hub de 5 itens com sub-abas no desktop.
 - CTA global **+ Registrar gasto** / `N` · `Ctrl+N` no shell de orçamento
   (já alinhado ao fluxo UX 2A).
 
-Mobile: aproximar a mesma hierarquia (não promover Metas como 3ª aba global se
-isso contradisser o agrupamento); Desktop Tauri pode permanecer num corte
-menor de rotas se o ADR-0029 assim definir — documentar o corte, não inventar
-hub visual diferente.
+Mobile (`<= 64rem`): barra inferior com 5 slots no modo Orçamento — Visão geral, Verbas, Histórico, Metas e **Mais** (Planejamento e Conta no bottom sheet). Sem rolagem horizontal. No modo Patrimônio a barra não usa **Mais**. Desktop Tauri pode permanecer num corte menor de rotas se o ADR-0029 assim definir — documentar o corte, não inventar hub visual diferente.
 
 ---
 

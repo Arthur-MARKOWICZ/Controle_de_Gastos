@@ -17,6 +17,7 @@ import {
 import { formatDateLabel, formatQuoteDate, todaySaoPaulo } from "../../lib/dates";
 import { formatBRL, formatBRLInputMask, isValidBRL } from "../../lib/money";
 import { AppShell } from "../AppShell/AppShell";
+import { HiddenModuleNotice } from "../HiddenModuleNotice/HiddenModuleNotice";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Dialog } from "../ui/Dialog";
@@ -463,6 +464,7 @@ export function CarteiraPage({ email, onLogout }: Props) {
   return (
     <AppShell current="carteira" email={email} onLogout={onLogout}>
       <div className={styles.page}>
+        <HiddenModuleNotice module="carteira" />
         <PageHeader
           eyebrow="Patrimônio próprio"
           title="Carteira"

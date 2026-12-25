@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "../../auth/auth-context";
 import {
   ApiError,
@@ -116,9 +117,10 @@ export function SubscriptionsPage({ email, onLogout }: { email: string; onLogout
               <h2 id="subscriptions-list">Suas assinaturas</h2>
             </div>
             {data.list.items.length === 0 ? (
-              <p className={base.emptyState} role="status">
-                Nenhuma assinatura ainda. Para ela aparecer aqui, cadastre uma recorrência de despesa em uma verba.
-              </p>
+              <div className={base.emptyState} role="status">
+                <p>Nenhuma assinatura ainda. Para ela aparecer aqui, cadastre uma recorrência de despesa em uma verba.</p>
+                <Link className={styles.envelopesLink} href="/verbas">Ir para Verbas</Link>
+              </div>
             ) : (
               <ul className={styles.list}>
                 {data.list.items.map((item) => (

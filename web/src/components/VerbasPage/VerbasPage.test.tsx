@@ -262,9 +262,24 @@ vi.mock("../../hooks/useBusinessProfile", () => ({
   useBusinessProfile: () => ({ profile: businessState.profile, loading: false }),
 }));
 
+const modulesState = vi.hoisted(() => ({
+  modules: { carteira: false, business: false, agents: false },
+}));
+
+vi.mock("../../hooks/optional-modules", () => ({
+  useOptionalModules: () => ({
+    modules: modulesState.modules,
+    loading: false,
+    error: null,
+    refresh: vi.fn(),
+    save: vi.fn(),
+  }),
+}));
+
 describe("VerbasPage: filtro Pessoal/Negócio", () => {
   afterEach(() => {
     businessState.profile = null;
+    modulesState.modules = { carteira: false, business: false, agents: false };
   });
 
   it("sem perfil não há filtro", () => {
@@ -275,6 +290,7 @@ describe("VerbasPage: filtro Pessoal/Negócio", () => {
 
   it("com perfil filtra as verbas pelo contexto", () => {
     businessState.profile = { type: "MEI", budgetMode: "SEPARATE" };
+    modulesState.modules = { carteira: false, business: true, agents: false };
     ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
       ...e, context: e.id === "1" ? "BUSINESS" : "PERSONAL",
     }));
@@ -301,6 +317,34 @@ describe("VerbasPage: totais seguem o modo do dono", () => {
     const limit = screen.getByRole("region", { name: /Limite de gasto/ });
     // Só "Lazer" (300,00) entra; "Combustível" (400,00) continua listada.
     expect(limit.textContent).toMatch(/de R\$\s*300,00 · 2 verbas/);
+    expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
+  });
+});
+
+describe("VerbasPage: compartilhadas e glossário", () => {
+  it("abre o glossário pelo cabeçalho", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Ver glossário de verbas" }));
+    expect(screen.getByRole("dialog", { name: "Glossário de verbas" })).toBeDefined();
+  });
+
+  it("empty state educativo quando não há verba compartilhada", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhadas (0)" }));
+    expect(screen.getByText("Nenhuma verba compartilhada neste mês.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas as verbas" }));
+    expect(screen.queryByText("Nenhuma verba compartilhada neste mês.")).toBeNull();
+  });
+
+  it("combina compartilhadas com a busca e oferece limpar filtros", () => {
+    ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
+      ...e, shared: e.id === "1",
+    }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhadas (1)" }));
+    fireEvent.change(screen.getByLabelText("Buscar verba por nome"), { target: { value: "aluguel" } });
+    expect(screen.getByText("Nenhuma verba compartilhada corresponde aos filtros atuais.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
   });
 });

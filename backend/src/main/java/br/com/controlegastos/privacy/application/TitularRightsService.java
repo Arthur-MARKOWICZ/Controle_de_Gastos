@@ -60,6 +60,7 @@ public class TitularRightsService {
         if (note != null) {
             payload.put("userNote", note);
         }
+        payload.put("optionalModulePreferences", exportOptionalModulePreferences(userId));
         return payload;
     }
 
@@ -105,6 +106,7 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM user_note WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM optional_module_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM pending_expense WHERE requester_id = ?", userId);
         jdbc.update("DELETE FROM envelope_participant WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM income_revision WHERE owner_id = ?", userId);
@@ -476,6 +478,28 @@ public class TitularRightsService {
                 },
                 userId);
         return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    /** Sem linha, os três módulos opcionais estão desligados. */
+    private Map<String, Object> exportOptionalModulePreferences(UUID userId) {
+        List<Map<String, Object>> rows = jdbc.query(
+                "SELECT carteira, business, agents FROM optional_module_preference WHERE user_id = ?",
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("carteira", rs.getBoolean("carteira"));
+                    row.put("business", rs.getBoolean("business"));
+                    row.put("agents", rs.getBoolean("agents"));
+                    return row;
+                },
+                userId);
+        if (rows.isEmpty()) {
+            Map<String, Object> defaults = new LinkedHashMap<>();
+            defaults.put("carteira", false);
+            defaults.put("business", false);
+            defaults.put("agents", false);
+            return defaults;
+        }
+        return rows.getFirst();
     }
 
     /** Endpoint e datas; as chaves p256dh/auth ficam fora (ADR-0033). */

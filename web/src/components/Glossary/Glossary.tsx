@@ -23,6 +23,11 @@ const CORE_TERMS = [
     description:
       "Na meta de aporte, descarta o pendente acumulado e volta a contar a partir do mês atual. Os lançamentos anteriores são mantidos.",
   },
+  {
+    term: "Acerto de contas",
+    description:
+      "Resumo de quem pagou a mais ou a menos em uma verba compartilhada, mostrando o valor exato que uma pessoa precisa transferir para outra para zerar a diferença.",
+  },
 ] as const;
 
 const ENTRIES = [

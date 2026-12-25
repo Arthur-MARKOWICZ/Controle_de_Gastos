@@ -10,6 +10,10 @@ vi.mock("../NotificationSettings/NotificationSettingsSection", () => ({
   NotificationSettingsSection: () => <section aria-label="Notificações" />,
 }));
 
+vi.mock("../OptionalModulesSection/OptionalModulesSection", () => ({
+  OptionalModulesSection: () => <section aria-label="Módulos opcionais" />,
+}));
+
 vi.mock("../DataExportPanel/DataExportPanel", () => ({ DataExportPanel: () => null }));
 vi.mock("../AccountDeletionPanel/AccountDeletionPanel", () => ({ AccountDeletionPanel: () => null }));
 
@@ -27,6 +31,12 @@ describe("SettingsPage", () => {
     render(<SettingsPage email="pessoa@example.com" onLogout={vi.fn()} />);
 
     expect(screen.getByRole("region", { name: "Notificações" })).toBeTruthy();
+  });
+
+  it("inclui a seção de módulos opcionais", () => {
+    render(<SettingsPage email="pessoa@example.com" onLogout={vi.fn()} />);
+
+    expect(screen.getByRole("region", { name: "Módulos opcionais" })).toBeTruthy();
   });
 
   it("usa o cabeçalho compartilhado com um único h1", () => {

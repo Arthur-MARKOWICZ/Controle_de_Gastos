@@ -10,7 +10,7 @@ describe("Glossary", () => {
     render(<Glossary />);
 
     const core = within(screen.getByLabelText("Conceitos centrais"));
-    expect(core.getAllByRole("term").map((t) => t.textContent)).toEqual(["Verba", "Não alocado", "Saldo acumulado", "Reiniciar meta"]);
+    expect(core.getAllByRole("term").map((t) => t.textContent)).toEqual(["Verba", "Não alocado", "Saldo acumulado", "Reiniciar meta", "Acerto de contas"]);
   });
 
   it("explica os cinco tipos de verba aceitos pela API", () => {

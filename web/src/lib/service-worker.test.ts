@@ -51,7 +51,7 @@ describe("service worker", () => {
 
     await dispatch(listeners.push, { data: { json: () => payload } });
 
-    expect(showNotification).toHaveBeenCalledWith("Controle de gastos", expect.objectContaining({ body }));
+    expect(showNotification).toHaveBeenCalledWith("Verbas", expect.objectContaining({ body }));
   });
 
   it("usa um texto genérico para categoria desconhecida ou payload inválido", async () => {
@@ -59,7 +59,7 @@ describe("service worker", () => {
 
     await dispatch(listeners.push, { data: { json: () => { throw new Error("inválido"); } } });
 
-    expect(showNotification).toHaveBeenCalledWith("Controle de gastos", expect.objectContaining({ body: "Você tem um novo aviso" }));
+    expect(showNotification).toHaveBeenCalledWith("Verbas", expect.objectContaining({ body: "Você tem um novo aviso" }));
   });
 
   it("ao clicar, foca uma janela aberta e navega para o caminho do aviso", async () => {
@@ -90,7 +90,7 @@ describe("service worker", () => {
 
     await dispatch(listeners.push, {});
 
-    expect(showNotification).toHaveBeenCalledWith("Controle de gastos", expect.objectContaining({
+    expect(showNotification).toHaveBeenCalledWith("Verbas", expect.objectContaining({
       body: "Você tem um novo aviso",
       tag: "aviso",
       data: { path: "/" },

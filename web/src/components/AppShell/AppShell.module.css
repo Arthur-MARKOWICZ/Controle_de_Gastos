@@ -241,6 +241,45 @@
   padding: 2rem clamp(1.25rem, 3.5vw, 3.5rem) 4rem;
 }
 
+.mobileNav {
+  display: none;
+}
+
+.moreSheet {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.moreSheet h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.moreSheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.moreSheet a {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.moreSheet a[aria-current="page"] {
+  background: var(--sidebar-active);
+}
+
 @media (max-width: 64rem) {
   .shell {
     grid-template-columns: 1fr;
@@ -260,6 +299,18 @@
     align-items: center;
     border-right: 0;
     border-bottom: 1px solid var(--sidebar-border);
+  }
+
+  .sidebarWithArea {
+    grid-template-areas: "brand cta actions" "area area area";
+  }
+
+  .areaSwitcher {
+    grid-area: area;
+  }
+
+  .areaSwitcher a {
+    min-height: 2.75rem;
   }
 
   .brand {
@@ -313,50 +364,56 @@
     white-space: nowrap;
   }
 
-  /* Bottom Navigation Bar fixa no mobile/tablet */
   .nav {
+    display: none;
+  }
+
+  .mobileNav {
+    display: grid;
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 40;
-    display: flex;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.25rem;
-    overflow-x: auto;
     padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
     background: var(--sidebar-bg);
     border-top: 1px solid var(--sidebar-border);
-    -webkit-overflow-scrolling: touch;
   }
 
-  .navGroup {
-    display: contents;
+  .mobileNavWealth {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   }
 
-  .navGroupLabel {
-    display: none;
-  }
-
-  .navList {
-    display: contents;
-  }
-
-  .navList li {
-    flex: 0 0 auto;
-  }
-
-  .navList a {
+  .mobileNav a,
+  .mobileNav button {
     min-height: 3rem;
+    min-width: 2.75rem;
+    display: flex;
     flex-direction: column;
+    align-items: center;
     justify-content: center;
     gap: 0.2rem;
-    padding: 0.375rem 0.625rem;
+    padding: 0.375rem 0.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--sidebar-text-muted);
+    background: transparent;
     font-size: 0.6875rem;
-    white-space: nowrap;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobileNav a[aria-current="page"],
+  .mobileNav .moreActive {
+    color: var(--sidebar-text);
+    border-color: var(--sidebar-active-border);
+    background: var(--sidebar-active);
   }
 
   .main {
     width: 100%;
-    padding: 1.25rem 1rem 5.5rem;
+    padding: 1.25rem 1rem calc(5.5rem + env(safe-area-inset-bottom, 0px));
   }
 }

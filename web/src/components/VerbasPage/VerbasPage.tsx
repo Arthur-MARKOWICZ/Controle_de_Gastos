@@ -9,6 +9,7 @@ import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
 import { contextChanger } from "../../lib/envelope-context";
 import { useBusinessProfile } from "../../hooks/useBusinessProfile";
+import { useOptionalModules } from "../../hooks/optional-modules";
 import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { currentMonthSaoPaulo, formatMonthLabel, parseMonthParam } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
@@ -66,6 +67,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const { byEnvelopeId: paceById, refresh: refreshPace } = useLimitSpendingPace(month);
 
   const [purposeFilter, setPurposeFilter] = useState<PurposeFilter>("ALL");
+  const [sharedOnly, setSharedOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("progress");
   const [showNewEnvelope, setShowNewEnvelope] = useState<null | "LIMIT" | "FIXED">(null);
@@ -85,20 +87,25 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const error = envelopesError || summaryError;
 
   const { profile } = useBusinessProfile();
+  const { modules } = useOptionalModules();
   const [contextChoice, setContextChoice] = useState<ContextChoice>("ALL");
-  const choice = profile ? contextChoice : "ALL";
+  const showContextFilter = Boolean(profile) && modules.business;
+  const choice = showContextFilter ? contextChoice : "ALL";
   const source = inContext(
     (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "LIMIT" || envelope.purpose === "FIXED"),
     choice,
   );
+  const isShared = (envelope: EnvelopeDTO) => envelope.role === "PARTICIPANT" || Boolean(envelope.shared);
+  const sharedCount = source.filter(isShared).length;
+  const base = sharedOnly ? source.filter(isShared) : source;
   // Sem filtro, os totais somados na tela seguem o modo do dono de cada verba, informado pela API.
   const countsInTotals = (envelope: EnvelopeDTO) => choice !== "ALL" || envelope.countsInPersonalBudget !== false;
 
   const counts = useMemo(() => {
-    const c: Record<PurposeFilter, number> = { ALL: source.length, LIMIT: 0, FIXED: 0 };
-    for (const e of source) c[e.purpose as PurposeFilter] = (c[e.purpose as PurposeFilter] ?? 0) + 1;
+    const c: Record<PurposeFilter, number> = { ALL: base.length, LIMIT: 0, FIXED: 0 };
+    for (const e of base) c[e.purpose as PurposeFilter] = (c[e.purpose as PurposeFilter] ?? 0) + 1;
     return c;
-  }, [source]);
+  }, [base]);
 
   const negatives = useMemo(() => source.filter((e) => e.isNegative), [source]);
 
@@ -122,9 +129,9 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
 
   const byPurpose = useMemo(() => {
     const map: Record<string, EnvelopeDTO[]> = { LIMIT: [], FIXED: [] };
-    for (const e of filteredSorted(source)) map[e.purpose]?.push(e);
+    for (const e of filteredSorted(base)) map[e.purpose]?.push(e);
     return map as Record<"LIMIT" | "FIXED", EnvelopeDTO[]>;
-  }, [source, filteredSorted]);
+  }, [base, filteredSorted]);
 
   const visiblePurposes: ("LIMIT" | "FIXED")[] =
     purposeFilter === "ALL" ? ["LIMIT", "FIXED"] : [purposeFilter];
@@ -220,6 +227,11 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
     setAlertsRefreshKey((key) => key + 1);
   }
 
+  function resetFilters() {
+    setPurposeFilter("ALL");
+    setQuery("");
+  }
+
   const firstSpendable = source.find((env) => !env.archivedAt) ?? null;
 
   return (
@@ -238,7 +250,12 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
         <PageHeader
           eyebrow={monthLabel}
           title="Verbas"
-          description="Organize limites e compromissos mensais. Metas de aporte e acumulação ficam na área Metas."
+          description={
+            <>
+              Organize limites e compromissos mensais. Metas de aporte e acumulação ficam na área Metas.{" "}
+              <Button variant="text" onClick={() => setShowGlossary(true)}>Ver glossário de verbas</Button>
+            </>
+          }
           actions={<Button onClick={() => { setFeedback(null); setShowNewEnvelope("LIMIT"); }}>Nova verba</Button>}
         >
           <div className={styles.monthControl}>
@@ -284,7 +301,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               </div>
             )}
 
-            {profile && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
+            {showContextFilter && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
 
             <VerbasFilters
               active={purposeFilter}
@@ -294,6 +311,9 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               onQuery={setQuery}
               sort={sort}
               onSort={setSort}
+              sharedOnly={sharedOnly}
+              onSharedOnly={setSharedOnly}
+              sharedCount={sharedCount}
             />
 
             <div className={styles.distribution} aria-label="Distribuição por natureza">
@@ -314,6 +334,19 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               })}
             </div>
 
+            {sharedOnly && sharedCount === 0 ? (
+              <div className={styles.emptyState} role="status">
+                <p>Nenhuma verba compartilhada neste mês.</p>
+                <p>Para compartilhar, abra o menu Mais do card da verba e depois Participantes.</p>
+                <Button variant="secondary" onClick={() => setSharedOnly(false)}>Ver todas as verbas</Button>
+                <Button variant="text" onClick={() => setShowGlossary(true)}>Ver glossário de verbas</Button>
+              </div>
+            ) : sharedOnly && visiblePurposes.every((p) => byPurpose[p].length === 0) ? (
+              <div className={styles.emptyState} role="status">
+                <p>Nenhuma verba compartilhada corresponde aos filtros atuais.</p>
+                <Button variant="secondary" onClick={resetFilters}>Limpar filtros</Button>
+              </div>
+            ) : (
             <div className={styles.purposeGrid}>
               {visiblePurposes.map((p) => (
                 <PurposeSection
@@ -336,6 +369,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                 />
               ))}
             </div>
+            )}
 
             {summary && (
               <div className={styles.unallocatedCard} data-negative={Number(summary.unallocated.amount) < 0 ? "true" : "false"}>

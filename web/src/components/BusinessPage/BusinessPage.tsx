@@ -17,6 +17,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Field } from "../ui/Field";
 import { Notice } from "../ui/Notice";
+import { HiddenModuleNotice } from "../HiddenModuleNotice/HiddenModuleNotice";
 import { PageHeader } from "../ui/PageHeader";
 import { ProgressBar } from "../ui/ProgressBar";
 import base from "../VerbasPage/Verbas.module.css";
@@ -91,6 +92,7 @@ export function BusinessPage({ api }: { api: BusinessApi }) {
 
   return (
     <>
+      <HiddenModuleNotice module="business" />
       <PageHeader eyebrow="Planejamento" title="Negócio" description="Faturamento e orçamento do seu negócio, separados do pessoal.">
         <p>O app organiza seus registros, mas não substitui um contador.</p>
       </PageHeader>

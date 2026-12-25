@@ -443,9 +443,24 @@ vi.mock("../../hooks/useBusinessProfile", () => ({
   useBusinessProfile: () => ({ profile: businessState.profile, loading: false }),
 }));
 
+const modulesState = vi.hoisted(() => ({
+  modules: { carteira: false, business: false, agents: false },
+}));
+
+vi.mock("../../hooks/optional-modules", () => ({
+  useOptionalModules: () => ({
+    modules: modulesState.modules,
+    loading: false,
+    error: null,
+    refresh: vi.fn(),
+    save: vi.fn(),
+  }),
+}));
+
 describe("Dashboard: filtro Pessoal/Negócio", () => {
   afterEach(() => {
     businessState.profile = null;
+    modulesState.modules = { carteira: false, business: false, agents: false };
   });
 
   it("sem perfil não há filtro", () => {
@@ -456,6 +471,7 @@ describe("Dashboard: filtro Pessoal/Negócio", () => {
 
   it("com perfil filtra a visão geral pelo contexto", () => {
     businessState.profile = { type: "MEI", budgetMode: "SEPARATE" };
+    modulesState.modules = { carteira: false, business: true, agents: false };
     ledgerHook.summary!.envelopes = summaryEnvelopes().map((e) => ({
       ...e, context: e.name === "Combustível" ? "BUSINESS" : "PERSONAL",
     }));

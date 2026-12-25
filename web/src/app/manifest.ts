@@ -6,8 +6,8 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Controle de gastos",
-    short_name: "Gastos",
+    name: "Verbas",
+    short_name: "Verbas",
     description: "Organize sua renda em verbas que acompanham a vida real.",
     lang: "pt-BR",
     start_url: "/",
