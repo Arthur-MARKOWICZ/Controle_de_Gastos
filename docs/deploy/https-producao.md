@@ -237,7 +237,8 @@ containers de outros projetos permanecem ativos.
 
 HTTPS protege o transporte, mas não encerra as pendências de produção. Cadastro
 público de terceiros continua bloqueado até revisão jurídica, aviso de
-privacidade, canal do titular, retenção, exportação/exclusão, backup cifrado e
+privacidade, canal do titular, retenção, exportação/exclusão, backup cifrado
+([instalação e restauração](backup-e-restauracao.md), à parte do deploy) e
 procedimento de incidentes descritos em
 [`docs/privacy/requisitos-de-seguranca.md`](../privacy/requisitos-de-seguranca.md).
 O estado auditável da nova borda está em

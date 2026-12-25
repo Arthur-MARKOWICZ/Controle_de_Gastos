@@ -27,8 +27,8 @@ conformidade jurídica nem escolhe a hipótese legal pelo controlador.
 | Retenção detalhada do histórico | pendente | Controlador deve definir prazo, exceções e descarte verificável antes da abertura pública. |
 | Hipótese legal e aviso de privacidade | pendente | Controlador/jurídico deve associar finalidade e hipótese do art. 7º e publicar transparência adequada. |
 | Controlador, encarregado e canal do titular | pendente | Responsáveis e canal não foram informados. |
-| Operadores, região da VPS e backups | pendente | Contrato, país de armazenamento/acesso, criptografia e transferência internacional da Hostinger devem ser verificados. |
-| Exportação, correção e exclusão verificável | parcial | `GET /api/v1/privacy/export` e `DELETE /api/v1/privacy/account` cobrem dados ativos (ADR-0023). Propagação a backups permanece pendente (DB-004). Correção pontual ainda não tem API dedicada. |
+| Operadores, região da VPS e backups | pendente | Contrato, país de armazenamento/acesso e transferência internacional da Hostinger e do Google Drive (backup cifrado, ADR-0055) devem ser verificados. |
+| Exportação, correção e exclusão verificável | parcial | `GET /api/v1/privacy/export` e `DELETE /api/v1/privacy/account` cobrem dados ativos (ADR-0023). Nos backups, a exclusão vale quando as cópias expiram, em até 28 dias ([runbook](../deploy/backup-e-restauracao.md); ativação e teste real pendentes, DB-004). Correção pontual ainda não tem API dedicada. |
 
 ## Riscos e critérios antes de uso público
 

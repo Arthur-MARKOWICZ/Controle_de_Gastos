@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup semanal do PostgreSQL (controle-gastos)
+
+[Timer]
+# Domingo, 03:00 em Brasília. Persistent: se a VPS estava desligada, roda ao voltar.
+OnCalendar=Sun *-*-* 06:00:00 UTC
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

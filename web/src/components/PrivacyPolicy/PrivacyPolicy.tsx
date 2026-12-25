@@ -69,6 +69,10 @@ export function PrivacyPolicy() {
               concluir o login.
             </li>
             <li>
+              Google (Drive) — guarda a cópia de segurança do banco, já cifrada antes do envio; o
+              Google não tem a chave para lê-la.
+            </li>
+            <li>
               Infraestrutura de hospedagem (VPS, PostgreSQL, HTTPS) — armazenamento e tráfego
               cifrado na borda, conforme a operação documentada do projeto.
             </li>
@@ -109,12 +113,13 @@ export function PrivacyPolicy() {
           <p>
             Dados da conta e financeiros permanecem enquanto a conta existir, salvo prazos
             técnicos curtos (sessões, tokens, desafios MFA) descritos no inventário. A
-            exclusão da conta remove o acesso ativo; cópias em backup seguem a política
-            operacional até o ciclo de descarte.
+            exclusão da conta remove o acesso ativo; cópias de segurança cifradas são apagadas em
+            até 28 dias. Se a rotina de backup falhar, podem permanecer por mais tempo, até a
+            correção.
           </p>
         </section>
 
-        <p className={styles.updated}>Última atualização operacional: 5 de novembro de 2026.</p>
+        <p className={styles.updated}>Última atualização operacional: 25 de dezembro de 2026.</p>
 
         <p className={styles.footerLinks}>
           <Link href="/">Voltar para entrar</Link>
