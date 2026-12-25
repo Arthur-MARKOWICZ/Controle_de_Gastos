@@ -121,7 +121,7 @@ class AccountClosureServiceTest {
         when(users.findById(legacy.id())).thenReturn(Optional.of(legacy));
         AccountClosureService realEncoderService = new AccountClosureService(
                 users, sessions, new IdentityPasswordEncoder(), totp, recoveryCodes, challenges, resetTokens,
-                links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
+                verificationTokens, links, states, handoffs, reauthProofs, Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThatThrownBy(() -> realEncoderService.closeAccount(legacy.id(), "senha totalmente errada"))
                 .isInstanceOf(InvalidCredentialsException.class);
