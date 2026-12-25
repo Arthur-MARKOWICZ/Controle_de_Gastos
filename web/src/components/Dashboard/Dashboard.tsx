@@ -9,6 +9,7 @@ import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
 import { contextChanger } from "../../lib/envelope-context";
 import { useBusinessProfile } from "../../hooks/useBusinessProfile";
+import { useOptionalModules } from "../../hooks/optional-modules";
 import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { useIncome, useIncomeHistory } from "../../hooks/useIncome";
 import { currentMonthSaoPaulo, formatDateLabel, formatMonthLabel, parseMonthParam } from "../../lib/dates";
@@ -189,7 +190,9 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   const balanceEnvelopes = useMemo(() => summary?.envelopes ?? [], [summary]);
   const { profile } = useBusinessProfile();
   const [contextChoice, setContextChoice] = useState<ContextChoice>("ALL");
-  const choice = profile ? contextChoice : "ALL";
+  const { modules } = useOptionalModules();
+  const showContextFilter = Boolean(profile) && modules.business;
+  const choice = showContextFilter ? contextChoice : "ALL";
   const priorityEnvelopes = useMemo(() => prioritizeEnvelopes(inContext(balanceEnvelopes, choice)), [balanceEnvelopes, choice]);
   // O fechamento compara a soma das bases com a renda: verba do negócio separada não entra.
   const closingEnvelopes = useMemo(
@@ -363,7 +366,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               <div><h2 id="verbas-titulo">Verbas prioritárias</h2><p>Negativas e mais próximas do limite primeiro</p></div>
               <Link href={`/verbas?month=${month}`}>Ver todas →</Link>
             </div>
-            {profile && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
+            {showContextFilter && <ContextFilter active={contextChoice} onChange={setContextChoice} />}
             {loading ? (
               <div role="status" aria-busy="true" className={styles.loadingState}>
                 <div className={styles.skeleton} />

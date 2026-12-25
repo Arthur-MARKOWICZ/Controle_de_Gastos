@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/users/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read"];
+        put: operations["save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/note": {
         parameters: {
             query?: never;
@@ -220,7 +236,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["profile"];
-        put: operations["save"];
+        put: operations["save_1"];
         post?: never;
         delete: operations["deactivate"];
         options?: never;
@@ -2025,6 +2041,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PreferencesRequest: {
+            carteira: boolean;
+            business: boolean;
+            agents: boolean;
+        };
+        PreferencesResponse: {
+            carteira?: boolean;
+            business?: boolean;
+            agents?: boolean;
+        };
         NoteRequest: {
             text?: string;
         };
@@ -2040,26 +2066,6 @@ export interface components {
         SubscriptionRequest: {
             endpoint?: string;
             keys?: components["schemas"]["Keys"];
-        };
-        PreferencesRequest: {
-            dailyReminder?: boolean;
-            negativeBalance?: boolean;
-            sharedExpense?: boolean;
-            reminderTime?: string;
-            priceIncrease?: boolean;
-            billDue?: boolean;
-            meiLimit?: boolean;
-            dasDue?: boolean;
-        };
-        PreferencesResponse: {
-            dailyReminder?: boolean;
-            negativeBalance?: boolean;
-            sharedExpense?: boolean;
-            reminderTime?: string;
-            priceIncrease?: boolean;
-            billDue?: boolean;
-            meiLimit?: boolean;
-            dasDue?: boolean;
         };
         JsonNode: unknown;
         PriceCeilingSettingsResponse: {
@@ -3103,6 +3109,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferencesResponse"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferencesResponse"];
+                };
+            };
+        };
+    };
     readNote: {
         parameters: {
             query?: never;
@@ -3583,7 +3633,7 @@ export interface operations {
             };
         };
     };
-    save: {
+    save_1: {
         parameters: {
             query?: never;
             header?: never;

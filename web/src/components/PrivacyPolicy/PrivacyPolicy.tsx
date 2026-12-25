@@ -13,8 +13,7 @@ export function PrivacyPolicy() {
         <p className={styles.eyebrow}>Privacidade</p>
         <h1 id="privacy-title">Política de privacidade</h1>
         <p className={styles.lead}>
-          Esta página explica, em linguagem acessível, quais dados o Controle de Gastos
-          (Verbas) trata, para quê e como você exerce seus direitos.
+          Esta página explica, em linguagem acessível, quais dados o Verbas trata, para quê e como você exerce seus direitos.
         </p>
 
         <p className={styles.banner} role="status">

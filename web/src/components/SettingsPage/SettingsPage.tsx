@@ -5,6 +5,7 @@ import { AppShell } from "../AppShell/AppShell";
 import { AccountDeletionPanel } from "../AccountDeletionPanel/AccountDeletionPanel";
 import { DataExportPanel } from "../DataExportPanel/DataExportPanel";
 import { NotificationSettingsSection } from "../NotificationSettings/NotificationSettingsSection";
+import { OptionalModulesSection } from "../OptionalModulesSection/OptionalModulesSection";
 import { PageHeader } from "../ui/PageHeader";
 import styles from "./SettingsPage.module.css";
 
@@ -36,6 +37,7 @@ export function SettingsPage({ email, onLogout }: { email: string; onLogout(): v
           </Link>
         </li>
       </ul>
+      <OptionalModulesSection />
       <DataExportPanel />
       <AccountDeletionPanel onDeleted={onLogout} />
       <NotificationSettingsSection />

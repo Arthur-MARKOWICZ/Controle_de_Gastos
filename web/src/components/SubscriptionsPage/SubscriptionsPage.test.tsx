@@ -110,6 +110,8 @@ describe("SubscriptionsPage", () => {
     renderPage();
 
     expect(await screen.findByText(/cadastr.*recorrência/i)).toBeDefined();
+    const link = screen.getByRole("link", { name: "Ir para Verbas" });
+    expect(link.getAttribute("href")).toBe("/verbas");
   });
 
   it("mostra o carregamento enquanto a API não responde", () => {

@@ -22,13 +22,13 @@ The web app SHALL give each primary destination a label that a first-time user c
 - **AND** a third party without a session does not see the authenticated navigation
 
 ### Requirement: Navigation fits every destination
-At every supported viewport the main navigation SHALL show every primary destination without clipping labels or using a column count smaller than the destination count.
+At every supported viewport the main navigation SHALL keep primary destinations reachable without clipping labels. On viewports at most 64rem wide the budget bar SHALL show five slots: Visão geral, Verbas, Histórico, Metas and Mais, without horizontal scrolling. Destinations grouped under Mais SHALL open from that control.
 
-#### Scenario: Medium viewport lists all destinations
+#### Scenario: Medium viewport lists the five budget slots
 - **GIVEN** an authenticated user and a viewport at most 64rem wide
-- **WHEN** the shell renders
-- **THEN** all primary destinations are visible
-- **AND** no destination label is truncated by a five-column grid
+- **WHEN** the shell renders in budget mode
+- **THEN** Visão geral, Verbas, Histórico, Metas and Mais are visible
+- **AND** Gastos anuais, Assinaturas, Relatórios and Configurações remain reachable from Mais
 
 #### Scenario: Current page is indicated
 - **GIVEN** an authenticated user on a primary destination
@@ -56,23 +56,27 @@ Every authenticated page SHALL use the shared page header pattern (eyebrow, one 
 - **WHEN** the document loads
 - **THEN** the UI font stack uses a loaded Inter face, not only an unloaded family name in CSS
 
+### Requirement: Default destinations hide optional modules
+A navegação padrão SHALL mostrar oito destinos: Visão geral, Verbas, Histórico, Metas, Gastos anuais, Assinaturas, Relatórios e Configurações. Negócio e Agentes de IA SHALL aparecer só com o módulo correspondente ativo. Enquanto as preferências carregam, o shell MUST renderizar só esses oito destinos.
+
+#### Scenario: Boot without optional modules
+- **GIVEN** preferências ainda não carregadas ou todas falsas
+- **WHEN** o shell renderiza fora de `/carteira`
+- **THEN** Negócio, Agentes de IA e o seletor Orçamento | Patrimônio não aparecem
+
 ### Requirement: Carteira is a primary destination
-A navegação principal autenticada SHALL incluir o destino "Carteira", com
-rótulo distinto de Verbas, Metas, Histórico e demais destinos de orçamento.
-O destino MUST apontar para `/carteira` e MUST aparecer para titular e
-participante de verba com o mesmo rótulo.
+A navegação autenticada SHALL incluir o destino "Carteira" somente quando o módulo `carteira` estiver ativo ou a rota atual for `/carteira`. O destino MUST apontar para `/carteira`. Com o módulo desligado, o endereço direto MUST continuar acessível.
 
-#### Scenario: Carteira appears in main navigation
-- **GIVEN** um usuário autenticado
-- **WHEN** ele abre a navegação principal
-- **THEN** o destino "Carteira" está visível
-- **AND** o rótulo não é idêntico ao de Verbas, Metas ou Histórico
+#### Scenario: Carteira hidden by default
+- **GIVEN** um usuário autenticado com o módulo Carteira desligado
+- **WHEN** ele abre a navegação principal fora de `/carteira`
+- **THEN** o destino "Carteira" não aparece
 
-#### Scenario: Participant sees the same Carteira label
-- **GIVEN** um participante autenticado de pelo menos uma verba
-- **WHEN** ele abre a navegação principal
-- **THEN** o rótulo "Carteira" é o mesmo mostrado ao titular
-- **AND** um terceiro sem sessão não vê a navegação autenticada
+#### Scenario: Direct access to Carteira
+- **GIVEN** o módulo Carteira desligado
+- **WHEN** o usuário abre `/carteira`
+- **THEN** a página renderiza com aviso para mostrar o módulo no menu
+- **AND** o seletor de área permanece visível
 
 #### Scenario: Current page marks Carteira
 - **GIVEN** um usuário autenticado em `/carteira`

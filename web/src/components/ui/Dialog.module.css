@@ -71,11 +71,17 @@
   overflow-y: auto;
 }
 
+@media (max-width: 64rem) {
+  .body {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .dialog:not(.drawer) .body {
   max-height: 70vh;
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 64rem) {
   .dialog,
   .drawer {
     position: fixed;

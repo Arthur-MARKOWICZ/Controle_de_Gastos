@@ -6,6 +6,7 @@ import type { CurrentUser } from "./auth-client";
 import { AuthScreen } from "../components/AuthScreen/AuthScreen";
 import { MfaLoginStep } from "../components/MfaLoginStep/MfaLoginStep";
 import { MfaSettings } from "../components/MfaSettings/MfaSettings";
+import { OptionalModulesProvider } from "../hooks/optional-modules";
 
 type Props = {
   loginNotice?: string | null;
@@ -38,8 +39,10 @@ function Gate({ loginNotice = null, children }: Props) {
     );
   }
   return (
-    <Suspense fallback={<main aria-busy="true"><p role="status">Carregando…</p></main>}>
-      {children(auth.user, auth)}
-    </Suspense>
+    <OptionalModulesProvider>
+      <Suspense fallback={<main aria-busy="true"><p role="status">Carregando…</p></main>}>
+        {children(auth.user, auth)}
+      </Suspense>
+    </OptionalModulesProvider>
   );
 }

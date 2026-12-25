@@ -43,6 +43,12 @@
   font-size: var(--text-xs);
 }
 
+.envelopesLink {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

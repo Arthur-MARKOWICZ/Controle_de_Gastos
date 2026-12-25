@@ -9,6 +9,7 @@ import {
   type AuthClient,
 } from "../../auth/auth-client";
 import { AppShell } from "../AppShell/AppShell";
+import { HiddenModuleNotice } from "../HiddenModuleNotice/HiddenModuleNotice";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
@@ -87,6 +88,7 @@ export function AgentsPage({ client, email, initialCode = null, onLogout }: Prop
 
   return (
     <AppShell current="agents" email={email} onLogout={onLogout}>
+      <HiddenModuleNotice module="agents" />
       <PageHeader
         eyebrow="Conta"
         title={pending ? "Autorizar agente" : "Agentes de IA"}

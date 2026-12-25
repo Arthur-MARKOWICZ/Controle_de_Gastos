@@ -1,7 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { AppShell } from "./AppShell";
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.open = true;
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.open = false;
+  });
+});
 
 afterEach(cleanup);
 
@@ -26,8 +35,10 @@ describe("AppShell", () => {
     expect(screen.getByText("Dia a dia")).toBeDefined();
     expect(screen.getByRole("link", { name: "Verbas" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Verbas" }).getAttribute("href")).toBe("/verbas?month=2026-08");
-    expect(screen.getByRole("link", { name: "Orçamento" }).getAttribute("aria-current")).toBe("true");
-    expect(screen.getByRole("link", { name: "Patrimônio" }).getAttribute("href")).toBe("/carteira");
+    expect(screen.queryByRole("link", { name: "Orçamento" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Patrimônio" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Negócio" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Agentes de IA" })).toBeNull();
     expect(screen.getByLabelText("Tema")).toBeDefined();
     expect(screen.getByText("pessoa@example.com")).toBeDefined();
     expect(screen.getByRole("main").querySelector("h1")?.textContent).toBe("Verbas");
@@ -138,7 +149,7 @@ describe("AppShell", () => {
     expect(hrefs.indexOf("/carteira")).toBeLessThan(hrefs.indexOf("/configuracoes"));
   });
 
-  it("lista Agentes de IA no grupo Conta e marca a página atual", () => {
+  it("oculta Agentes de IA no menu padrão mesmo na rota direta", () => {
     render(
       <ThemeProvider>
         <AppShell current="agents" email="pessoa@example.com" onLogout={vi.fn()}>
@@ -147,10 +158,27 @@ describe("AppShell", () => {
       </ThemeProvider>,
     );
 
-    const agentes = screen.getByRole("link", { name: "Agentes de IA" });
-    expect(agentes.getAttribute("href")).toBe("/conta/agentes");
-    expect(agentes.getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "Configurações" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Agentes de IA" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mais destinos (página atual neste menu)", hidden: true })).toBeDefined();
+  });
+
+  it("mostra o agrupador Mais com Planejamento e Conta", () => {
+    render(
+      <ThemeProvider>
+        <AppShell current="overview" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Visão geral</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const more = screen.getByRole("button", { name: "Mais destinos", hidden: true });
+    expect(more.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(more.getAttribute("aria-controls")).toBe("mobile-more-nav");
+    fireEvent.click(more);
+    const dialog = screen.getByRole("dialog", { name: "Mais" });
+    expect(within(dialog).getByRole("heading", { name: "Planejamento" })).toBeDefined();
+    expect(within(dialog).getByRole("heading", { name: "Conta" })).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("link", { name: "Gastos anuais" }));
   });
 
   it("publica a altura da barra superior em --app-sticky-top só em tela estreita", () => {

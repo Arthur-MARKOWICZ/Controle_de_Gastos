@@ -1,10 +1,10 @@
 /*
- * Service worker do Controle de gastos (ADR-0033).
+ * Service worker do Verbas (ADR-0033).
  * Só exibe avisos de Web Push. Não intercepta requisições nem guarda nada em cache:
  * dados financeiros sempre vêm da rede.
  * O payload traz apenas categoria, tipo da verba e caminho; o texto é montado aqui.
  */
-const TITLE = "Controle de gastos";
+const TITLE = "Verbas";
 const ICON = "/apple-icon.png";
 
 const PURPOSE_LABELS = {
