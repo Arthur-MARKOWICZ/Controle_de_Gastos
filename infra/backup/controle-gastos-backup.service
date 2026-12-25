@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup cifrado do PostgreSQL (controle-gastos)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/controle-gastos-backup/backup.env
+ExecStart=/usr/local/lib/controle-gastos-backup/backup.sh
+TimeoutStartSec=1h
+PrivateTmp=true

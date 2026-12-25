@@ -78,6 +78,17 @@ logs, backups de diagnóstico ou dados de teste. Finalidade, contrato,
 região/transferência, retenção, descarte e resposta a incidentes do operador
 continuam pendentes de registro pelo controlador antes da abertura pública.
 
+## Operador de armazenamento de backup
+
+O Google (Drive) recebe o backup semanal do banco **já cifrado** com `age`
+(ADR-0055): contém todas as categorias acima, mas o Google não tem a chave.
+Retenção máxima de 28 dias (a poda semanal apaga cópias com mais de 20 dias e
+12 h), sem lixeira; pode passar disso enquanto o job estiver
+falhando e alertando. A conta é a do controlador. Contrato,
+região/transferência internacional e resposta a incidentes continuam pendentes
+de registro pelo controlador, como nos demais operadores. O envio só começa com
+a ativação descrita no [runbook](../deploy/backup-e-restauracao.md).
+
 ## Operadores de login social
 
 Google e GitHub recebem, durante o fluxo de autorização OAuth, o e-mail e o

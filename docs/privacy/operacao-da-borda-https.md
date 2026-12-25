@@ -28,9 +28,9 @@ conformidade jurídica nem autoriza cadastro público de terceiros.
 | Gestão de segredos da aplicação | atende com evidência | Secrets viajam pelo `stdin` do SSH até `runtime.env` (0600, escrita atômica com sentinela de integridade); Compose ignora `.env`; nenhum valor real está no Git. O arquivo persiste na VPS, entra em backups/snapshots e contém chaves de dados em repouso (TOTP, VAPID): ver ADR-041 (riscos, rotação e deriva). |
 | Minimização de logs na borda | atende com evidência | `access_log off` e error log no nível `error`; Nginx não registra corpo/cookie/Authorization por configuração deste site. |
 | Operador, região e transferência internacional | pendente | Controlador deve verificar contrato, região da VPS, acesso de suporte, suboperadores e mecanismo aplicável antes de terceiros. |
-| Retenção e backup | pendente | Definir retenção do error log, backup cifrado, restauração e propagação de exclusão. |
+| Retenção e backup | parcial | Backup cifrado, retenção máxima de 28 dias, restauração e propagação de exclusão definidos ([runbook](../deploy/backup-e-restauracao.md), ADR-0055); faltam ativação na VPS, teste de restauração real e retenção do error log. |
 | Transparência, hipótese legal e canal | pendente | Publicar aviso, identificar controlador/canal e registrar a hipótese por finalidade com revisão jurídica. |
-| Direitos do titular | parcial | Exportação e exclusão lógica de dados ativos existem (`/api/v1/privacy/*`, ADR-0023). Canal do titular, correção e backups (DB-004) seguem pendentes para abertura pública. |
+| Direitos do titular | parcial | Exportação e exclusão lógica de dados ativos existem (`/api/v1/privacy/*`, ADR-0023); nos backups a exclusão vale quando as cópias expiram, em até 28 dias (ADR-0055, ativação pendente). Canal do titular e correção seguem pendentes para abertura pública. |
 | Incidentes | pendente | Definir responsáveis, contenção, preservação de evidência, avaliação e comunicação. |
 
 ## Barreira de ativação

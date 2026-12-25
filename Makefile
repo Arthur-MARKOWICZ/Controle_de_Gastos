@@ -60,6 +60,7 @@ desktop-skip:
 
 deploy-check:
 	sh infra/test-production-config.sh
+	bash infra/backup/test.sh
 
 # Testes JVM do shared e do app, limites Kover e build Android de debug.
 mobile-check:

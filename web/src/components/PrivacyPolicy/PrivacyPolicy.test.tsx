@@ -17,6 +17,13 @@ describe("PrivacyPolicy", () => {
     expect(screen.getByText(/exportar|excluir|corrigir/i)).toBeDefined();
   });
 
+  it("informa o Google Drive como operador do backup cifrado e a retenção", () => {
+    render(<PrivacyPolicy />);
+
+    expect(screen.getByText(/Google \(Drive\).*já cifrada/i)).toBeDefined();
+    expect(screen.getByText(/apagadas em até 28 dias/i)).toBeDefined();
+  });
+
   it("publica o canal eletrônico do titular sem exigir login", () => {
     render(<PrivacyPolicy />);
 
