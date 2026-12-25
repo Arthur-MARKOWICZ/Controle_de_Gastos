@@ -10,23 +10,23 @@ paths:
     get:
       tags:
       - optional-module-preference-controller
-      operationId: read
+      operationId: readOptionalModulePreferences
       responses:
         "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/PreferencesResponse"
+                $ref: "#/components/schemas/OptionalModulePreferencesResponse"
     put:
       tags:
       - optional-module-preference-controller
-      operationId: save
+      operationId: saveOptionalModulePreferences
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PreferencesRequest"
+              $ref: "#/components/schemas/OptionalModulePreferencesRequest"
         required: true
       responses:
         "200":
@@ -34,7 +34,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/PreferencesResponse"
+                $ref: "#/components/schemas/OptionalModulePreferencesResponse"
   /api/v1/users/me/note:
     get:
       tags:
@@ -427,7 +427,7 @@ paths:
     put:
       tags:
       - business-controller
-      operationId: save_1
+      operationId: save
       requestBody:
         content:
           application/json:
@@ -2788,7 +2788,7 @@ paths:
           description: OK
 components:
   schemas:
-    PreferencesRequest:
+    OptionalModulePreferencesRequest:
       type: object
       properties:
         carteira:
@@ -2801,7 +2801,7 @@ components:
       - agents
       - business
       - carteira
-    PreferencesResponse:
+    OptionalModulePreferencesResponse:
       type: object
       properties:
         carteira:
@@ -2837,6 +2837,44 @@ components:
           type: string
         keys:
           $ref: "#/components/schemas/Keys"
+    PreferencesRequest:
+      type: object
+      properties:
+        dailyReminder:
+          type: boolean
+        negativeBalance:
+          type: boolean
+        sharedExpense:
+          type: boolean
+        reminderTime:
+          type: string
+        priceIncrease:
+          type: boolean
+        billDue:
+          type: boolean
+        meiLimit:
+          type: boolean
+        dasDue:
+          type: boolean
+    PreferencesResponse:
+      type: object
+      properties:
+        dailyReminder:
+          type: boolean
+        negativeBalance:
+          type: boolean
+        sharedExpense:
+          type: boolean
+        reminderTime:
+          type: string
+        priceIncrease:
+          type: boolean
+        billDue:
+          type: boolean
+        meiLimit:
+          type: boolean
+        dasDue:
+          type: boolean
     JsonNode: {}
     PriceCeilingSettingsResponse:
       type: object

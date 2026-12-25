@@ -11,8 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["read"];
-        put: operations["save"];
+        get: operations["readOptionalModulePreferences"];
+        put: operations["saveOptionalModulePreferences"];
         post?: never;
         delete?: never;
         options?: never;
@@ -236,7 +236,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["profile"];
-        put: operations["save_1"];
+        put: operations["save"];
         post?: never;
         delete: operations["deactivate"];
         options?: never;
@@ -2041,12 +2041,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        PreferencesRequest: {
+        OptionalModulePreferencesRequest: {
             carteira: boolean;
             business: boolean;
             agents: boolean;
         };
-        PreferencesResponse: {
+        OptionalModulePreferencesResponse: {
             carteira?: boolean;
             business?: boolean;
             agents?: boolean;
@@ -2066,6 +2066,26 @@ export interface components {
         SubscriptionRequest: {
             endpoint?: string;
             keys?: components["schemas"]["Keys"];
+        };
+        PreferencesRequest: {
+            dailyReminder?: boolean;
+            negativeBalance?: boolean;
+            sharedExpense?: boolean;
+            reminderTime?: string;
+            priceIncrease?: boolean;
+            billDue?: boolean;
+            meiLimit?: boolean;
+            dasDue?: boolean;
+        };
+        PreferencesResponse: {
+            dailyReminder?: boolean;
+            negativeBalance?: boolean;
+            sharedExpense?: boolean;
+            reminderTime?: string;
+            priceIncrease?: boolean;
+            billDue?: boolean;
+            meiLimit?: boolean;
+            dasDue?: boolean;
         };
         JsonNode: unknown;
         PriceCeilingSettingsResponse: {
@@ -3109,7 +3129,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    read: {
+    readOptionalModulePreferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -3124,12 +3144,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PreferencesResponse"];
+                    "*/*": components["schemas"]["OptionalModulePreferencesResponse"];
                 };
             };
         };
     };
-    save: {
+    saveOptionalModulePreferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -3138,7 +3158,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PreferencesRequest"];
+                "application/json": components["schemas"]["OptionalModulePreferencesRequest"];
             };
         };
         responses: {
@@ -3148,7 +3168,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PreferencesResponse"];
+                    "*/*": components["schemas"]["OptionalModulePreferencesResponse"];
                 };
             };
         };
@@ -3633,7 +3653,7 @@ export interface operations {
             };
         };
     };
-    save_1: {
+    save: {
         parameters: {
             query?: never;
             header?: never;
