@@ -93,7 +93,7 @@ class OAuthApiIntegrationTest {
                 .thenAnswer(invocation -> "https://accounts.google.com/authorize?state=" + invocation.getArgument(0));
         when(googleOAuthClient.exchangeCode("valid-code")).thenReturn("access-token");
         when(googleOAuthClient.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-42", "nova.pessoa@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-42", "nova.pessoa@example.com", true));
 
         String authorizeUrlResponse = mockMvc.perform(post("/api/v1/auth/oauth/google/authorize-url"))
                 .andExpect(status().isOk())
@@ -117,7 +117,7 @@ class OAuthApiIntegrationTest {
                 .thenAnswer(invocation -> "https://github.com/login/oauth/authorize?state=" + invocation.getArgument(0));
         when(githubOAuthClient.exchangeCode("valid-code")).thenReturn("access-token");
         when(githubOAuthClient.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("github-7", "nova.pessoa.gh@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("github-7", "nova.pessoa.gh@example.com", true));
 
         String authorizeUrlResponse = mockMvc.perform(post("/api/v1/auth/oauth/github/authorize-url"))
                 .andExpect(status().isOk())
@@ -135,13 +135,49 @@ class OAuthApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("conta criada com e-mail confirmado pelo provedor nasce verificada")
+    void contaNovaComEmailConfirmadoNasceVerificada() throws Exception {
+        entrarComGoogle("google-verificado", "confirmado@example.com", true);
+
+        assertThat(users.findByEmailNormalized("confirmado@example.com").orElseThrow().emailVerifiedAt())
+                .isNotNull();
+    }
+
+    @Test
+    @DisplayName("conta criada com e-mail não confirmado pelo provedor nasce não verificada")
+    void contaNovaSemConfirmacaoNaoEVerificada() throws Exception {
+        entrarComGoogle("google-nao-verificado", "sem.confirmacao@example.com", false);
+
+        assertThat(users.findByEmailNormalized("sem.confirmacao@example.com").orElseThrow().emailVerifiedAt())
+                .isNull();
+    }
+
+    private void entrarComGoogle(String providerUserId, String email, boolean emailVerified) throws Exception {
+        when(googleOAuthClient.provider()).thenReturn(OAuthProvider.GOOGLE);
+        when(googleOAuthClient.authorizationUrl(any()))
+                .thenAnswer(invocation -> "https://accounts.google.com/authorize?state=" + invocation.getArgument(0));
+        when(googleOAuthClient.exchangeCode("valid-code")).thenReturn("access-token");
+        when(googleOAuthClient.fetchProfile("access-token"))
+                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email, emailVerified));
+        String response = mockMvc.perform(post("/api/v1/auth/oauth/google/authorize-url"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(get("/api/v1/auth/oauth/google/callback")
+                        .param("code", "valid-code")
+                        .param("state", extractState(objectMapper.readTree(response).get("authorizationUrl").asText())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(cookie().exists("refresh_token"));
+    }
+
+    @Test
     void callbackFailsGenericallyWhenGitHubDoesNotReturnAnEmail() throws Exception {
         when(githubOAuthClient.provider()).thenReturn(OAuthProvider.GITHUB);
         when(githubOAuthClient.authorizationUrl(any()))
                 .thenAnswer(invocation -> "https://github.com/login/oauth/authorize?state=" + invocation.getArgument(0));
         when(githubOAuthClient.exchangeCode("valid-code")).thenReturn("access-token");
         when(githubOAuthClient.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("github-8", null));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("github-8", null, false));
 
         String authorizeUrlResponse = mockMvc.perform(post("/api/v1/auth/oauth/github/authorize-url"))
                 .andExpect(status().isOk())
@@ -188,7 +224,7 @@ class OAuthApiIntegrationTest {
                 .thenAnswer(invocation -> "https://accounts.google.com/authorize?state=" + invocation.getArgument(0));
         when(googleOAuthClient.exchangeCode("valid-code")).thenReturn("access-token");
         when(googleOAuthClient.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-connect-1", "conecta1@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-connect-1", "conecta1@example.com", true));
 
         String authorizeUrlResponse = mockMvc.perform(post("/api/v1/auth/oauth/google/authorize-url")
                         .header("Authorization", "Bearer " + accessToken))
@@ -216,10 +252,10 @@ class OAuthApiIntegrationTest {
                 .thenAnswer(invocation -> "https://accounts.google.com/authorize?state=" + invocation.getArgument(0));
         when(googleOAuthClient.exchangeCode("code-original")).thenReturn("token-original");
         when(googleOAuthClient.fetchProfile("token-original"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-shared", "dono-original@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-shared", "dono-original@example.com", true));
         when(googleOAuthClient.exchangeCode("code-second")).thenReturn("token-second");
         when(googleOAuthClient.fetchProfile("token-second"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-shared", "conecta2@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-shared", "conecta2@example.com", true));
 
         String firstAuthorizeUrl = mockMvc.perform(post("/api/v1/auth/oauth/google/authorize-url")
                         .header("Authorization", "Bearer " + firstAccountToken))
@@ -275,7 +311,7 @@ class OAuthApiIntegrationTest {
         String state = stateFromGoogle();
         when(googleOAuthClient.exchangeCode("code-1")).thenReturn("access-1");
         when(googleOAuthClient.fetchProfile("access-1"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-reuse", "reuse@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-reuse", "reuse@example.com", true));
         mockMvc.perform(get("/api/v1/auth/oauth/google/callback").param("code", "code-1").param("state", state))
                 .andExpect(header().string("Location", "https://app.example.com/oauth/callback?status=ok"));
 

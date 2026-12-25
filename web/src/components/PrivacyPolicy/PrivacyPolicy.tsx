@@ -49,8 +49,8 @@ export function PrivacyPolicy() {
               derivados (sem gravar e-mail ou IP em texto claro nos logs de tentativa).
             </li>
             <li>
-              <strong>Comunicações do serviço</strong> — e-mail de recuperação de senha
-              entregue via Gmail SMTP do operador, somente quando solicitado.
+              <strong>Comunicações do serviço</strong> — e-mails de confirmação de endereço (no cadastro e no reenvio) e
+              de recuperação de senha (quando solicitada), entregues via Gmail SMTP do operador.
             </li>
           </ul>
         </section>

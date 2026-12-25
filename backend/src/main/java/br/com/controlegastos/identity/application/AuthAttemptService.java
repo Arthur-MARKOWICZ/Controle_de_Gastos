@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Service;
@@ -82,6 +83,24 @@ public class AuthAttemptService {
     @Transactional
     public boolean consumePasswordResetAttempt(String rawEmail, String remoteAddress) {
         String key = key("PASSWORD_RESET", rawEmail, remoteAddress);
+        attempts.lockKey(key);
+        Instant now = clock.instant();
+        attempts.deleteExpired(now);
+        AuthAttempt attempt = attempts.findById(key).orElseGet(() -> new AuthAttempt(key, now, RETENTION));
+        if (attempt.isBlockedAt(now)) return false;
+        attempt.recordFailure(now, WINDOW, BLOCK_DURATION, RETENTION, LIMIT);
+        attempts.save(attempt);
+        return true;
+    }
+
+    /** Reenvio da confirmação de e-mail: limite por conta e, separadamente, por IP. */
+    @Transactional
+    public boolean consumeEmailVerificationAttempt(UUID userId, String remoteAddress) {
+        return consume(hashedKey("EMAIL_VERIFICATION", userId.toString(), "*"))
+                && consume(hashedKey("EMAIL_VERIFICATION_IP", "*", remoteAddress));
+    }
+
+    private boolean consume(String key) {
         attempts.lockKey(key);
         Instant now = clock.instant();
         attempts.deleteExpired(now);

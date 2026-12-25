@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { AuthClient, LoginMethods, MfaStatus, OAuthProviderName } from "../../auth/auth-client";
 import { AppShell } from "../AppShell/AppShell";
 import { MfaSettings } from "../MfaSettings/MfaSettings";
+import { ResendVerification } from "../EmailVerification/ResendVerification";
 import { Notice } from "../ui/Notice";
 import { Button } from "../ui/Button";
 import { PageHeader } from "../ui/PageHeader";
@@ -15,12 +16,13 @@ export type MfaLogoutNotice = "mfa-enabled" | "mfa-disabled";
 type Props = {
   client: AuthClient;
   email: string;
+  emailVerified?: boolean;
   connectionNotice?: string | null;
   onLoggedOut(notice: MfaLogoutNotice): void;
   onLogout(): void;
 };
 
-export function SecuritySettings({ client, email, connectionNotice, onLoggedOut, onLogout }: Props) {
+export function SecuritySettings({ client, email, emailVerified = true, connectionNotice, onLoggedOut, onLogout }: Props) {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [loginMethods, setLoginMethods] = useState<LoginMethods | null>(null);
   const [loading, setLoading] = useState(true);
@@ -77,6 +79,15 @@ export function SecuritySettings({ client, email, connectionNotice, onLoggedOut,
         </Notice>
       ) : (
         <div className={styles.sections}>
+          {!emailVerified && (
+            <section className={styles.card} aria-labelledby="email-verification-title">
+              <h2 id="email-verification-title">Confirme seu e-mail</h2>
+              <p className={styles.supporting}>
+                Seu e-mail ainda não foi confirmado. Sem isso você não pode ser convidado para verbas compartilhadas.
+              </p>
+              <ResendVerification onResend={() => client.requestEmailVerification()} />
+            </section>
+          )}
           <LinkedAccountsPanel
             client={client}
             initialMethods={loginMethods}

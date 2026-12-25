@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import br.com.controlegastos.identity.infrastructure.EmailVerificationTokenRepository;
 import br.com.controlegastos.identity.infrastructure.AgentPairingRepository;
 import br.com.controlegastos.identity.infrastructure.AuthAttemptRepository;
 import br.com.controlegastos.identity.infrastructure.MfaLoginChallengeRepository;
@@ -38,6 +39,7 @@ class IdentityRetentionServiceTest {
         AuthAttemptRepository attempts = mock(AuthAttemptRepository.class);
         SessionRepository sessions = mock(SessionRepository.class);
         PasswordResetTokenRepository passwordResetTokens = mock(PasswordResetTokenRepository.class);
+        EmailVerificationTokenRepository emailVerificationTokens = mock(EmailVerificationTokenRepository.class);
         MfaLoginChallengeRepository mfaLoginChallenges = mock(MfaLoginChallengeRepository.class);
         RecoveryCodeRepository recoveryCodes = mock(RecoveryCodeRepository.class);
         TotpCredentialRepository totpCredentials = mock(TotpCredentialRepository.class);
@@ -48,7 +50,7 @@ class IdentityRetentionServiceTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
         IdentityRetentionService retention = new IdentityRetentionService(
-                attempts, sessions, passwordResetTokens, mfaLoginChallenges, recoveryCodes,
+                attempts, sessions, passwordResetTokens, emailVerificationTokens, mfaLoginChallenges, recoveryCodes,
                 totpCredentials, oauthAuthorizationStates, mobileHandoffs, reauthProofs, agentPairings, clock);
 
         retention.discardExpiredTechnicalData();
@@ -57,6 +59,7 @@ class IdentityRetentionServiceTest {
         verify(attempts).deleteExpired(NOW);
         verify(sessions).deleteEndedBefore(NOW.minus(Duration.ofDays(30)));
         verify(passwordResetTokens).deleteEndedBefore(mfaCutoff);
+        verify(emailVerificationTokens).deleteEndedBefore(mfaCutoff);
         verify(mfaLoginChallenges).deleteEndedBefore(mfaCutoff);
         verify(recoveryCodes).deleteEndedBefore(mfaCutoff);
         verify(totpCredentials).discardAbandonedPending(NOW);
@@ -65,20 +68,21 @@ class IdentityRetentionServiceTest {
         verify(reauthProofs).deleteEndedBefore(mfaCutoff);
         verify(agentPairings).deleteEndedBefore(mfaCutoff);
         verifyNoMoreInteractions(
-                attempts, sessions, passwordResetTokens, mfaLoginChallenges, recoveryCodes,
+                attempts, sessions, passwordResetTokens, emailVerificationTokens, mfaLoginChallenges, recoveryCodes,
                 totpCredentials, oauthAuthorizationStates, mobileHandoffs, reauthProofs, agentPairings);
     }
 
     private final AuthAttemptRepository attempts = mock(AuthAttemptRepository.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
     private final PasswordResetTokenRepository resetTokens = mock(PasswordResetTokenRepository.class);
+    private final EmailVerificationTokenRepository verificationTokens = mock(EmailVerificationTokenRepository.class);
     private final MfaLoginChallengeRepository challenges = mock(MfaLoginChallengeRepository.class);
     private final RecoveryCodeRepository recoveryCodes = mock(RecoveryCodeRepository.class);
     private final TotpCredentialRepository totp = mock(TotpCredentialRepository.class);
     private final OAuthAuthorizationStateRepository states = mock(OAuthAuthorizationStateRepository.class);
     private final OAuthMobileHandoffRepository handoffs = mock(OAuthMobileHandoffRepository.class);
     private final OAuthReauthProofRepository reauthProofs = mock(OAuthReauthProofRepository.class);
-    private final IdentityRetentionService service = new IdentityRetentionService(attempts, sessions, resetTokens,
+    private final IdentityRetentionService service = new IdentityRetentionService(attempts, sessions, resetTokens, verificationTokens,
             challenges, recoveryCodes, totp, states, handoffs, reauthProofs, mock(AgentPairingRepository.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

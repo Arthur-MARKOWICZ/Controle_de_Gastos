@@ -15,6 +15,7 @@ export const PAGE_TITLES = {
   agentes: "Agentes de IA",
   recuperarSenha: "Recuperar senha",
   redefinirSenha: "Redefinir senha",
+  verificarEmail: "Confirmar e-mail",
   oauthCallback: "Entrando…",
   privacidade: "Política de privacidade",
 } as const;

@@ -96,6 +96,10 @@ public class UserAccount {
 
     public void changePasswordAndVerifyEmail(String passwordHash, Instant now) {
         passwordCredential = new PasswordCredential(passwordHash, now);
+        verifyEmail(now);
+    }
+
+    public void verifyEmail(Instant now) {
         if (emailVerifiedAt == null) emailVerifiedAt = now;
         updatedAt = now;
     }

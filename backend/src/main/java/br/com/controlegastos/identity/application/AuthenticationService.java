@@ -7,6 +7,7 @@ import br.com.controlegastos.identity.domain.UserStatus;
 import br.com.controlegastos.identity.infrastructure.TotpCredentialRepository;
 import br.com.controlegastos.identity.infrastructure.UserAccountRepository;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,20 +53,21 @@ public class AuthenticationService {
     }
 
     @Transactional
-    public void register(String rawEmail, String password, String remoteAddress) {
+    public Optional<UserAccount> register(String rawEmail, String password, String remoteAddress) {
         if (!attempts.consumeRegistrationAttempt(remoteAddress)) {
-            return;
+            return Optional.empty();
         }
         EmailAddress email = EmailAddress.from(rawEmail);
         validatePassword(email, password);
         String passwordHash = passwordEncoder.encode(password);
         users.lockNormalizedEmail(email.value());
         if (users.findByEmailNormalized(email.value()).isPresent()) {
-            return;
+            return Optional.empty();
         }
         UserAccount user = UserAccount.register(email, passwordHash, clock.instant());
         users.save(user);
         totpCredentials.save(TotpCredential.initiallyDisabled(user.id(), clock.instant()));
+        return Optional.of(user);
     }
 
     @Transactional(noRollbackFor = InvalidCredentialsException.class)

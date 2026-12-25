@@ -22,6 +22,7 @@ class PasswordResetMailConfiguration {
         return new PasswordResetMailSender() {
             @Override public void sendPasswordReset(String recipient, String url) { }
             @Override public void sendPasswordChanged(String recipient) { }
+            @Override public void sendEmailVerification(String recipient, String url) { }
         };
     }
 
@@ -34,6 +35,9 @@ class PasswordResetMailConfiguration {
         }
         @Override public void sendPasswordChanged(String recipient) {
             send(recipient, "Sua senha foi alterada", "Sua senha foi alterada. Se não foi você, procure suporte.");
+        }
+        @Override public void sendEmailVerification(String recipient, String url) {
+            send(recipient, "Confirme seu e-mail", "Entre na sua conta e use este link em até 24 horas:\n" + url);
         }
         private void send(String recipient, String subject, String text) {
             SimpleMailMessage message = new SimpleMailMessage();

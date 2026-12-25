@@ -12,6 +12,6 @@ public interface OAuthProviderClient {
 
     ProviderProfile fetchProfile(String accessToken);
 
-    record ProviderProfile(String providerUserId, String email) {
+    record ProviderProfile(String providerUserId, String email, boolean emailVerified) {
     }
 }

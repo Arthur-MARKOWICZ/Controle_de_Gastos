@@ -103,6 +103,7 @@ contra a API local.
 | `cd web && pnpm lint` | Lint da web |
 | `cd mcp && pnpm test` | Testes do servidor MCP |
 | `cd mcp && pnpm build` | Compila o servidor MCP (stdio) |
+| `make e2e` | Jornadas Playwright (desktop e celular) contra a stack do Compose, em projeto isolado |
 | `make desktop-test` | Testes do cliente desktop (vitest e `cargo test`) |
 | `make desktop-check` | Testes e build verificáveis do cliente desktop |
 
@@ -117,11 +118,26 @@ verificados por unidade) e os limites de cobertura de cada módulo estão no
 [ADR-0030](docs/decisions/0030-padrao-minimo-de-testes-e-cobertura.md). iOS
 segue não validado sem macOS/Xcode.
 
+### Testes ponta a ponta (E2E)
+
+`make e2e` cria a rede `monitoring` se faltar, sobe PostgreSQL, backend e web no
+projeto `controle-gastos-e2e` (sem ler o `.env` e sem tocar no volume de
+desenvolvimento), roda `web/e2e/` e derruba tudo com `down -v`. Antes da primeira
+execução: `cd web && pnpm install && pnpm exec playwright install chromium`. As
+portas 3000, 5432, 8080 e 8083 precisam estar livres: pare a stack de
+desenvolvimento antes (no Linux, se só a 5432 estiver ocupada, basta
+`POSTGRES_BIND_ADDRESS=127.0.0.2 make e2e`). Em falha, o relatório fica em `web/playwright-report/` e
+traces, screenshots e `compose.log` em `web/test-results/`.
+
 O ambiente de teste usa uma chave JWT efêmera e cookie sem `Secure` apenas
 porque serve HTTP. Ele não é configuração de produção.
 
-O cadastro não verifica o e-mail imediatamente; uma recuperação de senha bem-sucedida
-o confirma e revoga todas as sessões existentes. Não abra o cadastro ao público antes
+O cadastro por senha envia um link de confirmação de e-mail (24 horas, uso único),
+que só vale com a sessão da própria conta; o login funciona sem confirmar e o
+reenvio fica em `/conta/seguranca` ([ADR-0055](docs/decisions/0055-verificacao-de-email.md)).
+Uma recuperação de senha bem-sucedida também confirma o e-mail e revoga todas as
+sessões existentes. O envio exige `AUTH_PASSWORD_RESET_MAIL_ENABLED=true` e
+`AUTH_PUBLIC_APP_URL` em `https`. Não abra o cadastro ao público antes
 dos requisitos jurídicos e operacionais listados em
 [`docs/privacy/requisitos-de-seguranca.md`](docs/privacy/requisitos-de-seguranca.md).
 Rotação de chaves, benchmark Argon2id e retenção estão descritos em
@@ -158,8 +174,8 @@ específico (por exemplo, um WIP em branch pessoal), use `LEFTHOOK=0 git commit`
 | `mobile-unit-test` | `mobile/**` (`.kt`, `.kts`, `.properties`, `.xml`, `.toml`) | `./gradlew :shared:jvmTest` |
 
 **Pull request (GitHub Actions).** `.github/workflows/pull-request.yml` roda a
-suíte inteira em quatro jobs paralelos: backend (incluindo os `*IntegrationTest`
-com Testcontainers), web (lint, testes e build), mobile (testes compartilhados e
+suíte inteira em jobs paralelos: backend (incluindo os `*IntegrationTest`
+com Testcontainers), web (lint, testes e build), E2E (`make e2e`), mobile (testes compartilhados e
 `assembleDebug`) e configuração de produção. É a única camada que valida os
 testes de integração, porque eles dependem de Docker e são lentos demais para um
 hook de commit.

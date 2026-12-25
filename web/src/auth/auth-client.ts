@@ -169,6 +169,23 @@ export class AuthClient {
     if (!response.ok) throw new Error(await this.problemDetail(response));
   }
 
+  async requestEmailVerification(): Promise<void> {
+    const response = await this.request("/api/v1/auth/email-verification", { method: "POST" });
+    if (!response.ok) throw await this.error(response);
+  }
+
+  /** `false` quando a API recusa o link (inválido, expirado, usado ou de outra conta). */
+  async confirmEmail(token: string): Promise<boolean> {
+    const response = await this.request("/api/v1/auth/email-verification/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (response.status === 400) return false;
+    if (!response.ok) throw await this.error(response);
+    return true;
+  }
+
   async addPassword(password: string): Promise<void> {
     const response = await this.request("/api/v1/auth/password", {
       method: "POST",

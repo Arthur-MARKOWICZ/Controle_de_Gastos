@@ -85,7 +85,8 @@ public class GitHubOAuthClient implements OAuthProviderClient {
                 }
                 // Só usa o e-mail já público em GET /user; não consulta /user/emails
                 // quando ele vier nulo (decisão registrada no ADR-020).
-                return new ProviderProfile(String.valueOf(info.id()), info.email());
+                // O GitHub só deixa publicar um e-mail já verificado.
+                return new ProviderProfile(String.valueOf(info.id()), info.email(), info.email() != null);
             } catch (RestClientException exception) {
                 lastFailure = exception;
             }

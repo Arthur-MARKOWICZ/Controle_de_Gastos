@@ -1,6 +1,7 @@
 package br.com.controlegastos.identity.web;
 
 import br.com.controlegastos.identity.application.AuthenticationService;
+import br.com.controlegastos.identity.application.EmailVerificationService;
 import br.com.controlegastos.identity.application.LoginMethodsService;
 import br.com.controlegastos.identity.application.MfaLoginService;
 import br.com.controlegastos.identity.application.RecoveryLoginService;
@@ -41,6 +42,7 @@ public class AuthController {
     private final boolean cookieSecure;
     private final Duration refreshIdleLifetime;
     private final PasswordResetService passwordResets;
+    private final EmailVerificationService emailVerification;
 
     public AuthController(
             AuthenticationService authentication,
@@ -48,6 +50,7 @@ public class AuthController {
             RecoveryLoginService recoveryLogin,
             LoginMethodsService loginMethods,
             PasswordResetService passwordResets,
+            EmailVerificationService emailVerification,
             @Value("${app.auth.cookie-name}") String cookieName,
             @Value("${app.auth.cookie-secure}") boolean cookieSecure,
             @Value("${app.auth.refresh-idle-lifetime}") Duration refreshIdleLifetime
@@ -57,6 +60,7 @@ public class AuthController {
         this.recoveryLogin = recoveryLogin;
         this.loginMethods = loginMethods;
         this.passwordResets = passwordResets;
+        this.emailVerification = emailVerification;
         this.cookieName = cookieName;
         this.cookieSecure = cookieSecure;
         this.refreshIdleLifetime = refreshIdleLifetime;
@@ -65,7 +69,7 @@ public class AuthController {
     @PostMapping("/register")
     ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request,
                                                   HttpServletRequest httpRequest) {
-        authentication.register(request.email(), request.password(), httpRequest.getRemoteAddr());
+        emailVerification.register(request.email(), request.password(), httpRequest.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
                 "message", "Se o cadastro puder ser concluído, você já poderá entrar."
         ));
@@ -120,6 +124,18 @@ public class AuthController {
     ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetConfirmation request) {
         passwordResets.reset(request.token(), request.newPassword());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, deleteRefreshCookie().toString()).build();
+    }
+
+    @PostMapping("/email-verification")
+    ResponseEntity<Void> resendEmailVerification(HttpServletRequest httpRequest) {
+        emailVerification.resend(authentication.currentUserId(), httpRequest.getRemoteAddr());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/email-verification/confirm")
+    ResponseEntity<Void> confirmEmail(@Valid @RequestBody EmailVerificationConfirmation request) {
+        emailVerification.confirm(authentication.currentUserId(), request.token());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/password")
@@ -206,6 +222,8 @@ public class AuthController {
     public record PasswordResetRequest(@NotNull String email) { }
     public record PasswordResetConfirmation(@NotBlank @Size(max = 256) String token,
                                             @NotNull @Size(min = 12, max = 128) String newPassword) { }
+
+    public record EmailVerificationConfirmation(@NotBlank @Size(max = 256) String token) { }
 
     public record AddPasswordRequest(@NotNull @Size(min = 12, max = 128) String password) { }
     public record LoginMethodsResponse(boolean hasPassword, List<OAuthProvider> linkedProviders) { }

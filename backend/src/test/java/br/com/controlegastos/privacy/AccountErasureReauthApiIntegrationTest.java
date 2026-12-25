@@ -206,7 +206,7 @@ class AccountErasureReauthApiIntegrationTest {
         SocialSession session = socialSession("social-mobile@example.com", OAuthProvider.GOOGLE, "google-social-mobile");
         when(googleOAuthClient.exchangeCode("reauth-mobile")).thenReturn("access-mobile");
         when(googleOAuthClient.fetchProfile("access-mobile"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-social-mobile", "social-mobile@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-social-mobile", "social-mobile@example.com", true));
 
         String authorize = mockMvc.perform(post("/api/v1/auth/oauth/google/reauth-url")
                         .header("Authorization", "Bearer " + session.accessToken())
@@ -248,7 +248,7 @@ class AccountErasureReauthApiIntegrationTest {
         SocialSession session = socialSession("social-mismatch@example.com", OAuthProvider.GOOGLE, "google-social-mismatch");
         when(googleOAuthClient.exchangeCode("reauth-mismatch")).thenReturn("access-mismatch");
         when(googleOAuthClient.fetchProfile("access-mismatch"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-conta", "outra@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-conta", "outra@example.com", true));
         String authorize = mockMvc.perform(post("/api/v1/auth/oauth/google/reauth-url")
                         .header("Authorization", "Bearer " + session.accessToken())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -270,7 +270,7 @@ class AccountErasureReauthApiIntegrationTest {
         SocialSession session = socialSession("social-mismatch-m@example.com", OAuthProvider.GOOGLE, "google-social-mismatch-m");
         when(googleOAuthClient.exchangeCode("reauth-mismatch-m")).thenReturn("access-mismatch-m");
         when(googleOAuthClient.fetchProfile("access-mismatch-m"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-mobile", "outra-m@example.com"));
+                .thenReturn(new OAuthProviderClient.ProviderProfile("google-outra-mobile", "outra-m@example.com", true));
         String authorize = mockMvc.perform(post("/api/v1/auth/oauth/google/reauth-url")
                         .header("Authorization", "Bearer " + session.accessToken())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -326,7 +326,7 @@ class AccountErasureReauthApiIntegrationTest {
         OAuthProviderClient client = "github".equals(provider) ? githubOAuthClient : googleOAuthClient;
         when(client.exchangeCode("reauth-code")).thenReturn("access-" + provider);
         when(client.fetchProfile("access-" + provider))
-                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email));
+                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email, true));
         String authorize = mockMvc.perform(post("/api/v1/auth/oauth/" + provider + "/reauth-url")
                         .header("Authorization", "Bearer " + session.accessToken())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -356,7 +356,7 @@ class AccountErasureReauthApiIntegrationTest {
         OAuthProviderClient client = "github".equals(provider) ? githubOAuthClient : googleOAuthClient;
         when(client.exchangeCode("login-" + providerUserId)).thenReturn("tok-" + providerUserId);
         when(client.fetchProfile("tok-" + providerUserId))
-                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email));
+                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email, true));
         String authorize = mockMvc.perform(post("/api/v1/auth/oauth/" + provider + "/authorize-url"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();

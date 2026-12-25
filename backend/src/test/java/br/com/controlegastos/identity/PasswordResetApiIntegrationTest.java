@@ -225,6 +225,10 @@ class PasswordResetApiIntegrationTest {
         }
 
         @Override
+        public void sendEmailVerification(String recipient, String url) {
+        }
+
+        @Override
         public void sendPasswordChanged(String recipient) {
             changedRecipient.set(recipient);
         }

@@ -492,7 +492,7 @@ class OAuthLoginServiceTest {
         when(client.provider()).thenReturn(OAuthProvider.GOOGLE);
         when(client.exchangeCode(CODE)).thenReturn("access-token");
         when(client.fetchProfile("access-token"))
-                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email));
+                .thenReturn(new OAuthProviderClient.ProviderProfile(providerUserId, email, true));
         return client;
     }
 }
