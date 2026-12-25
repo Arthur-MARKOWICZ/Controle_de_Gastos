@@ -37,7 +37,7 @@ Environments**, crie `production` e cadastre:
 | --- | --- | --- | --- |
 | `PUBLIC_APP_URL` | Variable | Sim | `https://<DOMINIO>`, sem barra final, porta ou caminho |
 | `DEPLOY_HOST` | Secret | Sim | IP ou host SSH da VPS |
-| `DEPLOY_PORT` | Secret | Sim | Porta SSH, normalmente `22` |
+| `DEPLOY_PORT` | Secret | Sim | Porta em que o `sshd` da VPS escuta (`22`); liberar outra no firewall não basta |
 | `DEPLOY_USER` | Secret | Sim | Deve ser `deploy` |
 | `DEPLOY_SSH_PRIVATE_KEY` | Secret | Sim | Chave privada exclusiva da Action |
 | `DEPLOY_KNOWN_HOSTS` | Secret | Sim | Linha verificada do `ssh-keyscan` |
@@ -95,6 +95,11 @@ isso, acesso ao socket Docker equivale a acesso aos segredos e deve continuar
 restrito. Se existir `/srv/controle-gastos/.deploy-ssh-ativo` (resto do antigo
 deploy por SSH), o puxador recusa agir: apague o arquivo.
 
+Se a sincronização falhar com `Connection timed out`, o log mascara host e
+porta: confira de fora qual porta responde (`ssh-keyscan -T 8 -p 22 <IP>`), o
+secret `DEPLOY_PORT` e o firewall. Na VPS, `ss -lntp` e `journalctl -u ssh`.
+Porta diferente de 22 exige `DEPLOY_KNOWN_HOSTS` com a entrada `[host]:porta`.
+
 No primeiro deploy seguro sobre um volume existente, o `deploy-hook.sh` também executa
 `ALTER ROLE` para aplicar `POSTGRES_PASSWORD`. `POSTGRES_DB` e `POSTGRES_USER`
 não devem ser renomeados sem uma migração explícita.
@@ -133,8 +138,10 @@ O job `validate` precisa passar antes do job `deploy`. Depois, confirme na VPS:
 ```bash
 docker compose --project-name controle-gastos -f /srv/controle-gastos/compose.yaml ps
 curl --fail http://127.0.0.1:3000/
-curl --fail http://127.0.0.1:8080/actuator/health/readiness
+curl --fail http://127.0.0.1:8083/actuator/health/readiness
 ```
+
+O roteiro completo está em [`verificacao-pos-deploy.md`](verificacao-pos-deploy.md).
 
 Os três serviços devem estar ativos. `ss -lntp` deve mostrar 3000, 5432 e 8080
 somente em `127.0.0.1`.

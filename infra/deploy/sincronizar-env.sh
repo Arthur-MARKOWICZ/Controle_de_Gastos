@@ -64,4 +64,4 @@ for ((i = 1; i <= SSH_TENTATIVAS; i++)); do
   echo "AVISO: tentativa $i/$SSH_TENTATIVAS falhou (ssh exit 255; causa acima)" >&2
   [ "$i" -ge "$SSH_TENTATIVAS" ] || sleep "$SSH_PAUSA"
 done
-erro "SSH falhou após $SSH_TENTATIVAS tentativas; o runtime.env da VPS não foi alterado"
+erro "SSH falhou após $SSH_TENTATIVAS tentativas; o runtime.env da VPS não foi alterado. Confira se o sshd escuta na porta de DEPLOY_PORT, se DEPLOY_HOST está certo e se o firewall libera essa porta"

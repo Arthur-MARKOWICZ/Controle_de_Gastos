@@ -385,6 +385,7 @@ novo_cenario; STUB_SSH_FALHAS=2 roda senv "$AQUI/sincronizar-env.sh"
 verifica "ssh 255 repetido: duas falhas e sucesso na terceira -> exit 0 com 3 chamadas e arquivo gravado" 'test "$RC" = 0 && test "$(grep -c "^ssh " "$STUB_LOG")" = 3 && test "$(tail -n1 "$(RT)")" = "# fim" && saida "Connection timed out"'
 novo_cenario; STUB_SSH_FALHAS=99 roda senv "$AQUI/sincronizar-env.sh"
 verifica "ssh 255 sempre: exit 1 após 3 tentativas e nenhum arquivo criado" 'test "$RC" = 1 && test "$(grep -c "^ssh " "$STUB_LOG")" = 3 && saida "tentativas" && test ! -e "$(RT)"'
+verifica "ssh 255 sempre: mensagem final diz o que conferir" 'saida "não foi alterado" && saida DEPLOY_PORT && saida DEPLOY_HOST && saida firewall'
 novo_cenario; PW="$SENHA" roda senv "$AQUI/sincronizar-env.sh"
 verifica "env: senha com caracteres especiais sobrevive ao source" 'test "$RC" = 0 && test "$(bash -c ". \"$(RT)\"; printf %s \"\$POSTGRES_PASSWORD\"")" = "$SENHA"'
 novo_cenario; BRAPI_X= roda senv "$AQUI/sincronizar-env.sh"
