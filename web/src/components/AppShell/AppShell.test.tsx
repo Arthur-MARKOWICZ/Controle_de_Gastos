@@ -12,7 +12,10 @@ beforeAll(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("AppShell", () => {
   it("reúne navegação, seletor de área, botão de gasto rápido, conta e aparência", () => {
@@ -160,6 +163,28 @@ describe("AppShell", () => {
 
     expect(screen.queryByRole("link", { name: "Agentes de IA" })).toBeNull();
     expect(screen.getByRole("button", { name: "Mais destinos (página atual neste menu)", hidden: true })).toBeDefined();
+  });
+
+  it("mostra a navegação mobile no primeiro render quando a viewport é estreita", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 64rem)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(
+      <ThemeProvider>
+        <AppShell current="overview" email="pessoa@example.com" onLogout={vi.fn()}>
+          <h1>Visão geral</h1>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(nav.hasAttribute("hidden")).toBe(false);
+    expect(screen.getByRole("button", { name: "Mais destinos" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Visão geral" })).toBeDefined();
+    expect(screen.getByRole("navigation", { name: "Navegação principal", hidden: true }).parentElement
+      ?.querySelector("nav[hidden]")).toBeTruthy();
   });
 
   it("mostra o agrupador Mais com Planejamento e Conta", () => {

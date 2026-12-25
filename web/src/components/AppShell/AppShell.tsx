@@ -46,6 +46,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
+/** AppShell só monta no cliente, depois de ProtectedPage restaurar a sessão. */
+function readNarrowViewport(): boolean {
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 64rem)").matches;
+}
+
 export function AppShell({
   current,
   email,
@@ -65,7 +72,7 @@ export function AppShell({
   const isWealthArea = current === "carteira";
   const showAreaSwitcher = modules.carteira || current === "carteira";
   const [moreOpen, setMoreOpen] = useState(false);
-  const [narrow, setNarrow] = useState(false);
+  const [narrow, setNarrow] = useState(readNarrowViewport);
   const moreActive = MORE_DESTINATIONS.includes(current);
   const shellRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);

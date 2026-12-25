@@ -337,7 +337,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
             {sharedOnly && sharedCount === 0 ? (
               <div className={styles.emptyState} role="status">
                 <p>Nenhuma verba compartilhada neste mês.</p>
-                <p>Para compartilhar, abra o menu Mais e depois Participantes em uma verba.</p>
+                <p>Para compartilhar, abra o menu Mais do card da verba e depois Participantes.</p>
                 <Button variant="secondary" onClick={() => setSharedOnly(false)}>Ver todas as verbas</Button>
                 <Button variant="text" onClick={() => setShowGlossary(true)}>Ver glossário de verbas</Button>
               </div>

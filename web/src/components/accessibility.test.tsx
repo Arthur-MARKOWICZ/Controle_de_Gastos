@@ -1,12 +1,15 @@
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AuthClient } from "../auth/auth-client";
 import { AgentsPage } from "./AgentsPage/AgentsPage";
+import { AppShell } from "./AppShell/AppShell";
 import { AuthScreen } from "./AuthScreen/AuthScreen";
 import { BalanceSimulation } from "./BalanceSimulation/BalanceSimulation";
 import { Dashboard } from "./Dashboard/Dashboard";
+import { HiddenModuleNotice } from "./HiddenModuleNotice/HiddenModuleNotice";
 import { HistoryPage } from "./HistoryPage/HistoryPage";
+import { OptionalModulesSection } from "./OptionalModulesSection/OptionalModulesSection";
 import { ReportsPage } from "./ReportsPage/ReportsPage";
 import { VerbasPage } from "./VerbasPage/VerbasPage";
 import { ThemeProvider } from "../theme/ThemeProvider";
@@ -248,6 +251,36 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
   it("não introduz violações estruturais na simulação de cenários", async () => {
     renderInTheme(<BalanceSimulation envelopes={[{ ...envelope, purpose: "LIMIT", role: "OWNER" } as never]} />, theme);
     await waitFor(() => expect(document.body.textContent).toContain("19.999,92"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais no bottom sheet Mais", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 64rem)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    renderInTheme(
+      <AppShell current="overview" email="ana@example.com" onLogout={vi.fn()}>
+        <h1>Visão geral</h1>
+      </AppShell>,
+      theme,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mais destinos" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Mais" })).toBeDefined());
+    await expectNoAxeViolations();
+    vi.unstubAllGlobals();
+  });
+
+  it("não introduz violações estruturais em Módulos opcionais", async () => {
+    renderInTheme(<OptionalModulesSection />, theme);
+    await waitFor(() => expect(screen.getByRole("region", { name: "Módulos opcionais" })).toBeDefined());
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais no aviso de módulo oculto", async () => {
+    renderInTheme(<HiddenModuleNotice module="carteira" />, theme);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mostrar no menu" })).toBeDefined());
     await expectNoAxeViolations();
   });
 });

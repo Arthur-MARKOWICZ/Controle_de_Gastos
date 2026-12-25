@@ -66,7 +66,7 @@ describe("HiddenModuleNotice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mostrar no menu" }));
     await waitFor(() => expect(state.save).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Mostrar no menu" })).toBeDefined();
-    expect(screen.getByRole("alert").textContent).toMatch(/Não foi possível atualizar o menu/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não foi possível atualizar o menu/);
   });
 
   it("usa o tom informativo", () => {
