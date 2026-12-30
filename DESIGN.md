@@ -68,6 +68,7 @@ Carteira no meio das verbas sem novo ADR.
 | Sucesso / Meta | `#1D6B52` | `#5EC7A3` |
 | Poupança | `#5B3E7A` | `#B592DB` |
 | Anual | `#9A5B13` | `#E6A65C` |
+| Viagem | `#A3346B` | `#EE8DB8` |
 
 Proibido reintroduzir a antiga “fintech teal” `#0b6b69` como acento de marca
 (PWA `theme_color`, MFA, toasts, etc.).

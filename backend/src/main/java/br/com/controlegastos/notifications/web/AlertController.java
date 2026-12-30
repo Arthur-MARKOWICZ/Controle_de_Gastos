@@ -47,6 +47,7 @@ class AlertController {
             String type,
             @io.swagger.v3.oas.annotations.media.Schema(nullable = true) UUID envelopeId,
             @io.swagger.v3.oas.annotations.media.Schema(nullable = true) String envelopeName,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true) String envelopePurpose,
             String referenceMonth,
             Instant createdAt
     ) {
@@ -56,6 +57,7 @@ class AlertController {
                     alert.type().name(),
                     alert.envelopeId(),
                     alert.envelopeName(),
+                    alert.envelopePurpose(),
                     YearMonth.from(alert.referenceMonth()).toString(),
                     alert.createdAt()
             );

@@ -47,4 +47,14 @@ describe("ApprovalsPanel", () => {
     expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Rejeitar" })).toBeNull();
   });
+
+  it("mostra a pendência na moeda da viagem", async () => {
+    const client = {
+      listApprovals: vi.fn().mockResolvedValue({ items: [{ ...pending, amount: { amount: "150.00", currency: "EUR" } }] }),
+    } as unknown as ApiClient;
+    render(<ApprovalsPanel client={client} envelopeId="e1" isOwner names={{ u2: "B" }} />);
+
+    expect(await screen.findByText(/€\s150,00/)).toBeDefined();
+    expect(screen.queryByText(/R\$/)).toBeNull();
+  });
 });

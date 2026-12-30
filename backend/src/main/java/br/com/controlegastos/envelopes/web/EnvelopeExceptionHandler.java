@@ -1,10 +1,13 @@
 package br.com.controlegastos.envelopes.web;
 
+import br.com.controlegastos.envelopes.application.CurrencyLockedException;
+import br.com.controlegastos.envelopes.application.CurrencyMismatchException;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
 import br.com.controlegastos.envelopes.domain.AllocationExceedsIncomeException;
 import br.com.controlegastos.envelopes.domain.GoalResetNotAllowedException;
 import br.com.controlegastos.envelopes.domain.SystemEnvelopeException;
+import br.com.controlegastos.envelopes.domain.UnsupportedCurrencyException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -55,6 +58,28 @@ class EnvelopeExceptionHandler {
         p.setProperty("code", "allocation.exceeds_income");
         p.setProperty("excess", ex.excess().toPlainString());
         p.setProperty("currency", ex.excess().currency());
+        return p;
+    }
+
+    @ExceptionHandler(UnsupportedCurrencyException.class)
+    ProblemDetail unsupportedCurrency(UnsupportedCurrencyException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "CURRENCY_NOT_SUPPORTED", "Moeda não suportada", ex.getMessage());
+    }
+
+    @ExceptionHandler(CurrencyMismatchException.class)
+    ProblemDetail currencyMismatch(CurrencyMismatchException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "CURRENCY_MISMATCH", "Moeda diferente da verba", ex.getMessage());
+    }
+
+    @ExceptionHandler(CurrencyLockedException.class)
+    ProblemDetail currencyLocked(CurrencyLockedException ex) {
+        return problem(HttpStatus.CONFLICT, "CURRENCY_LOCKED", "Moeda travada", ex.getMessage());
+    }
+
+    private static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(status, detail);
+        p.setTitle(title);
+        p.setProperty("code", code);
         return p;
     }
 }

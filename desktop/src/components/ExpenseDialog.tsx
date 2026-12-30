@@ -11,6 +11,7 @@ import styles from "./ExpenseDialog.module.css";
 
 const MAX_DESCRICAO = 140;
 const ERRO_VALOR = "Informe um valor em reais com duas casas decimais, maior que zero.";
+const ERRO_VALOR_OUTRA_MOEDA = "Informe um valor com duas casas decimais, maior que zero.";
 
 export type ExpenseDialogProps = {
   envelope: SummaryEnvelope;
@@ -66,9 +67,13 @@ export function ExpenseDialog({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  const currency = envelope.currency ?? "BRL";
+  const isTravel = envelope.purpose === "TRAVEL";
+  // Viagem sem planejado não tem saldo para mostrar nem projetar.
+  const hasBalance = !isTravel || Boolean(envelope.travel?.plannedAmount);
   const plain = toPlainAmount(masked);
   // Projeção só de apresentação: a API decide o saldo real.
-  const projected = plain ? subtractBRL(envelope.available.amount, plain) : null;
+  const projected = plain && hasBalance ? subtractBRL(envelope.available.amount, plain) : null;
   const projectedNegative = projected !== null && projected.startsWith("-");
 
   async function submit(event: React.FormEvent) {
@@ -78,8 +83,9 @@ export function ExpenseDialog({
 
     if (!plain) {
       // Requisição não sai: o erro fica no campo e no resumo do topo.
-      setAmountError(ERRO_VALOR);
-      setSummaryError(ERRO_VALOR);
+      const message = currency === "BRL" ? ERRO_VALOR : ERRO_VALOR_OUTRA_MOEDA;
+      setAmountError(message);
+      setSummaryError(message);
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
@@ -89,6 +95,7 @@ export function ExpenseDialog({
     try {
       await registerExpense(envelope.id, {
         amount: plain,
+        currency,
         occurredAt,
         description: description.trim() === "" ? null : description.trim(),
       });
@@ -120,8 +127,13 @@ export function ExpenseDialog({
           Registrar gasto
         </h2>
         <p className={styles.envelope}>
-          Verba {envelope.name} · saldo disponível{" "}
-          <Amount plain={envelope.available.amount} />
+          {isTravel ? "Viagem" : "Verba"} {envelope.name}
+          {hasBalance ? (
+            <>
+              {isTravel ? " · resta do planejado " : " · saldo disponível "}
+              <Amount plain={envelope.available.amount} currency={currency} />
+            </>
+          ) : null}
         </p>
 
         {summaryError ? (
@@ -143,7 +155,7 @@ export function ExpenseDialog({
             value={masked}
             onChange={(next) => setMasked(maskPtBR(next))}
             inputMode="decimal"
-            hint="Em reais, com centavos. Exemplo: 45,90."
+            hint={`${currency === "BRL" ? "Em reais" : `Em ${currency}`}, com centavos. Exemplo: 45,90.`}
             error={amountError}
             autoFocus
             disabled={pending}
@@ -178,9 +190,10 @@ export function ExpenseDialog({
                 <WarningCircle size={20} aria-hidden />
               ) : null}
               <span>
-                Saldo depois deste gasto: <Amount plain={projected} />
+                {isTravel ? "Resta do planejado depois deste gasto: " : "Saldo depois deste gasto: "}
+                <Amount plain={projected} currency={currency} />
                 {projectedNegative
-                  ? " — a verba fica negativa. O registro é permitido."
+                  ? ` — ${isTravel ? "a viagem passa do planejado" : "a verba fica negativa"}. O registro é permitido.`
                   : ""}
               </span>
             </p>

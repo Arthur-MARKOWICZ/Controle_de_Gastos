@@ -18,6 +18,9 @@ Antes de propor arquitetura, escrever código ou alterar dependências, leia int
 - Trate valores monetários de BRL com `BigDecimal`, escala fixa de duas casas e
   arredondamento proibido nas fronteiras. Não use `long`, `int`, `double` ou
   `float` para representar dinheiro.
+- Moeda diferente de BRL só existe em verba de viagem (`TRAVEL`), com a mesma escala
+  de duas casas. A moeda vem da verba, não do valor; não some nem converta moedas
+  (ADR-0056).
 - Toda consulta e mutação deve respeitar o proprietário e os participantes da verba.
 - Não registre tokens, senhas, dados financeiros detalhados ou outros dados pessoais em logs.
 - Alterações de arquitetura, autenticação, persistência, contratos públicos ou tratamento de dados exigem ADR.

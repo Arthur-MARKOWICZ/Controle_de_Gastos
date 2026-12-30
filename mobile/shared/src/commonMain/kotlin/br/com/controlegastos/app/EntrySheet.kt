@@ -81,6 +81,7 @@ internal fun EntrySheet(
     var message by remember { mutableStateOf<String?>(null) }
 
     val selected = envelopes.firstOrNull { it.id == envelopeId }
+    val currency = selected?.currency ?: EnvelopeCurrency.BRL
     val uncategorized = envelopeId == UNCATEGORIZED_OPTION_ID
     val amount = AmountInput.toMoney(digits)
     val dateValid = isSelectableEntryDate(occurredAt, entryMonth, today)
@@ -139,7 +140,7 @@ internal fun EntrySheet(
                 envelopes.forEach { option ->
                     EnvelopeOption(
                         name = option.name,
-                        detail = "Disponível ${option.available.toBrl()}",
+                        detail = entryOptionDetail(option),
                         detailIsError = option.isNegative,
                         selected = option.id == envelopeId,
                         onSelect = { envelopeId = option.id },
@@ -156,11 +157,16 @@ internal fun EntrySheet(
                 }
             }
 
-            AmountField(digits, { digits = it }, if (contribution) "Valor do aporte" else "Valor do gasto")
+            AmountField(
+                digits,
+                { digits = it },
+                if (contribution) "Valor do aporte" else "Valor do gasto",
+                currency = currency,
+            )
 
             // Aporte não consome saldo: a prévia é só do gasto.
-            if (!contribution && selected != null && amount.cents > 0 && entryMonth == month) {
-                BalancePreview(balanceAfterExpense(selected.available, amount))
+            if (!contribution && selected != null && selected.showsBalance && selected.hasBalance && amount.cents > 0 && entryMonth == month) {
+                BalancePreview(balanceAfterExpense(selected.available, amount), currency, selected.isTravel)
             }
 
             EntrySheetDateField(
@@ -204,6 +210,7 @@ internal fun EntrySheet(
                             amount = amount,
                             occurredAt = occurredAt,
                             description = description.trim().takeIf(String::isNotBlank),
+                            currency = currency,
                         ),
                     ) { error ->
                         busy = false
@@ -224,10 +231,10 @@ internal fun EntrySheet(
  * botão de registrar.
  */
 @Composable
-private fun BalancePreview(preview: Money) {
+private fun BalancePreview(preview: Money, currency: EnvelopeCurrency, travel: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            "Saldo após o gasto: ${preview.toBrl()}",
+            "${if (travel) "Restante do planejado após o gasto:" else "Saldo após o gasto:"} ${preview.format(currency)}",
             color = if (preview.isNegative) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
@@ -235,12 +242,18 @@ private fun BalancePreview(preview: Money) {
         )
         if (preview.isNegative) {
             Text(
-                "A verba fica negativa. O registro continua permitido.",
+                "${if (travel) "A viagem passa do planejado." else "A verba fica negativa."} O registro continua permitido.",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
+}
+
+private fun entryOptionDetail(option: EnvelopeView): String = when {
+    option.hasBalance -> "Disponível ${option.available.format(option.currency)}"
+    else -> option.travel?.spentAmount?.let { "Gasto até agora ${it.format(option.currency)}" }
+        ?: "Lançamentos em ${option.currency.label.lowercase()}"
 }
 
 private fun sheetTitle(contribution: Boolean, selected: EnvelopeView?, options: Int): String = when {

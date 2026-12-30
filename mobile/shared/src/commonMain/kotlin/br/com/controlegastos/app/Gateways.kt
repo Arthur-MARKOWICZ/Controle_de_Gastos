@@ -103,7 +103,7 @@ object UnavailableGateway :
     override suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView =
         error(UNAVAILABLE)
     override suspend fun getSplit(envelopeId: String, month: String): SplitView = error(UNAVAILABLE)
-    override suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView = error(UNAVAILABLE)
+    override suspend fun getSettlement(envelopeId: String, from: String?, to: String?): SettlementView = error(UNAVAILABLE)
     override suspend fun registerSettlementPayment(envelopeId: String, payerId: String, amount: Money) =
         error(UNAVAILABLE)
     override suspend fun listApprovals(envelopeId: String): List<PendingExpenseView> = error(UNAVAILABLE)

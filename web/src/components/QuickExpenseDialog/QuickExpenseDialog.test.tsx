@@ -170,4 +170,30 @@ describe("QuickExpenseDialog", () => {
     expect((screen.getByLabelText("Verba") as HTMLSelectElement).value).toBe("env-1");
     expect((screen.getByLabelText("Valor (BRL)") as HTMLInputElement).value).toBe("");
   });
+
+  it("trocar para viagem em euro mantém o número, muda o símbolo e envia em EUR", async () => {
+    createEntry.mockResolvedValueOnce({ id: "e-3" });
+    const eur = (amount: string) => ({ amount, currency: "EUR" as const });
+    const europe: EnvelopeDTO = {
+      ...envelopes[0], id: "trip", name: "Europa", purpose: "TRAVEL", currency: "EUR",
+      baseAmount: eur("0.00"), available: eur("50.00"),
+      travel: {
+        plannedAmount: eur("1500.00"), spentAmount: eur("1450.00"), remainingAmount: eur("50.00"), exceededAmount: eur("0.00"),
+        startDate: null, endDate: null,
+      },
+    };
+    render(<QuickExpenseDialog open envelopes={[envelopes[0], europe]} onClose={vi.fn()} onSuccess={vi.fn()} />);
+    const amount = () => screen.getByLabelText(/^Valor/) as HTMLInputElement;
+    fireEvent.change(amount(), { target: { value: "4000" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Europa/ }));
+
+    expect(amount().value).toBe("40,00");
+    expect(amount().labels![0].textContent).toContain("€");
+    expect(screen.getByText(/após o gasto/).textContent).toMatch(/€\s10,00/);
+    fireEvent.click(screen.getByRole("button", { name: "Registrar gasto" }));
+    await waitFor(() =>
+      expect(createEntry).toHaveBeenCalledWith("trip", expect.objectContaining({ kind: "EXPENSE", amount: eur("40.00") })),
+    );
+  });
 });

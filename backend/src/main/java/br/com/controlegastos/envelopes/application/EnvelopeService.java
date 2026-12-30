@@ -6,6 +6,7 @@ import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
 import br.com.controlegastos.envelopes.domain.BaseAllocation;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeContext;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.ParticipantProfile;
@@ -205,7 +206,7 @@ public class EnvelopeService {
             if ((newTargetMonth != null || newContext != null) && !envelopes.isVisibleToUser(envelopeId, userId)) {
                 throw new EnvelopeNotFoundException(envelopeId);
             }
-            throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
+            throw ownerOnly(envelope, userId, "Somente o proprietário pode editar a verba");
         }
         if (envelope.isArchived()) {
             throw new EnvelopeNotFoundException(envelopeId);
@@ -242,8 +243,9 @@ public class EnvelopeService {
                                         MonthDay dueDate, AnnualExpenseFundingMode fundingMode,
                                         Boolean wealthAllocation, EnvelopeContext newContext) {
         Envelope envelope = envelopes.findById(envelopeId).orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
-        if (!envelope.isOwnedBy(authentication.currentUserId())) {
-            throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
+        UUID userId = authentication.currentUserId();
+        if (!envelope.isOwnedBy(userId)) {
+            throw ownerOnly(envelope, userId, "Somente o proprietário pode editar a verba");
         }
         if (envelope.isArchived() || !envelope.isAnnualExpense()) {
             throw new EnvelopeNotFoundException(envelopeId);
@@ -262,13 +264,43 @@ public class EnvelopeService {
         return envelopes.save(envelope);
     }
 
+    /** Viagem ativa do usuário corrente, na versão esperada. */
+    Envelope requireEditable(UUID envelopeId, long expectedVersion) {
+        UUID userId = authentication.currentUserId();
+        Envelope envelope = envelopes.findById(envelopeId)
+                .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
+        if (!envelope.isOwnedBy(userId)) {
+            // 404 para terceiro em qualquer propósito: o pedido traz campos de viagem.
+            if (!envelopes.isVisibleToUser(envelopeId, userId)) throw new EnvelopeNotFoundException(envelopeId);
+            throw new EnvelopeForbiddenException("Somente o proprietário pode editar a verba");
+        }
+        if (envelope.isArchived()) throw new EnvelopeNotFoundException(envelopeId);
+        requireVersion(envelope, expectedVersion);
+        return envelope;
+    }
+
+    /**
+     * Trava as viagens informadas até o fim da transação, para a troca de moeda e o gasto não se cruzarem (ADR-0056).
+     * Chamar antes de carregar a verba. Verba de outro propósito não é travada.
+     */
+    @Transactional
+    public void lockTravel(UUID... envelopeIds) {
+        envelopes.lockTravel(List.of(envelopeIds));
+    }
+
+    @Transactional(readOnly = true)
+    public EnvelopeCurrency currencyOf(UUID envelopeId) {
+        return envelopes.findById(envelopeId).map(Envelope::currency)
+                .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
+    }
+
     @Transactional
     public void archive(UUID envelopeId) {
         UUID userId = authentication.currentUserId();
         Envelope envelope = envelopes.findById(envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         if (!envelope.ownerId().equals(userId)) {
-            throw new EnvelopeForbiddenException("Somente o proprietário pode arquivar a verba");
+            throw ownerOnly(envelope, userId, "Somente o proprietário pode arquivar a verba");
         }
         if (envelope.isArchived()) return;
         envelope.archive(clock.instant());
@@ -293,7 +325,7 @@ public class EnvelopeService {
             throw new EnvelopeNotFoundException(envelopeId);
         }
         if (!envelope.ownerId().equals(userId)) {
-            throw new EnvelopeForbiddenException("Somente o proprietário pode gerenciar o compartilhamento");
+            throw ownerOnly(envelope, userId, "Somente o proprietário pode gerenciar o compartilhamento");
         }
         return envelope;
     }
@@ -428,14 +460,21 @@ public class EnvelopeService {
         return envelope.context() == EnvelopeContext.BUSINESS && business.separatesBusiness(envelope.ownerId());
     }
 
-    private void applyContext(Envelope envelope, EnvelopeContext context) {
+    /** Terceiro não pode descobrir que a viagem existe; nos outros propósitos continua "proibido". */
+    private RuntimeException ownerOnly(Envelope envelope, UUID userId, String message) {
+        return envelope.isTravel() && !envelopes.isVisibleToUser(envelope.id(), userId)
+                ? new EnvelopeNotFoundException(envelope.id())
+                : new EnvelopeForbiddenException(message);
+    }
+
+    void applyContext(Envelope envelope, EnvelopeContext context) {
         if (context == envelope.context()) return;
         if (context == EnvelopeContext.BUSINESS) business.requireBusinessEnvelopeAllowed();
         envelope.changeContext(context);
     }
 
     private void ensureFitsIncome(Envelope candidate, YearMonth month) {
-        if (isOutsidePersonalBudget(candidate)) {
+        if (candidate.isTravel() || isOutsidePersonalBudget(candidate)) {
             return;
         }
         UUID ownerId = candidate.ownerId();

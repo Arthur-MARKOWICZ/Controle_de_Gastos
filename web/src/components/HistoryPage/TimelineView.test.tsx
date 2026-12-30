@@ -504,4 +504,42 @@ describe("TimelineView · itens expansíveis", () => {
     await waitFor(() => expect(getTimeline.fn).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(norm(document.querySelector("[aria-live]")!.textContent)).toContain("Gasto atualizado. 1 evento"));
   });
+
+  it("mostra cada valor na própria moeda e separa os subtotais do dia e do período", async () => {
+    const gbp = (amount: string) => ({ amount, currency: "GBP" as const });
+    getTimeline.fn.mockResolvedValue(
+      page(
+        [
+          item("Mercado", "EXPENSE", today, { amount: money("86.40") }),
+          item("Metrô", "EXPENSE", today, { amount: gbp("10.00") }),
+          item("Museu", "EXPENSE", today, { amount: gbp("5.50") }),
+        ],
+        null,
+        { ...totalsOf("0.00", "86.40", "-86.40"), foreignExpenses: [gbp("15.50")] },
+      ),
+    );
+    renderView();
+
+    const metro = (await screen.findByText("Metrô")).closest("li")!;
+    expect(norm(metro.textContent)).toContain("− £ 10,00");
+    const day = norm(screen.getAllByRole("heading", { level: 3 })[0].closest("section")!.textContent);
+    expect(day).toContain("− R$ 86,40");
+    expect(day).toContain("− £ 15,50");
+    expect(day).not.toContain("101,90");
+    const summary = norm(screen.getByRole("group", { name: "Resumo do período" }).textContent);
+    expect(summary).toContain("R$ 86,40");
+    expect(summary).toContain("£ 15,50");
+  });
+
+  it("sem gastos em outra moeda não mostra subtotal extra", async () => {
+    getTimeline.fn.mockResolvedValue(
+      page([item("Mercado", "EXPENSE", today, { amount: money("86.40") })], null, {
+        ...totalsOf("0.00", "86.40", "-86.40"), foreignExpenses: [],
+      }),
+    );
+    renderView();
+
+    await screen.findByText("Mercado");
+    expect(document.body.textContent).not.toMatch(/[€£]|US\$/);
+  });
 });

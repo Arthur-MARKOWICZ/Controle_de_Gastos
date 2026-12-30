@@ -201,7 +201,7 @@ efetivo em qualquer mês e navegar pelo histórico de alterações. Dinheiro usa
 ## Estado do aplicativo móvel
 
 O Android tem paridade de funcionalidades com a web: painel do mês com seletor
-de competência, criação, edição e encerramento de verbas nas cinco naturezas,
+de competência, criação, edição e encerramento de verbas nas seis naturezas,
 lançamento de gastos e aportes, configuração de renda e seu histórico,
 histórico de movimentações com edição e exclusão pelo autor do lançamento ou pelo proprietário da verba,
 relatórios exportáveis em CSV e XLSX, recuperação de senha, MFA por TOTP e

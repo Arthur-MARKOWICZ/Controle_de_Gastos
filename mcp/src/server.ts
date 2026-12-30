@@ -19,6 +19,16 @@ const moneySchema = z.object({
   currency: z.literal("BRL").default("BRL"),
 });
 
+const CURRENCIES = [
+  "BRL", "USD", "EUR", "GBP", "ARS", "UYU", "PEN", "COP", "MXN", "BOB", "CAD", "AUD", "CHF",
+] as const satisfies readonly Money["currency"][];
+
+/** Valor de lançamento: a moeda é a da verba (ADR-0056). */
+const entryMoneySchema = z.object({
+  amount: moneySchema.shape.amount.describe("Valor na moeda da verba, com exatamente duas casas decimais"),
+  currency: z.enum(CURRENCIES).optional().describe("Padrão: a moeda da verba. Não há conversão."),
+});
+
 const purposeSchema = z.enum([
   "LIMIT",
   "GOAL",
@@ -48,7 +58,12 @@ const SUMMARY_URI = "controle-gastos://resumo-do-mes";
 /** Recusa decidida pelo próprio MCP, antes de qualquer escrita. */
 class ToolError extends Error {
   constructor(
-    readonly code: "ACTION_CANCELLED" | "CONFIRMATION_UNAVAILABLE" | "TARGET_NOT_FOUND",
+    readonly code:
+      | "ACTION_CANCELLED"
+      | "CONFIRMATION_UNAVAILABLE"
+      | "TARGET_NOT_FOUND"
+      | "CURRENCY_MISMATCH"
+      | "TRAVEL_NOT_SUPPORTED",
     message: string,
   ) {
     super(message);
@@ -150,10 +165,30 @@ async function findExpense(client: ControleGastosApiClient, id: string, date: st
   }
 }
 
-type CurrentEnvelope = Record<string, unknown> & { name: string; annualExpense?: Record<string, unknown> };
+type CurrentEnvelope = Record<string, unknown> & {
+  name: string;
+  currency?: Money["currency"];
+  annualExpense?: Record<string, unknown>;
+};
 
-async function envelopeName(client: ControleGastosApiClient, id: string): Promise<string> {
-  return literal(((await client.getEnvelope(id)) as CurrentEnvelope).name);
+async function envelopeTarget(client: ControleGastosApiClient, id: string) {
+  const { name, currency = "BRL" } = (await client.getEnvelope(id)) as CurrentEnvelope;
+  return { name: literal(name), currency };
+}
+
+function withCurrency({ amount, currency }: Money): string {
+  return `${amount} ${currency}`;
+}
+
+/** O valor informado, na moeda da verba; outra moeda é recusada antes de perguntar à pessoa. */
+function inEnvelopeCurrency(amount: z.infer<typeof entryMoneySchema>, currency: Money["currency"]): Money {
+  if (amount.currency && amount.currency !== currency) {
+    throw new ToolError(
+      "CURRENCY_MISMATCH",
+      `A verba está em ${currency} e o valor veio em ${amount.currency}. Não há conversão entre moedas. Nada foi alterado.`,
+    );
+  }
+  return { amount: amount.amount, currency };
 }
 
 /** Renda ainda não informada responde 404 e não impede a primeira definição. */
@@ -416,10 +451,10 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     {
       title: "Criar verba",
       description:
-        "Cria verba. Para ANNUAL_EXPENSE informe annualAmount, dueMonth, dueDay e fundingMode; baseAmount pode ser 0.00. Para SAVINGS_TARGET informe targetAmount.",
+        "Cria verba, menos viagem (TRAVEL), que só é criada na web ou no Android. Para ANNUAL_EXPENSE informe annualAmount, dueMonth, dueDay e fundingMode; baseAmount pode ser 0.00. Para SAVINGS_TARGET informe targetAmount.",
       inputSchema: {
         name: z.string().min(1).max(80),
-        purpose: purposeSchema,
+        purpose: z.enum([...purposeSchema.options, "TRAVEL"]),
         baseAmount: moneySchema,
         targetAmount: moneySchema.optional(),
         annualAmount: moneySchema.optional(),
@@ -433,6 +468,12 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     },
     async (input, extra) => {
       try {
+        if (input.purpose === "TRAVEL") {
+          throw new ToolError(
+            "TRAVEL_NOT_SUPPORTED",
+            "Viagens não são criadas por aqui. A pessoa pode criar na web, em Verbas, ou no app Android. Nada foi alterado.",
+          );
+        }
         await confirmWrite(server, client, `Criar verba: ${describeFields(input)}`, extra);
         return textResult(
           await client.createEnvelope({
@@ -533,7 +574,7 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     {
       title: "Resumo financeiro do mês",
       description:
-        "Saldo autoritativo das verbas no mês (available/isNegative reais).",
+        "Saldo autoritativo das verbas no mês (available/isNegative reais). Em viagem (TRAVEL), veja travel e currency: o total é da viagem inteira, na moeda dela.",
       inputSchema: {
         month: monthSchema,
       },
@@ -567,7 +608,7 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
 
   const entryShape = {
     envelopeId: uuidSchema,
-    amount: moneySchema,
+    amount: entryMoneySchema,
     occurredAt: dateSchema.describe("Data do lançamento YYYY-MM-DD"),
     description: z.string().max(140).optional(),
   };
@@ -582,9 +623,11 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
       `Registra um ${noun} (${kind}) em uma verba, após a confirmação da pessoa.`,
       entryShape,
       async ({ envelopeId, ...entry }, context) => {
-        const summary = `Registrar ${noun} de ${entry.amount.amount} em ${await envelopeName(client, envelopeId)}, ${entry.occurredAt}${quoted(entry.description)}`;
+        const target = await envelopeTarget(client, envelopeId);
+        const amount = inEnvelopeCurrency(entry.amount, target.currency);
+        const summary = `Registrar ${noun} de ${withCurrency(amount)} em ${target.name}, ${entry.occurredAt}${quoted(entry.description)}`;
         await confirmWrite(server, client, summary, context);
-        return register(envelopeId, entry);
+        return register(envelopeId, { ...entry, amount });
       },
     );
   }
@@ -601,19 +644,22 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     {
       ...targetShape,
       envelopeId: uuidSchema.optional().describe("Nova verba"),
-      amount: moneySchema.optional(),
+      amount: entryMoneySchema.optional(),
       description: z.string().max(140).optional(),
     },
     async (input, context) => {
       const { entry, envelopeName: current } = await findExpense(client, input.id, input.occurredAt);
+      const from = { name: literal(current), currency: entry.amount.currency };
+      const envelopeId = input.envelopeId ?? entry.envelopeId;
+      const target = envelopeId === entry.envelopeId ? from : await envelopeTarget(client, envelopeId);
+      // Sem valor novo, confere o atual: mover entre verbas de moedas diferentes também é recusado.
+      inEnvelopeCurrency(entry.amount, target.currency);
       const next = {
-        envelopeId: input.envelopeId ?? entry.envelopeId,
-        amount: input.amount ?? entry.amount,
+        envelopeId,
+        amount: inEnvelopeCurrency(input.amount ?? entry.amount, target.currency),
         description: input.description ?? entry.description ?? null,
       };
-      const from = literal(current);
-      const target = next.envelopeId === entry.envelopeId ? from : await envelopeName(client, next.envelopeId);
-      const summary = `Editar gasto de ${entry.amount.amount} em ${from}, ${entry.occurredAt}${quoted(entry.description)}. Fica ${next.amount.amount} em ${target}${quoted(next.description)}`;
+      const summary = `Editar gasto de ${withCurrency(entry.amount)} em ${from.name}, ${entry.occurredAt}${quoted(entry.description)}. Fica ${withCurrency(next.amount)} em ${target.name}${quoted(next.description)}`;
       await confirmWrite(server, client, summary, context);
       // A API substitui os três campos: o que foi preenchido antes da pergunta pode ter envelhecido.
       const { entry: latest } = await findExpense(client, input.id, input.occurredAt);
@@ -639,7 +685,7 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
     targetShape,
     async ({ id, occurredAt }, context) => {
       const { entry, envelopeName: name } = await findExpense(client, id, occurredAt);
-      const summary = `Excluir gasto de ${entry.amount.amount} em ${literal(name)}, ${entry.occurredAt}${quoted(entry.description)}`;
+      const summary = `Excluir gasto de ${withCurrency(entry.amount)} em ${literal(name)}, ${entry.occurredAt}${quoted(entry.description)}`;
       await confirmWrite(server, client, summary, context);
       await client.deleteExpense(id);
       return { deleted: true };
@@ -693,17 +739,17 @@ export function createMcpServer(client: ControleGastosApiClient): McpServer {
   tool(
     "list_expenses",
     "Listar gastos",
-    "Gastos no intervalo [from, to], filtrados por texto e verba. matchedTotal soma tudo que casa com o filtro, não só a página; hasNext indica mais itens.",
+    "Gastos no intervalo [from, to], filtrados por texto e verba. matchedTotal soma tudo que casa com o filtro em BRL, não só a página; outras moedas vêm em foreignTotals, um subtotal por moeda, sem conversão; hasNext indica mais itens.",
     { ...period, q: z.string().optional(), envelopeId: uuidSchema.optional(), page: pageSchema, size: sizeSchema },
     (input) => client.listExpenses(input),
   );
-  tool("get_period_summary", "Resumo do período", "Totais por mês e por finalidade no intervalo.", period, (input) =>
+  tool("get_period_summary", "Resumo do período", "Totais em BRL por mês e por finalidade no intervalo. Gastos em outras moedas vêm em foreignTotals; não some moedas.", period, (input) =>
     client.getPeriodSummary(input),
   );
   tool(
     "get_timeline",
     "Linha do tempo",
-    "Eventos financeiros do intervalo. Para a próxima página, repita com cursor = nextCursor.",
+    "Eventos financeiros do intervalo, cada um na sua moeda. Totais em BRL; outras moedas em totals.foreignExpenses. Para a próxima página, repita com cursor = nextCursor.",
     { ...period, types: z.string().optional(), q: z.string().optional(), cursor: z.string().optional(), size: sizeSchema },
     (input) => client.getTimeline(input),
   );

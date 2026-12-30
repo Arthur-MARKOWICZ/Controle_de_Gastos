@@ -55,7 +55,8 @@ public class ExpenseSuggestionService {
 
         Map<UUID, Envelope> visible = new HashMap<>();
         for (Envelope envelope : envelopes.listVisible()) {
-            visible.put(envelope.id(), envelope);
+            // O valor sugerido é em BRL (ADR-0056).
+            if (envelope.countsInBrlTotals()) visible.put(envelope.id(), envelope);
         }
         if (visible.isEmpty()) {
             return new SuggestionResult(asOf, List.of());

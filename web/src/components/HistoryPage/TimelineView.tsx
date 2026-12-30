@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/auth-context";
 import Link from "next/link";
 import { createApiClient, type HistoryItemDTO, type TimelineItemDTO, type TimelineItemType, type TimelineTotalsDTO } from "../../lib/api";
 import { formatDateLabel, todaySaoPaulo } from "../../lib/dates";
-import { formatBRL } from "../../lib/money";
+import { formatBRL, formatMoney } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import { balanceBRL, countLabel, dayHeading, dayTotal, groupByDay, hasDisclosure, monthOf, signedBRL, totalsLabel, TYPE_META } from "./timeline";
@@ -213,7 +213,9 @@ function TimelineFeed({
                   </div>
                   {item.amount && (
                     <span className={styles.amount}>
-                      {meta.sign === 0 ? formatBRL(item.amount.amount) : signedBRL(item.amount.amount, meta.sign)}
+                      {meta.sign === 0
+                        ? formatMoney(item.amount.amount, item.amount.currency)
+                        : signedBRL(item.amount.amount, meta.sign, item.amount.currency)}
                     </span>
                   )}
                   {disclosure && (
@@ -245,7 +247,7 @@ function TimelineFeed({
                         {item.amount && (
                           <div>
                             <dt>Valor</dt>
-                            <dd>{formatBRL(item.amount.amount)}</dd>
+                            <dd>{formatMoney(item.amount.amount, item.amount.currency)}</dd>
                           </div>
                         )}
                         {item.description && (
@@ -318,6 +320,7 @@ function SummaryStrip({ totals }: { totals: TimelineTotalsDTO }) {
     ["Entradas", formatBRL(totals.income.amount)],
     ["Saídas", formatBRL(totals.expenses.amount)],
     ["Saldo", balanceBRL(totals.balance.amount)],
+    ...(totals.foreignExpenses ?? []).map((m) => [`Saídas em ${m.currency}`, formatMoney(m.amount, m.currency)]),
   ];
   return (
     <div role="group" aria-label="Resumo do período" className={styles.strip}>

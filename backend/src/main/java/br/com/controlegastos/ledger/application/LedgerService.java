@@ -1,10 +1,13 @@
 package br.com.controlegastos.ledger.application;
 
+import br.com.controlegastos.envelopes.TravelPlanChangedEvent;
+import br.com.controlegastos.envelopes.application.CurrencyMismatchException;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeNotFoundException;
 import br.com.controlegastos.envelopes.application.AvailableBalanceQuery;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseInstallment;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
@@ -29,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -36,7 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuery {
+public class LedgerService implements LedgerReportingQuery, TravelReportingQuery, AvailableBalanceQuery {
 
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
 
@@ -68,8 +72,16 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         this.events = events;
     }
 
+    /** Valor em BRL. */
     @Transactional
     public Registration register(UUID envelopeId, LedgerKind kind, Money amount, LocalDate occurredAt, String description) {
+        return register(envelopeId, kind, amount, EnvelopeCurrency.BRL, occurredAt, description);
+    }
+
+    @Transactional
+    public Registration register(UUID envelopeId, LedgerKind kind, Money amount, EnvelopeCurrency currency,
+                                 LocalDate occurredAt, String description) {
+        envelopes.lockTravel(envelopeId);
         Envelope envelope = envelopes.getVisible(envelopeId);
         UUID userId = authentication.currentUserId();
         // Authorization: EXPENSE allowed for owner or participant, CONTRIBUTION only owner
@@ -79,7 +91,11 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
             }
         }
 
+        if (envelope.isTravel() && kind != LedgerKind.EXPENSE) {
+            throw new IllegalArgumentException("Viagem aceita só gastos");
+        }
         if (amount == null) throw new IllegalArgumentException("O valor é obrigatório");
+        requireCurrency(envelope, currency);
         if (occurredAt == null) throw new IllegalArgumentException("A data é obrigatória");
         LocalDate today = LocalDate.now(clock.withZone(BUSINESS_ZONE));
         if (occurredAt.isAfter(today.plusDays(1))) {
@@ -99,6 +115,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     @Transactional
     public Registration registerApproved(UUID envelopeId, UUID authorId, Money amount, LocalDate occurredAt,
                                          String description) {
+        envelopes.lockTravel(envelopeId);
         return persist(envelopes.getVisible(envelopeId), authorId, LedgerKind.EXPENSE, amount, occurredAt,
                 description, false, null);
     }
@@ -189,6 +206,11 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     @Transactional(readOnly = true)
     public Money availableAt(Envelope envelope, LocalDate until) {
         if (envelope == null || until == null) return Money.zero();
+        if (envelope.isTravel()) {
+            // Planejado menos gasto da viagem inteira, sem recorte de mês nem de data de criação (ADR-0056).
+            return envelope.plannedAmount() == null ? Money.zero()
+                    : envelope.plannedAmount().subtract(travelExpenses(envelope));
+        }
         // If envelope created after requested month, no allocation yet
         YearMonth creationMonth = YearMonth.from(envelope.createdAt().atZone(BUSINESS_ZONE));
         YearMonth untilMonth = YearMonth.from(until);
@@ -217,6 +239,10 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         Money expenses = expensesRaw == null ? Money.zero() : Money.brl(expensesRaw);
         Money contributions = contributionsRaw == null ? Money.zero() : Money.brl(contributionsRaw);
         return baseTotal.add(contributions).subtract(expenses);
+    }
+
+    private Money travelExpenses(Envelope travel) {
+        return Money.brl(entries.sumExpenses(travel.id()));
     }
 
     /** Início da contagem da meta: o marco de reinício vale só para meses a partir dele; antes dele vale a criação. */
@@ -296,7 +322,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         UUID userId = authentication.currentUserId();
         // Dependente não recebe base, saldo nem meta de verba alguma (ADR-0041): fora dos relatórios.
         return envelopes.listVisibleIncludingArchived().stream()
-                .filter(envelope -> !envelopes.isDependent(envelope.id(), userId))
+                .filter(envelope -> envelope.countsInBrlTotals() && !envelopes.isDependent(envelope.id(), userId))
                 .map(envelope -> new ReportEnvelope(envelope.id(), envelope.name(), envelope.purpose().name(),
                         envelope.baseAmount(), envelope.createdAt(), envelope.archivedAt(), envelope.wealthAllocation()))
                 .toList();
@@ -308,6 +334,28 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         UUID userId = authentication.currentUserId();
         return entries.findActiveVisibleEntries(userId, from, to).stream()
                 .map(entry -> new ReportEntry(entry.envelopeId(), entry.kind().name(), entry.amount(), entry.occurredAt()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ForeignTravelTotal> foreignTravelTotals(LocalDate from, LocalDate to) {
+        UUID userId = authentication.currentUserId();
+        Map<UUID, Envelope> foreign = envelopes.listVisibleIncludingArchived().stream()
+                .filter(envelope -> !envelope.countsInBrlTotals() && !envelopes.isDependent(envelope.id(), userId))
+                .collect(java.util.stream.Collectors.toMap(Envelope::id, Function.identity()));
+        Map<YearMonth, Map<UUID, Money>> totals = new java.util.TreeMap<>();
+        for (LedgerEntry entry : entries.findActiveHistory(userId, from, to)) {
+            if (!foreign.containsKey(entry.envelopeId())) continue;
+            totals.computeIfAbsent(YearMonth.from(entry.occurredAt()), month -> new java.util.HashMap<>())
+                    .merge(entry.envelopeId(), entry.amount(), Money::add);
+        }
+        return totals.entrySet().stream()
+                .flatMap(month -> month.getValue().entrySet().stream().map(total -> {
+                    Envelope envelope = foreign.get(total.getKey());
+                    return new ForeignTravelTotal(month.getKey(), envelope.name(), envelope.currency(), total.getValue());
+                }).sorted(java.util.Comparator.comparing(ForeignTravelTotal::envelopeName)
+                        .thenComparing(ForeignTravelTotal::currency)))
                 .toList();
     }
 
@@ -338,7 +386,15 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         List<HistoryEntry> items = result.getContent().stream()
                 .map(entry -> historyEntry(entry, envelopesById.get(entry.envelopeId()), userId))
                 .toList();
-        return new HistoryPage(items, result.getNumber(), result.getSize(), result.hasNext(), matchedTotal);
+        return new HistoryPage(items, result.getNumber(), result.getSize(), result.hasNext(), matchedTotal,
+                currencyTotals(entries.sumForeignHistory(userId, from, to, filter)));
+    }
+
+    /** Linhas {@code [moeda, soma]} das consultas agrupadas por moeda. */
+    static List<CurrencyTotal> currencyTotals(List<Object[]> rows) {
+        return rows.stream()
+                .map(row -> new CurrencyTotal(EnvelopeCurrency.valueOf((String) row[0]), Money.brl((BigDecimal) row[1])))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -361,9 +417,14 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         Map<YearMonth, Money> monthly = new java.util.TreeMap<>();
         Map<br.com.controlegastos.envelopes.domain.EnvelopePurpose, Money> byPurpose =
                 new java.util.EnumMap<>(br.com.controlegastos.envelopes.domain.EnvelopePurpose.class);
+        Map<String, Money> foreign = new java.util.TreeMap<>();
         for (LedgerEntry entry : expenses) {
             if (excluded.contains(entry.envelopeId())) continue;
             Envelope envelope = envelopesById.get(entry.envelopeId());
+            if (envelope != null && !envelope.countsInBrlTotals()) {
+                foreign.merge(envelope.currency().name(), entry.amount(), Money::add);
+                continue;
+            }
             if (envelope != null && envelope.wealthAllocation()) {
                 applied = applied.add(entry.amount());
                 continue;
@@ -373,9 +434,10 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
             if (envelope != null) byPurpose.merge(envelope.purpose(), entry.amount(), Money::add);
         }
 
-        // Verbas em que a pessoa é dependente não entram no saldo acumulado (ADR-0041).
+        // Verbas em que a pessoa é dependente não entram no saldo acumulado (ADR-0041), nem viagens: planejado
+        // não é dinheiro guardado (ADR-0056).
         Money accumulated = envelopes.listVisibleIncludingArchived().stream()
-                .filter(envelope -> !envelopes.isDependent(envelope.id(), userId))
+                .filter(envelope -> !envelope.isTravel() && !envelopes.isDependent(envelope.id(), userId))
                 .map(envelope -> availableAt(envelope, to))
                 .reduce(Money.zero(), Money::add);
         List<MonthlyTotal> monthlyTotals = monthly.entrySet().stream()
@@ -384,22 +446,35 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
                 .map(purpose -> new PurposeTotal(purpose, byPurpose.getOrDefault(purpose, Money.zero())))
                 .toList();
         Money netBalance = income.subtract(consumption).subtract(applied);
-        return new HistorySummary(income, consumption, applied, netBalance, accumulated, monthlyTotals, purposeTotals);
+        return new HistorySummary(income, consumption, applied, netBalance, accumulated, monthlyTotals, purposeTotals,
+                foreign.entrySet().stream()
+                        .map(total -> new CurrencyTotal(EnvelopeCurrency.valueOf(total.getKey()), total.getValue()))
+                        .toList());
+    }
+
+    /** Valor em BRL. */
+    @Transactional
+    public LedgerEntry editExpense(UUID entryId, UUID destinationEnvelopeId, Money amount, String description) {
+        return editExpense(entryId, destinationEnvelopeId, amount, EnvelopeCurrency.BRL, description);
     }
 
     @Transactional
-    public LedgerEntry editExpense(UUID entryId, UUID destinationEnvelopeId, Money amount, String description) {
+    public LedgerEntry editExpense(UUID entryId, UUID destinationEnvelopeId, Money amount, EnvelopeCurrency currency,
+                                   String description) {
         // Gasto excluído logicamente não existe para edição (sem isso, o domínio lançaria erro interno).
         LedgerEntry entry = entries.findById(entryId).filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(() -> new LedgerEntryNotFoundException(entryId));
         UUID userId = authentication.currentUserId();
         requireAuthorOrOwner(entry, userId, "Somente o autor ou o proprietário da verba pode editar o gasto");
+        envelopes.lockTravel(entry.envelopeId(), destinationEnvelopeId);
         Envelope destination = envelopes.getVisible(destinationEnvelopeId);
         if (!destination.ownerId().equals(entry.ownerId())) {
             throw new EnvelopeForbiddenException("Não é permitido mover o gasto para a verba de outro proprietário");
         }
         YearMonth month = YearMonth.from(entry.occurredAt());
         Envelope source = envelopes.getVisible(entry.envelopeId());
+        requireCurrency(source, currency);
+        requireCurrency(destination, currency);
         Money sourceBefore = availableFor(source, month);
         Money destinationBefore = destination.id().equals(source.id())
                 ? sourceBefore
@@ -424,6 +499,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
             return;
         }
         YearMonth month = YearMonth.from(entry.occurredAt());
+        envelopes.lockTravel(entry.envelopeId());
         Envelope envelope = envelopes.getVisible(entry.envelopeId());
         Money before = availableFor(envelope, month);
         revisions.save(LedgerEntryRevision.captureBefore(entry, LedgerRevisionAction.DELETE, userId, clock.instant()));
@@ -443,20 +519,45 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
         int safeSize = Math.min(Math.max(size, 1), 100);
         Slice<LedgerEntryRevision> slice = revisions.findByLedgerEntryIdOrderByChangedAtDescIdDesc(
                 entryId, PageRequest.of(safePage, safeSize));
-        return new RevisionPage(slice.getContent(), safePage, safeSize, slice.hasNext());
+        // Gasto só muda de verba na mesma moeda: a atual vale para todas as revisões.
+        return new RevisionPage(slice.getContent(), safePage, safeSize, slice.hasNext(),
+                currencyOf(entry.envelopeId()));
     }
 
-    public record RevisionPage(List<LedgerEntryRevision> items, int page, int size, boolean hasNext) {
+    public record RevisionPage(List<LedgerEntryRevision> items, int page, int size, boolean hasNext,
+                               EnvelopeCurrency currency) {
+    }
+
+    private EnvelopeCurrency currencyOf(UUID envelopeId) {
+        return entries.currenciesOf(List.of(envelopeId)).getOrDefault(envelopeId, EnvelopeCurrency.BRL);
+    }
+
+    private static void requireCurrency(Envelope envelope, EnvelopeCurrency currency) {
+        if (envelope.currency() != currency) throw new CurrencyMismatchException();
+    }
+
+    /** O planejado mudou: a viagem pode ter passado dele ou voltado para dentro. */
+    @EventListener
+    void onTravelPlanChanged(TravelPlanChangedEvent event) {
+        Money previous = event.previousPlanned();
+        boolean wasExceeded = previous != null && travelExpenses(event.travel()).compareTo(previous) > 0;
+        publishTransition(event.travel(), null, wasExceeded, availableAt(event.travel(), LocalDate.EPOCH).isNegative());
     }
 
     private void notifyBalanceTransition(Envelope envelope, YearMonth month, Money before) {
         Money after = availableFor(envelope, month);
         // Verba de sistema tem base zero: saldo negativo é o normal, não um estouro de limite.
-        if (envelope.isSystem() || before.isNegative() == after.isNegative()) {
-            return;
-        }
+        if (envelope.isSystem()) return;
+        publishTransition(envelope, month, before.isNegative(), after.isNegative());
+    }
+
+    private void publishTransition(Envelope envelope, YearMonth month, boolean wasNegative, boolean isNegative) {
+        if (wasNegative == isNegative) return;
+        // A viagem acumula entre meses: referência fixa, para gasto de outro mês resolver o mesmo alerta (ADR-0056).
+        YearMonth reference = envelope.isTravel()
+                ? YearMonth.from(envelope.createdAt().atZone(BUSINESS_ZONE)) : month;
         events.publishEvent(new EnvelopeBalanceTransitioned(envelope.ownerId(), envelope.id(), envelope.name(),
-                envelope.purpose().name(), month, before.isNegative(), after.isNegative()));
+                envelope.purpose().name(), reference, wasNegative, isNegative));
     }
 
     private void requireAuthorOrOwner(LedgerEntry entry, UUID userId, String message) {
@@ -477,7 +578,7 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     private HistoryEntry historyEntry(LedgerEntry entry, Envelope envelope, UUID userId) {
         if (envelope == null) throw new IllegalStateException("A verba do lançamento não está disponível");
         String role = envelope.ownerId().equals(userId) ? "OWNER" : "PARTICIPANT";
-        return new HistoryEntry(entry, envelope.name(), envelope.purpose(), role);
+        return new HistoryEntry(entry, envelope.name(), envelope.purpose(), role, envelope.currency());
     }
 
     private static final int MAX_SEARCH_LENGTH = 140;
@@ -525,8 +626,13 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     }
 
     public record HistoryEntry(LedgerEntry entry, String envelopeName,
-                               br.com.controlegastos.envelopes.domain.EnvelopePurpose purpose, String role) { }
-    public record HistoryPage(List<HistoryEntry> items, int page, int size, boolean hasNext, Money matchedTotal) { }
+                               br.com.controlegastos.envelopes.domain.EnvelopePurpose purpose, String role,
+                               EnvelopeCurrency currency) { }
+    public record HistoryPage(List<HistoryEntry> items, int page, int size, boolean hasNext, Money matchedTotal,
+                              List<CurrencyTotal> foreignTotals) { }
+
+    /** Soma em uma moeda diferente de BRL. */
+    public record CurrencyTotal(EnvelopeCurrency currency, Money amount) { }
 
     /** Filtros opcionais do histórico como chegam da borda; vazios ou nulos não filtram. */
     public record HistorySearch(String query, String envelopeId, String author) {
@@ -536,7 +642,13 @@ public class LedgerService implements LedgerReportingQuery, AvailableBalanceQuer
     public record PurposeTotal(br.com.controlegastos.envelopes.domain.EnvelopePurpose purpose, Money amount) { }
     public record HistorySummary(Money income, Money expenses, Money applied, Money netBalance,
                                  Money accumulatedBalance, List<MonthlyTotal> monthlyTotals,
-                                 List<PurposeTotal> purposeTotals) { }
+                                 List<PurposeTotal> purposeTotals, List<CurrencyTotal> foreignTotals) {
+        /** Período sem gastos em outra moeda. */
+        public HistorySummary(Money income, Money expenses, Money applied, Money netBalance, Money accumulatedBalance,
+                              List<MonthlyTotal> monthlyTotals, List<PurposeTotal> purposeTotals) {
+            this(income, expenses, applied, netBalance, accumulatedBalance, monthlyTotals, purposeTotals, List.of());
+        }
+    }
     /** {@code pendingId} não nulo: o gasto ficou pendente de aprovação e não há lançamento. */
     public record Registration(LedgerEntry entry, boolean targetJustReached, UUID pendingId) {
         public Registration(LedgerEntry entry, boolean targetJustReached) {

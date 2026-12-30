@@ -52,6 +52,7 @@ class AlertServiceTest {
         assertThat(saved.ownerId()).isEqualTo(OWNER);
         assertThat(saved.envelopeId()).isEqualTo(ENVELOPE);
         assertThat(saved.envelopeName()).isEqualTo("Mercado");
+        assertThat(saved.envelopePurpose()).isEqualTo("LIMIT");
         assertThat(saved.referenceMonth()).isEqualTo(MONTH.atDay(1));
         assertThat(saved.isActive()).isTrue();
         verify(events).publishEvent(new AlertRaised(OWNER, br.com.controlegastos.notifications.domain.AlertType.NEGATIVE_BALANCE, "LIMIT"));

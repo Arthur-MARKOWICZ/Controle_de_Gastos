@@ -40,14 +40,15 @@ public interface InAppAlertRepository extends JpaRepository<InAppAlert, UUID> {
     /** Idempotente por conta a pagar e vencimento (índice único parcial), mesmo após dispensa. */
     @Modifying
     @Query(value = """
-            INSERT INTO in_app_alert (id, owner_id, envelope_id, envelope_name, alert_type, reference_month,
+            INSERT INTO in_app_alert (id, owner_id, envelope_id, envelope_name, envelope_purpose, alert_type, reference_month,
                                       created_at, source_id, due_date)
-            VALUES (:id, :ownerId, :envelopeId, :envelopeName, 'BILL_DUE', :referenceMonth, :createdAt,
+            VALUES (:id, :ownerId, :envelopeId, :envelopeName, :envelopePurpose, 'BILL_DUE', :referenceMonth, :createdAt,
                     :sourceId, :dueDate)
             ON CONFLICT (source_id, due_date) WHERE alert_type = 'BILL_DUE' DO NOTHING
             """, nativeQuery = true)
     int insertBillDue(@Param("id") UUID id, @Param("ownerId") UUID ownerId, @Param("envelopeId") UUID envelopeId,
-                      @Param("envelopeName") String envelopeName, @Param("referenceMonth") LocalDate referenceMonth,
+                      @Param("envelopeName") String envelopeName, @Param("envelopePurpose") String envelopePurpose,
+                      @Param("referenceMonth") LocalDate referenceMonth,
                       @Param("createdAt") Instant createdAt, @Param("sourceId") UUID sourceId,
                       @Param("dueDate") LocalDate dueDate);
 

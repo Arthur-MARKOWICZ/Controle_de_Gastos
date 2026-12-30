@@ -208,7 +208,8 @@ internal data class HistoryListContent(val resultsTotal: String?, val emptyState
 
 internal fun historyListContent(page: HistoryPageView, filtersActive: Boolean): HistoryListContent {
     val total = if (filtersActive) {
-        "Total dos resultados: ${page.matchedTotal.toBrl()} (todas as páginas, sem excluídos)"
+        val totals = listOf(page.matchedTotal.toBrl()) + page.foreignTotals.map(CurrencyTotalView::format)
+        "Total dos resultados: ${totals.joinToString(" · ")} (todas as páginas, sem excluídos)"
     } else {
         null
     }

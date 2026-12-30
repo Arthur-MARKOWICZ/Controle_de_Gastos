@@ -1,7 +1,21 @@
 import { AuthClient } from "../auth/auth-client";
 
-export type MoneyDTO = { amount: string; currency: "BRL" };
-export type EnvelopePurpose = "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE";
+/** Lista fechada da API (ADR-0056); só viagem usa moeda diferente de BRL. */
+export type CurrencyCode =
+  | "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+export type MoneyDTO = { amount: string; currency: CurrencyCode };
+export type EnvelopePurpose = "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE" | "TRAVEL";
+/** Dados da viagem; para dependente, valores e `currencyLocked` são nulos. */
+export type TravelDTO = {
+  plannedAmount: MoneyDTO | null;
+  spentAmount: MoneyDTO | null;
+  remainingAmount: MoneyDTO | null;
+  exceededAmount: MoneyDTO | null;
+  startDate: string | null;
+  endDate: string | null;
+  /** A troca de moeda seria recusada: já houve lançamento, mesmo excluído, ou há gasto pendente. */
+  currencyLocked?: boolean | null;
+};
 export type AnnualExpenseDTO = { annualAmount: MoneyDTO; dueMonth: number; dueDay: number; fundingMode: "MONTHLY" | "ONE_TIME" };
 export type GoalProgressDTO = { plannedAmount: MoneyDTO; contributedAmount: MoneyDTO; remainingAmount: MoneyDTO; percent: number };
 
@@ -55,6 +69,18 @@ export type EnvelopeDTO = {
   countsInPersonalBudget?: boolean;
   /** Prazo da meta de acumulação, calculado pela API; ausente sem prazo. */
   deadline?: SavingsDeadlineDTO | null;
+  /** Moeda de todos os valores da verba; ausente equivale a BRL. */
+  currency?: CurrencyCode;
+  /** Só em viagem. */
+  travel?: TravelDTO | null;
+};
+
+type TravelFields = {
+  currency?: CurrencyCode;
+  /** No PATCH, `null` remove o planejado ou a data. */
+  plannedAmount?: MoneyDTO | null;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type SavingsDeadlineDTO = {
@@ -82,10 +108,11 @@ export type ProjectionScenarioDTO = {
 };
 export type ProjectionDTO = { savedAmount: string; baseline: ProjectionScenarioDTO; scenario: ProjectionScenarioDTO };
 
-export type CreateEnvelopeRequest = {
+export type CreateEnvelopeRequest = TravelFields & {
   name: string;
   purpose: EnvelopePurpose;
-  baseAmount: MoneyDTO;
+  /** Obrigatório, menos em viagem. */
+  baseAmount?: MoneyDTO;
   targetAmount?: MoneyDTO;
   /** `YYYY-MM`; no PATCH, `""` remove o prazo. */
   targetMonth?: string;
@@ -97,7 +124,7 @@ export type CreateEnvelopeRequest = {
   context?: EnvelopeContext;
 };
 
-export type UpdateEnvelopeRequest = {
+export type UpdateEnvelopeRequest = TravelFields & {
   version: number;
   context?: EnvelopeContext;
   name?: string;
@@ -138,8 +165,10 @@ export type HistoryPageDTO = {
   page: number;
   size: number;
   hasNext: boolean;
-  /** Soma dos gastos ativos que atendem aos filtros, em todas as páginas. */
+  /** Soma em BRL dos gastos ativos que atendem aos filtros, em todas as páginas. */
   matchedTotal: MoneyDTO;
+  /** Um subtotal por moeda estrangeira, com os mesmos filtros. */
+  foreignTotals?: MoneyDTO[];
 };
 
 export type HistoryAuthorFilter = "ME" | "OTHERS";
@@ -154,6 +183,8 @@ export type InAppAlertDTO = {
   /** Nulos nos avisos do negócio. */
   envelopeId: string | null;
   envelopeName: string | null;
+  /** Nulo nos avisos do negócio. */
+  envelopePurpose?: string | null;
   referenceMonth: string;
   createdAt: string;
 };
@@ -225,6 +256,8 @@ export type ProfileRequest = { profile: string; approvalLimit: string | null; mo
 export type IncomeConsentDTO = { useInSplit: boolean; showAmount: boolean };
 export type SplitDTO = { percentage: string | null; shares: { userId: string; share: string; income?: string | null }[] };
 export type SettlementDTO = {
+  /** Moeda de todos os valores do acerto; ausente equivale a BRL. */
+  currency?: CurrencyCode;
   balances: { userId: string; paid: string; fairShare: string; balance: string }[];
   transfers: { from: string; to: string; amount: string }[];
 };
@@ -264,6 +297,8 @@ export type HistorySummaryDTO = {
   accumulatedBalance: MoneyDTO;
   monthlyTotals: { month: string; amount: MoneyDTO }[];
   purposeTotals: { purpose: EnvelopePurpose; amount: MoneyDTO }[];
+  /** Gastos em outras moedas, que não entram nos totais em BRL. */
+  foreignTotals?: MoneyDTO[];
 };
 
 export type CreateEntryRequest = {
@@ -634,7 +669,7 @@ export type TimelineItemDTO = {
   summary?: string | null;
 };
 
-export type TimelineTotalsDTO = { income: MoneyDTO; expenses: MoneyDTO; balance: MoneyDTO };
+export type TimelineTotalsDTO = { income: MoneyDTO; expenses: MoneyDTO; balance: MoneyDTO; foreignExpenses?: MoneyDTO[] };
 
 // totals só vem na primeira página; com cursor é null.
 export type TimelinePageDTO = { items: TimelineItemDTO[]; nextCursor: string | null; totals?: TimelineTotalsDTO | null };
@@ -1058,11 +1093,11 @@ export function createApiClient(authClient: AuthClient) {
         .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/split?month=${encodeURIComponent(month)}`)
         .then(handleResponse<SplitDTO>);
     },
-    getSettlement(envelopeId: string, from: string, to: string): Promise<SettlementDTO> {
+    /** Sem período só em viagem: o acerto cobre a viagem inteira. */
+    getSettlement(envelopeId: string, from?: string, to?: string): Promise<SettlementDTO> {
+      const period = from && to ? `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` : "";
       return authClient
-        .request(
-          `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/settlement?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-        )
+        .request(`/api/v1/envelopes/${encodeURIComponent(envelopeId)}/settlement${period}`)
         .then(handleResponse<SettlementDTO>);
     },
     registerSettlementPayment(envelopeId: string, body: { payerId: string; amount: string }): Promise<unknown> {

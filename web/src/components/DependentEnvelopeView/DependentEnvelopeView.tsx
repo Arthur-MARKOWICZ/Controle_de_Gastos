@@ -1,17 +1,17 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ApiError, type ApiClient, type LedgerEntryDTO, type PendingExpenseDTO } from "../../lib/api";
+import { ApiError, type ApiClient, type CurrencyCode, type LedgerEntryDTO, type PendingExpenseDTO } from "../../lib/api";
 import { todaySaoPaulo } from "../../lib/dates";
-import { formatBRL, formatBRLInputMask, maskToPlain } from "../../lib/money";
+import { amountLabel, formatMoney, formatBRLInputMask, maskToPlain } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.css";
 
-type Props = { client: ApiClient; envelopeId: string; envelopeName: string };
+type Props = { client: ApiClient; envelopeId: string; envelopeName: string; currency?: CurrencyCode };
 
 /** Visão do dependente: só os próprios lançamentos e pendências, e o registro de gasto (ADR-0041). */
-export function DependentEnvelopeView({ client, envelopeId, envelopeName }: Props) {
+export function DependentEnvelopeView({ client, envelopeId, envelopeName, currency = "BRL" }: Props) {
   const [entries, setEntries] = useState<LedgerEntryDTO[]>([]);
   const [pending, setPending] = useState<PendingExpenseDTO[]>([]);
   const [amount, setAmount] = useState("");
@@ -44,7 +44,7 @@ export function DependentEnvelopeView({ client, envelopeId, envelopeName }: Prop
     try {
       const result = await client.createEntry(envelopeId, {
         kind: "EXPENSE",
-        amount: { amount: plain, currency: "BRL" },
+        amount: { amount: plain, currency },
         occurredAt: todaySaoPaulo(),
         description: description.trim() || null,
       });
@@ -66,7 +66,7 @@ export function DependentEnvelopeView({ client, envelopeId, envelopeName }: Prop
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       <form className={styles.fields} onSubmit={(event) => void submit(event)}>
         <label>
-          Valor (BRL)
+          {amountLabel(currency)}
           <input inputMode="decimal" value={amount} placeholder="0,00"
             onChange={(event) => setAmount(formatBRLInputMask(event.target.value))} />
         </label>
@@ -85,7 +85,7 @@ export function DependentEnvelopeView({ client, envelopeId, envelopeName }: Prop
             {pending.map((item) => (
               <li key={item.id} className={styles.row}>
                 <span>{item.description ?? "Gasto"}</span>
-                <span>{formatBRL(item.amount.amount)}</span>
+                <span>{formatMoney(item.amount.amount, item.amount.currency)}</span>
               </li>
             ))}
           </ul>
@@ -96,7 +96,7 @@ export function DependentEnvelopeView({ client, envelopeId, envelopeName }: Prop
         {entries.map((entry) => (
           <li key={entry.id} className={styles.row}>
             <span>{entry.description ?? "Gasto"}</span>
-            <span>{formatBRL(entry.amount.amount)}</span>
+            <span>{formatMoney(entry.amount.amount, entry.amount.currency)}</span>
           </li>
         ))}
       </ul>

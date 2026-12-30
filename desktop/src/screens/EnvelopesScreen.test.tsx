@@ -196,3 +196,85 @@ describe("ritmo de LIMIT", () => {
     expect(screen.queryByText(/Estouro projetado|por dia até o fim/)).toBeNull();
   });
 });
+
+describe("viagens", () => {
+  const eur = (amount: string) => ({ amount, currency: "EUR" });
+  const texto = (nome: string) => (linha(nome).textContent ?? "").replace(/\s/g, " ");
+
+  const europa = (overrides: Partial<SummaryEnvelope> = {}) =>
+    envelope({
+      id: "env-europa",
+      name: "Europa",
+      purpose: "TRAVEL",
+      currency: "EUR",
+      baseAmount: eur("0.00"),
+      available: eur("-220.00"),
+      isNegative: true,
+      travel: {
+        plannedAmount: eur("1500.00"),
+        spentAmount: eur("1720.00"),
+        remainingAmount: eur("0.00"),
+        exceededAmount: eur("220.00"),
+        startDate: null,
+        endDate: null,
+      },
+      ...overrides,
+    });
+
+  it("mostra a natureza, o total em euro e quanto passou do planejado", async () => {
+    montar([europa()]);
+
+    await screen.findByText("Europa");
+    expect(texto("Europa")).toContain("Viagem");
+    expect(texto("Europa")).toContain("€ 1.720,00");
+    expect(texto("Europa")).toMatch(/passou € 220,00/i);
+    expect(texto("Europa")).not.toContain("R$");
+  });
+
+  it("dentro do planejado mostra quanto resta; sem planejado, só o total", async () => {
+    montar([
+      europa({
+        isNegative: false,
+        available: eur("500.00"),
+        travel: { ...europa().travel!, spentAmount: eur("1000.00"), remainingAmount: eur("500.00"), exceededAmount: eur("0.00") },
+      }),
+      europa({
+        id: "env-londres",
+        name: "Londres",
+        isNegative: false,
+        available: eur("0.00"),
+        travel: { ...europa().travel!, spentAmount: eur("30.00"), plannedAmount: null, remainingAmount: null, exceededAmount: null },
+      }),
+    ]);
+
+    await screen.findByText("Europa");
+    expect(texto("Europa")).toMatch(/rest\S* € 500,00|€ 500,00 rest/i);
+    expect(texto("Londres")).toContain("€ 30,00");
+    expect(texto("Londres")).not.toMatch(/rest|passou|€ 0,00/i);
+  });
+
+  it("não oferece criar, editar nem recorrência em viagem", async () => {
+    montar([europa()]);
+
+    await screen.findByText("Europa");
+    expect(screen.queryByRole("button", { name: /criar|nova|editar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recorrências de Europa" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Registrar gasto/ })).toBeTruthy();
+  });
+
+  it("dependente vê a viagem sem nenhum valor", async () => {
+    montar([
+      europa({
+        role: "PARTICIPANT",
+        isNegative: false,
+        available: eur("0.00"),
+        travel: {
+          plannedAmount: null, spentAmount: null, remainingAmount: null, exceededAmount: null, startDate: null, endDate: null,
+        },
+      }),
+    ]);
+
+    await screen.findByText("Europa");
+    expect(texto("Europa")).not.toContain("€");
+  });
+});

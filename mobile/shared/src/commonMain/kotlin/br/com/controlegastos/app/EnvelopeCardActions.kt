@@ -39,6 +39,8 @@ internal fun envelopeCardActions(envelope: EnvelopeView): EnvelopeCardActions {
     val primary = if (owner && isGoal(envelope)) EnvelopeAction.CONTRIBUTE else EnvelopeAction.REGISTER
     val menu = if (envelope.system) {
         listOf(EnvelopeAction.ENTRIES)
+    } else if (owner && envelope.isTravel) {
+        listOf(EnvelopeAction.ENTRIES, EnvelopeAction.PARTICIPANTS, EnvelopeAction.EDIT, EnvelopeAction.ARCHIVE)
     } else if (owner) {
         listOf(
             EnvelopeAction.ENTRIES,
@@ -73,6 +75,7 @@ internal fun List<EnvelopeView>.expenseEnvelopes(): List<EnvelopeView> {
         EnvelopePurpose.LIMIT.api,
         EnvelopePurpose.FIXED.api,
         EnvelopePurpose.ANNUAL_EXPENSE.api,
+        EnvelopePurpose.TRAVEL.api,
     )
     return filter { it.purpose in wanted && !it.system }
 }
@@ -85,7 +88,30 @@ internal fun headlineAmount(envelope: EnvelopeView): String {
     if (goal != null && envelope.purpose == EnvelopePurpose.GOAL.api) {
         return "Faltam ${goal.remainingAmount.toBrl()}"
     }
-    return envelope.available.toBrl()
+    return (envelope.travel?.spentAmount ?: envelope.available).format(envelope.currency)
+}
+
+/** Quanto resta ou quanto passou do planejado; sem planejado, só diz o que é o total. */
+private fun travelLine(travel: TravelView, currency: EnvelopeCurrency): String {
+    val planned = travel.plannedAmount?.format(currency) ?: return "Total gasto na viagem"
+    val exceeded = travel.exceededAmount?.takeIf { it.cents > 0 }
+    return if (exceeded != null) {
+        "Passou ${exceeded.format(currency)} do planejado de $planned"
+    } else {
+        "Restam ${travel.remainingAmount?.format(currency)} do planejado de $planned"
+    }
+}
+
+/** Período informado, ou nulo sem nenhuma das datas. */
+internal fun travelPeriod(travel: TravelView): String? {
+    val start = travel.startDate?.let(::formatIsoDateBr)
+    val end = travel.endDate?.let(::formatIsoDateBr)
+    return when {
+        start != null && end != null -> "$start a $end"
+        start != null -> "A partir de $start"
+        end != null -> "Até $end"
+        else -> null
+    }
 }
 
 /**
@@ -98,6 +124,7 @@ internal fun statusLine(envelope: EnvelopeView, pace: LimitSpendingPaceRow? = nu
     val goal = envelope.goalProgress
     val base = when {
         envelope.system -> "Gastos sem categoria"
+        envelope.travel != null -> travelLine(envelope.travel, envelope.currency)
         envelope.isNegative -> "Saldo negativo. O gasto foi registrado mesmo assim."
         envelope.targetReachedAt != null -> "Meta alcançada"
         goal != null && envelope.purpose == EnvelopePurpose.GOAL.api ->

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBRL,
+  formatMoney,
   isPlainAmount,
   maskPtBR,
   subtractBRL,
@@ -91,6 +92,13 @@ describe("9.3 saldo projetado", () => {
   it("valor fora do formato não produz projeção", () => {
     expect(subtractBRL("10", "5.00")).toBeNull();
     expect(subtractBRL("10.00", "5")).toBeNull();
+  });
+});
+
+describe("formatMoney", () => {
+  it("usa o símbolo da moeda e mantém os centavos, inclusive em COP", () => {
+    expect(formatMoney("1720.00", "EUR").replace(/\s/g, " ")).toBe("€ 1.720,00");
+    expect(formatMoney("1234.56", "COP")).toMatch(/1\.234,56$/);
   });
 });
 

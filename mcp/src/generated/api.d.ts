@@ -2187,6 +2187,9 @@ export interface components {
             /** @enum {string} */
             context?: "PERSONAL" | "BUSINESS";
             countsInPersonalBudget?: boolean;
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+            travel?: components["schemas"]["TravelDTO"];
         };
         GoalProgressDTO: {
             plannedAmount?: components["schemas"]["MoneyDTO"];
@@ -2198,7 +2201,20 @@ export interface components {
         MoneyDTO: {
             amount: string;
             /** @enum {string} */
-            currency: "BRL";
+            currency: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+        };
+        /** @description Só em viagem. Para DEPENDENT, valores e currencyLocked são nulos */
+        TravelDTO: {
+            plannedAmount?: components["schemas"]["MoneyDTO"];
+            spentAmount?: components["schemas"]["MoneyDTO"];
+            remainingAmount?: components["schemas"]["MoneyDTO"];
+            exceededAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            endDate?: string | null;
+            /** @description A moeda não pode mais ser trocada */
+            currencyLocked?: boolean | null;
         };
         BusinessProfileRequest: {
             /** @enum {string} */
@@ -2445,7 +2461,7 @@ export interface components {
         CreateEnvelopeBody: {
             name: string;
             /** @enum {string} */
-            purpose: "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE";
+            purpose: "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE" | "TRAVEL";
             baseAmount?: components["schemas"]["MoneyDTO"];
             targetAmount?: components["schemas"]["MoneyDTO"];
             annualAmount?: components["schemas"]["MoneyDTO"];
@@ -2459,6 +2475,13 @@ export interface components {
             targetMonth?: string;
             /** @enum {string} */
             context?: "PERSONAL" | "BUSINESS";
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+            plannedAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            endDate?: string | null;
         };
         RegisterEntryBody: {
             /** @enum {string} */
@@ -2480,12 +2503,12 @@ export interface components {
             amount: string;
             /**
              * Format: date
-             * @description Início do período; padrão: mês corrente
+             * @description Início do período; padrão: mês corrente ou, em viagem, a viagem inteira
              */
             from?: string | null;
             /**
              * Format: date
-             * @description Fim do período; padrão: mês corrente
+             * @description Fim do período; padrão: mês corrente ou, em viagem, a viagem inteira
              */
             to?: string | null;
         };
@@ -2493,6 +2516,8 @@ export interface components {
             /** Format: uuid */
             payerId?: string;
             amount?: string;
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
         };
         ApprovalResponse: {
             /** Format: uuid */
@@ -2508,7 +2533,7 @@ export interface components {
         MoneyDto: {
             amount?: string;
             /** @enum {string} */
-            currency?: "BRL";
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
         };
         BusinessMoney: {
             amount: string;
@@ -2618,14 +2643,15 @@ export interface components {
         };
         MoneyResponse: {
             amount?: string;
-            currency?: string;
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
         };
         UpdateEnvelopeBody: {
             /** Format: int64 */
             version: number;
             name?: string;
             /** @enum {string} */
-            purpose?: "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE";
+            purpose?: "LIMIT" | "GOAL" | "FIXED" | "SAVINGS_TARGET" | "ANNUAL_EXPENSE" | "TRAVEL";
             baseAmount?: components["schemas"]["MoneyDTO"];
             targetAmount?: components["schemas"]["MoneyDTO"];
             annualAmount?: components["schemas"]["MoneyDTO"];
@@ -2639,6 +2665,13 @@ export interface components {
             targetMonth?: string;
             /** @enum {string} */
             context?: "PERSONAL" | "BUSINESS";
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+            plannedAmount?: components["schemas"]["MoneyDTO"];
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            endDate?: string | null;
         };
         CurrentUserResponse: {
             /** Format: uuid */
@@ -2650,6 +2683,11 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        EnvelopeMoney: {
+            amount: string;
+            /** @enum {string} */
+            currency: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
+        };
         TimelineItemResponse: {
             /** Format: uuid */
             id?: string;
@@ -2658,7 +2696,7 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             /** @description Ausente em MONTH_CLOSING */
-            amount?: components["schemas"]["Dto"];
+            amount?: components["schemas"]["EnvelopeMoney"];
             description?: string | null;
             /** Format: uuid */
             envelopeId?: string;
@@ -2678,6 +2716,7 @@ export interface components {
             income?: components["schemas"]["Dto"];
             expenses?: components["schemas"]["Dto"];
             balance?: components["schemas"]["Dto"];
+            foreignExpenses?: components["schemas"]["EnvelopeMoney"][];
         };
         SubscriptionItem: {
             /** Format: uuid */
@@ -2996,6 +3035,7 @@ export interface components {
             size?: number;
             hasNext?: boolean;
             matchedTotal?: components["schemas"]["MoneyResponse"];
+            foreignTotals?: components["schemas"]["MoneyResponse"][];
         };
         HistorySummaryResponse: {
             income?: components["schemas"]["MoneyResponse"];
@@ -3005,6 +3045,7 @@ export interface components {
             accumulatedBalance?: components["schemas"]["MoneyResponse"];
             monthlyTotals?: components["schemas"]["MonthlyTotalResponse"][];
             purposeTotals?: components["schemas"]["PurposeTotalResponse"][];
+            foreignTotals?: components["schemas"]["MoneyResponse"][];
         };
         MonthlyTotalResponse: {
             month?: string;
@@ -3040,6 +3081,8 @@ export interface components {
             balance?: string;
         };
         SettlementResponse: {
+            /** @enum {string} */
+            currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
             balances?: components["schemas"]["BalanceResponse"][];
             transfers?: components["schemas"]["TransferResponse"][];
         };
@@ -3111,6 +3154,7 @@ export interface components {
             /** Format: uuid */
             envelopeId?: string | null;
             envelopeName?: string | null;
+            envelopePurpose?: string | null;
             referenceMonth?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -6070,9 +6114,11 @@ export interface operations {
     };
     getSettlement: {
         parameters: {
-            query: {
-                from: string;
-                to: string;
+            query?: {
+                /** @description Opcional só em viagem: sem from e to, o acerto cobre a viagem inteira */
+                from?: string;
+                /** @description Opcional só em viagem, junto com from */
+                to?: string;
             };
             header?: never;
             path: {

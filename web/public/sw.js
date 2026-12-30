@@ -13,6 +13,7 @@ const PURPOSE_LABELS = {
   FIXED: "Fixa",
   SAVINGS_TARGET: "Meta de poupança",
   ANNUAL_EXPENSE: "Gasto anual",
+  TRAVEL: "Viagem",
 };
 
 function messageFor(payload) {

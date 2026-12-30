@@ -121,10 +121,11 @@ class FinanceDashboardController(
         if (created.targetJustReached) {
             return RegisterEntryResult("Meta de $name alcançada.", created.id)
         }
-        val confirmation = "${entry.kind.label} de ${entry.amount.toBrl()} em $name."
+        val confirmation = "${entry.kind.label} de ${entry.amount.format(entry.currency)} em $name."
         val after = dashboard?.envelopes?.firstOrNull { it.id == targetId }
         val message = if (entry.kind == LedgerKind.EXPENSE && after?.overspent == true) {
-            "$confirmation A verba ficou negativa: ${after.available.toBrl()}."
+            after.travel?.exceededAmount?.let { "$confirmation A viagem passou ${it.format(after.currency)} do planejado." }
+                ?: "$confirmation A verba ficou negativa: ${after.available.toBrl()}."
         } else {
             confirmation
         }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, type ApiClient, type PendingExpenseDTO } from "../../lib/api";
-import { formatBRL } from "../../lib/money";
+import { formatMoney } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.css";
@@ -47,7 +47,7 @@ export function ApprovalsPanel({ client, envelopeId, isOwner, names }: Props) {
         {items.map((item) => (
           <li key={item.id} className={styles.row}>
             <span>
-              {names[item.requesterId] ?? "Participante"} · {formatBRL(item.amount.amount)} · {item.occurredAt}
+              {names[item.requesterId] ?? "Participante"} · {formatMoney(item.amount.amount, item.amount.currency)} · {item.occurredAt}
               {item.description ? ` · ${item.description}` : ""}
             </span>
             {isOwner && (

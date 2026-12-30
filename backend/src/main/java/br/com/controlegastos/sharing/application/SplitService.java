@@ -3,6 +3,7 @@ package br.com.controlegastos.sharing.application;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.EnvelopeParticipant;
 import br.com.controlegastos.envelopes.domain.ParticipantProfile;
 import br.com.controlegastos.envelopes.domain.SplitMode;
@@ -36,6 +37,8 @@ public class SplitService {
 
     private static final Logger log = LoggerFactory.getLogger(SplitService.class);
     private static final Money ONE = Money.brl("1.00");
+    private static final LocalDate TRIP_START = LocalDate.of(1, 1, 1);
+    private static final LocalDate TRIP_END = LocalDate.of(9999, 12, 31);
 
     private final EnvelopeService envelopes;
     private final AuthenticationService authentication;
@@ -88,10 +91,21 @@ public class SplitService {
 
     @Transactional(readOnly = true)
     public SettlementView settlement(UUID envelopeId, LocalDate from, LocalDate to) {
-        if (from == null || to == null || from.isAfter(to)) throw new IllegalArgumentException("Intervalo de datas inválido");
         Envelope envelope = envelopes.requireMemberAccess(envelopeId);
-        List<BalanceView> balances = balances(envelope, from, to);
-        return new SettlementView(balances, transfersOf(balances));
+        boolean wholeTrip = coversWholeTrip(envelope, from, to);
+        if (!wholeTrip && (from == null || to == null || from.isAfter(to))) {
+            throw new IllegalArgumentException("Intervalo de datas inválido");
+        }
+        List<BalanceView> balances = wholeTrip
+                ? balances(envelope, TRIP_START, TRIP_END) : balances(envelope, from, to);
+        return new SettlementView(envelope.currency(), balances, transfersOf(balances));
+    }
+
+    /** Viagem sem período: todos os gastos e recebimentos. Uma data só é recusada (ADR-0056). */
+    private static boolean coversWholeTrip(Envelope envelope, LocalDate from, LocalDate to) {
+        if (!envelope.isTravel()) return false;
+        if ((from == null) != (to == null)) throw new IllegalArgumentException("Informe as duas datas ou nenhuma");
+        return from == null;
     }
 
     /** Saldos do período; abate todo recebimento registrado até o fim de {@code to}, não só os do período. */
@@ -103,15 +117,17 @@ public class SplitService {
 
     /**
      * Só o credor registra; o valor não pode passar da dívida do pagador no período, calculada pela mesma regra da
-     * consulta. Sem {@code from}/{@code to}, vale o mês corrente (o período que os clientes exibem).
+     * consulta. Sem {@code from}/{@code to}, vale o mês corrente (o período que os clientes exibem) ou, em viagem,
+     * a viagem inteira. Devolve a moeda do recebimento, que é a da verba.
      */
     @Transactional
-    public void registerPayment(UUID envelopeId, UUID payerId, Money amount, LocalDate from, LocalDate to) {
+    public EnvelopeCurrency registerPayment(UUID envelopeId, UUID payerId, Money amount, LocalDate from, LocalDate to) {
         Envelope envelope = envelopes.requireMemberAccess(envelopeId);
         UUID receiverId = authentication.currentUserId();
         YearMonth current = YearMonth.now(clock.withZone(EnvelopeService.BUSINESS_ZONE));
-        LocalDate periodFrom = from != null ? from : current.atDay(1);
-        LocalDate periodTo = to != null ? to : current.atEndOfMonth();
+        boolean wholeTrip = coversWholeTrip(envelope, from, to);
+        LocalDate periodFrom = wholeTrip ? TRIP_START : from != null ? from : current.atDay(1);
+        LocalDate periodTo = wholeTrip ? TRIP_END : to != null ? to : current.atEndOfMonth();
         if (periodFrom.isAfter(periodTo)) throw new IllegalArgumentException("Intervalo de datas inválido");
         // Valida contra o saldo abatendo todos os recebimentos da verba, sem corte superior por `to`.
         List<BalanceView> balances = balances(envelope, periodFrom, periodTo, YearMonth.from(periodTo),
@@ -129,6 +145,7 @@ public class SplitService {
         }
         payments.save(new SettlementPayment(envelopeId, payerId, receiverId, amount, clock.instant()));
         log.info("settlement_payment_registered envelopeId={} payerId={} receiverId={}", envelopeId, payerId, receiverId);
+        return envelope.currency();
     }
 
     private List<BalanceView> balances(Envelope envelope, LocalDate from, LocalDate to, YearMonth month,
@@ -217,6 +234,6 @@ public class SplitService {
     public record BalanceView(UUID userId, Money paid, Money fairShare, Money balance) {
     }
 
-    public record SettlementView(List<BalanceView> balances, List<SettlementCalculator.Transfer> transfers) {
+    public record SettlementView(EnvelopeCurrency currency, List<BalanceView> balances, List<SettlementCalculator.Transfer> transfers) {
     }
 }

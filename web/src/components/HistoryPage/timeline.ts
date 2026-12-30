@@ -1,6 +1,6 @@
-import type { EnvelopePurpose, HistoryItemDTO, TimelineItemDTO, TimelineItemType, TimelineTotalsDTO } from "../../lib/api";
+import type { CurrencyCode, EnvelopePurpose, HistoryItemDTO, TimelineItemDTO, TimelineItemType, TimelineTotalsDTO } from "../../lib/api";
 import { addDays, formatDateLabel } from "../../lib/dates";
-import { formatBRL } from "../../lib/money";
+import { formatBRL, formatMoney } from "../../lib/money";
 
 type Tone = "neutral" | "income" | "expense" | "danger";
 
@@ -20,8 +20,8 @@ export function groupByDay(items: TimelineItemDTO[]): [string, TimelineItemDTO[]
   return Array.from(map.entries());
 }
 
-export function signedBRL(plain: string, sign: 1 | -1): string {
-  return `${sign === 1 ? "+" : "−"} ${formatBRL(plain)}`;
+export function signedBRL(plain: string, sign: 1 | -1, currency: CurrencyCode = "BRL"): string {
+  return `${sign === 1 ? "+" : "−"} ${formatMoney(plain, currency)}`;
 }
 
 // Saldo pode ser negativo: o sinal "−" vem no texto, não só na cor.
@@ -30,26 +30,30 @@ export function balanceBRL(plain: string): string {
 }
 
 export function totalsLabel(t: TimelineTotalsDTO): string {
-  return `Entradas ${formatBRL(t.income.amount)}, Saídas ${formatBRL(t.expenses.amount)}, Saldo ${balanceBRL(t.balance.amount)}`;
+  const foreign = (t.foreignExpenses ?? []).map((m) => `, Saídas em ${m.currency} ${formatMoney(m.amount, m.currency)}`).join("");
+  return `Entradas ${formatBRL(t.income.amount)}, Saídas ${formatBRL(t.expenses.amount)}, Saldo ${balanceBRL(t.balance.amount)}${foreign}`;
 }
 
 function toCents(plain: string): bigint {
   return BigInt(plain.replace(".", ""));
 }
 
+/** Um total por moeda, sem somar moedas: reais primeiro, depois as outras em ordem de código. */
 export function dayTotal(items: TimelineItemDTO[]): string {
-  let total = BigInt(0);
-  let counted = false;
-  for (const item of items) {
-    const { sign } = TYPE_META[item.type];
-    if (sign === 0 || !item.amount) continue;
-    total += BigInt(sign) * toCents(item.amount.amount);
-    counted = true;
+  const totals = new Map<CurrencyCode, bigint>();
+  for (const { type, amount } of items) {
+    const { sign } = TYPE_META[type];
+    if (sign === 0 || !amount) continue;
+    totals.set(amount.currency, (totals.get(amount.currency) ?? BigInt(0)) + BigInt(sign) * toCents(amount.amount));
   }
-  if (!counted) return "—";
-  const abs = total < BigInt(0) ? -total : total;
-  const digits = abs.toString().padStart(3, "0");
-  return signedBRL(`${digits.slice(0, -2)}.${digits.slice(-2)}`, total < BigInt(0) ? -1 : 1);
+  if (totals.size === 0) return "—";
+  return [...totals]
+    .sort(([a], [b]) => (a === "BRL" ? -1 : b === "BRL" ? 1 : a.localeCompare(b)))
+    .map(([currency, total]) => {
+      const digits = (total < BigInt(0) ? -total : total).toString().padStart(3, "0");
+      return signedBRL(`${digits.slice(0, -2)}.${digits.slice(-2)}`, total < BigInt(0) ? -1 : 1, currency);
+    })
+    .join(" · ");
 }
 
 export function dayHeading(day: string, today: string): string {

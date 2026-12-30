@@ -13,6 +13,7 @@ import { useOptionalModules } from "../../hooks/optional-modules";
 import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { currentMonthSaoPaulo, formatMonthLabel, parseMonthParam } from "../../lib/dates";
 import { formatBRL } from "../../lib/money";
+import { archiveMessage, currencyOf, travelCurrency } from "../../lib/travel";
 import { BalanceSummary } from "../BalanceSummary/BalanceSummary";
 import { Dialog } from "../ui/Dialog";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -23,7 +24,9 @@ import { PageHeader } from "../ui/PageHeader";
 import { EnvelopeForm } from "../EnvelopeForm/EnvelopeForm";
 import { ExpenseForm, overdraftNotice, type ExpenseResult } from "../ExpenseForm/ExpenseForm";
 import { Glossary } from "../Glossary/Glossary";
+import { TravelForm } from "../TravelForm/TravelForm";
 import { PurposeSection } from "./PurposeSection";
+import { TravelSection } from "./TravelSection";
 import { VerbasFilters } from "./VerbasFilters";
 import type { EnvelopeDTO } from "../../lib/api";
 import { createApiClient } from "../../lib/api";
@@ -37,9 +40,6 @@ import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntries
 
 type PurposeFilter = "ALL" | "LIMIT" | "FIXED";
 type SortKey = "progress" | "saldo" | "nome";
-
-const ARCHIVE_MESSAGE =
-  "A verba deixa de aparecer nos próximos meses. Os lançamentos já registrados continuam no histórico.";
 
 export function VerbasPage({ email, onLogout }: { email: string; onLogout(): void }) {
   const searchParams = useSearchParams();
@@ -71,6 +71,8 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("progress");
   const [showNewEnvelope, setShowNewEnvelope] = useState<null | "LIMIT" | "FIXED">(null);
+  const [showNewTravel, setShowNewTravel] = useState(false);
+  const [travelTarget, setTravelTarget] = useState<EnvelopeDTO | null>(null);
   const [showGlossary, setShowGlossary] = useState(false);
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<EnvelopeDTO | null>(null);
@@ -91,12 +93,14 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   const [contextChoice, setContextChoice] = useState<ContextChoice>("ALL");
   const showContextFilter = Boolean(profile) && modules.business;
   const choice = showContextFilter ? contextChoice : "ALL";
-  const source = inContext(
-    (summary?.envelopes ?? []).filter((envelope) => envelope.purpose === "LIMIT" || envelope.purpose === "FIXED"),
-    choice,
-  );
+  const inScope = inContext(summary?.envelopes ?? [], choice);
+  const source = inScope.filter((envelope) => envelope.purpose === "LIMIT" || envelope.purpose === "FIXED");
+  const allTravels = inScope.filter((envelope) => envelope.purpose === "TRAVEL");
   const isShared = (envelope: EnvelopeDTO) => envelope.role === "PARTICIPANT" || Boolean(envelope.shared);
-  const sharedCount = source.filter(isShared).length;
+  const sharedCount = source.filter(isShared).length + allTravels.filter(isShared).length;
+  const travels = allTravels.filter((travel) => purposeFilter === "ALL"
+    && (!sharedOnly || isShared(travel))
+    && travel.name.toLowerCase().includes(query.trim().toLowerCase()));
   const base = sharedOnly ? source.filter(isShared) : source;
   // Sem filtro, os totais somados na tela seguem o modo do dono de cada verba, informado pela API.
   const countsInTotals = (envelope: EnvelopeDTO) => choice !== "ALL" || envelope.countsInPersonalBudget !== false;
@@ -197,10 +201,19 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
     void refreshPace();
   }
 
+  function handleTravelSuccess() {
+    setFeedback(travelTarget ? "Viagem atualizada" : "Viagem criada com sucesso");
+    setShowNewTravel(false);
+    setTravelTarget(null);
+    setAlertsRefreshKey((key) => key + 1);
+    void refreshEnvelopes();
+    void refreshSummary();
+  }
+
   function handleExpenseSuccess(result: ExpenseResult) {
     const name = expenseTarget?.name ?? "verba";
     setExpenseTarget(null);
-    const message = `Gasto registrado em "${name}"${overdraftNotice(result)}`;
+    const message = `Gasto registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL", expenseTarget?.purpose === "TRAVEL")}`;
     setFeedback(message);
     showToast({
       message,
@@ -341,7 +354,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                 <Button variant="secondary" onClick={() => setSharedOnly(false)}>Ver todas as verbas</Button>
                 <Button variant="text" onClick={() => setShowGlossary(true)}>Ver glossário de verbas</Button>
               </div>
-            ) : sharedOnly && visiblePurposes.every((p) => byPurpose[p].length === 0) ? (
+            ) : sharedOnly && travels.length === 0 && visiblePurposes.every((p) => byPurpose[p].length === 0) ? (
               <div className={styles.emptyState} role="status">
                 <p>Nenhuma verba compartilhada corresponde aos filtros atuais.</p>
                 <Button variant="secondary" onClick={resetFilters}>Limpar filtros</Button>
@@ -368,6 +381,19 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
                   onCreate={(purpose) => { setFeedback(null); setShowNewEnvelope(purpose); }}
                 />
               ))}
+              {purposeFilter === "ALL" && (
+                <TravelSection
+                  travels={travels}
+                  onCreate={() => { setFeedback(null); setShowNewTravel(true); }}
+                  onEditTravel={(target) => { setFeedback(null); setTravelTarget(target); }}
+                  onRegisterExpense={(target) => { setFeedback(null); setExpenseTarget(target); }}
+                  onManageParticipants={(target) => { setFeedback(null); setParticipantsTarget(target); }}
+                  onManageSharing={setSharingTarget}
+                  onReviewApprovals={setApprovalsTarget}
+                  onArchive={(target) => { setFeedback(null); setPendingArchive(target); }}
+                  onChangeContext={contextChanger(client, profile, () => Promise.all([refreshEnvelopes(), refreshSummary()]))}
+                />
+              )}
             </div>
             )}
 
@@ -410,6 +436,21 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
           />
         </Dialog>
 
+        <Dialog
+          open={showNewTravel || !!travelTarget}
+          onClose={() => { setShowNewTravel(false); setTravelTarget(null); }}
+          title={travelTarget ? `Editar ${travelTarget.name}` : "Nova viagem"}
+        >
+          {(showNewTravel || travelTarget) && (
+            <TravelForm
+              key={travelTarget?.id ?? "new"}
+              travel={travelTarget ?? undefined}
+              onSuccess={handleTravelSuccess}
+              onCancel={() => { setShowNewTravel(false); setTravelTarget(null); }}
+            />
+          )}
+        </Dialog>
+
         <Dialog open={showGlossary} onClose={() => setShowGlossary(false)} title="Glossário de verbas">
           <Glossary />
         </Dialog>
@@ -442,8 +483,9 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
           title={sharingTarget ? `${sharingTarget.name}: compartilhamento` : "Compartilhamento"}
         >
           {sharingTarget && user && (sharingTarget.participantProfile === "DEPENDENT"
-            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} />
-            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id} />)}
+            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} currency={currencyOf(sharingTarget)} />
+            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id}
+                travelCurrency={travelCurrency(sharingTarget)} />)}
         </Dialog>
         <Dialog
           open={!!participantsTarget}
@@ -456,6 +498,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               envelopeId={participantsTarget.id}
               envelopeName={participantsTarget.name}
               currentUserId={user?.id}
+              travelCurrency={travelCurrency(participantsTarget)}
               onClose={() => setParticipantsTarget(null)}
             />
           )}
@@ -464,7 +507,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
         <ConfirmDialog
           open={!!pendingArchive}
           title={pendingArchive ? `Encerrar ${pendingArchive.name}?` : "Encerrar verba?"}
-          message={ARCHIVE_MESSAGE}
+          message={archiveMessage(pendingArchive)}
           confirmLabel="Encerrar"
           onConfirm={() => void confirmArchive()}
           onCancel={() => setPendingArchive(null)}

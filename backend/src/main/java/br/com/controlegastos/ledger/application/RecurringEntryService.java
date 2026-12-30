@@ -46,7 +46,7 @@ public class RecurringEntryService {
 
     @Transactional
     public RecurringEntry create(UUID envelopeId, Command command) {
-        requireOwnedEnvelope(envelopeId);
+        requireRecurringEnvelope(envelopeId);
         return entries.save(RecurringEntry.create(envelopeId, command.kind(), command.amount(), command.dayOfMonth(),
                 command.description(), today(), clock.instant()));
     }
@@ -77,6 +77,13 @@ public class RecurringEntryService {
             throw new EnvelopeForbiddenException("Somente o proprietário gerencia recorrências");
         }
         return envelope;
+    }
+
+    /** Viagem tem fim e não se repete todo mês (ADR-0056). */
+    void requireRecurringEnvelope(UUID envelopeId) {
+        if (requireOwnedEnvelope(envelopeId).isTravel()) {
+            throw new IllegalArgumentException("Viagem não aceita lançamento recorrente");
+        }
     }
 
     private RecurringEntry find(UUID envelopeId, UUID recurringId) {

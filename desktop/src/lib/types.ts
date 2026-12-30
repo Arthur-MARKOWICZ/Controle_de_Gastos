@@ -13,7 +13,18 @@ export type EnvelopePurpose =
   | "GOAL"
   | "FIXED"
   | "SAVINGS_TARGET"
-  | "ANNUAL_EXPENSE";
+  | "ANNUAL_EXPENSE"
+  | "TRAVEL";
+
+/** Dados da viagem, na moeda dela; para dependente os valores são nulos (ADR-0056). */
+export type TravelDTO = {
+  plannedAmount: MoneyDTO | null;
+  spentAmount: MoneyDTO | null;
+  remainingAmount: MoneyDTO | null;
+  exceededAmount: MoneyDTO | null;
+  startDate: string | null;
+  endDate: string | null;
+};
 
 export type EnvelopeRole = "OWNER" | "PARTICIPANT";
 
@@ -33,6 +44,10 @@ export type SummaryEnvelope = {
   role: EnvelopeRole;
   wealthAllocation: boolean;
   archivedAt: string | null;
+  /** Moeda de todos os valores da verba; ausente equivale a BRL. */
+  currency?: string;
+  /** Só em viagem. */
+  travel?: TravelDTO | null;
 };
 
 export type IncomeDTO = {
@@ -105,6 +120,8 @@ export type Alert = {
   /** Nulos nos avisos do negócio. */
   envelopeId: string | null;
   envelopeName: string | null;
+  /** Nulo nos avisos do negócio. */
+  envelopePurpose?: string | null;
   referenceMonth: string;
 };
 
@@ -126,6 +143,7 @@ export const PURPOSE_LABELS: Record<EnvelopePurpose, string> = {
   FIXED: "Compromisso fixo",
   SAVINGS_TARGET: "Reserva",
   ANNUAL_EXPENSE: "Gasto anual",
+  TRAVEL: "Viagem",
 };
 
 /** Natureza em que o usuário registra gasto neste corte. */

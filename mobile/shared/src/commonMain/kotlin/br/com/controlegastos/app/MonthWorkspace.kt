@@ -195,7 +195,7 @@ internal fun CompactHistoryRow(item: HistoryItemView) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Text(item.entry.amount.toBrl(), fontWeight = FontWeight.Bold)
+            Text(item.entry.amount.format(item.entry.currency), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -209,7 +209,8 @@ private fun SummaryValue(label: String, value: String) = Column {
 /** Aviso agregado de verbas negativas, exibido antes da lista. */
 @Composable
 internal fun NegativeBalanceAlert(envelopes: List<EnvelopeView>) {
-    val negative = envelopes.filter(EnvelopeView::overspent)
+    // Viagem acima do planejado não é saldo negativo do mês: o card e o alerta próprio já avisam.
+    val negative = envelopes.filter { it.overspent && !it.isTravel }
     if (negative.isEmpty()) return
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -262,7 +263,11 @@ private fun alertText(alert: InAppAlertView): Pair<String, String> {
         "SHARED_EXPENSE" ->
             "Novo gasto em verba compartilhada: $name ($month)" to "Confira no histórico e dispense quando quiser."
         "NEGATIVE_BALANCE" ->
-            "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
+            if (alert.envelopePurpose == "TRAVEL") {
+                "A viagem $name passou do planejado" to "O registro do gasto não foi bloqueado."
+            } else {
+                "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
+            }
         "PRICE_INCREASE" -> "Reajuste em uma assinatura de $name ($month)" to "Confira em Mais, Assinaturas."
         "BILL_DUE" -> "Conta a vencer em $name ($month)" to "Confira em Mais, Assinaturas."
         "MEI_LIMIT" -> "Faturamento perto ou acima do limite do MEI" to "Confira em Mais, Negócio."

@@ -59,6 +59,15 @@ private sealed interface MonthDialog {
     data object Glossary : MonthDialog
 }
 
+private fun archiveMessage(envelope: EnvelopeView): String {
+    if (!envelope.isTravel) {
+        return "A verba deixa de aparecer nos próximos meses. Os lançamentos já registrados continuam no histórico."
+    }
+    val base = "A viagem deixa de aceitar gastos. Os lançamentos já registrados continuam no histórico."
+    if (!envelope.shared) return base
+    return "$base Confira o acerto de contas antes: depois de encerrar, ele deixa de estar disponível."
+}
+
 /** Lançamento aberto pelo card: a verba já está escolhida e o tipo vem da ação primária. */
 private fun entrySheetFor(envelope: EnvelopeView): MonthDialog.Entry = MonthDialog.Entry(
     // A verba de sistema entra pela opção fixa "Sem categoria" da folha, não como verba comum.
@@ -281,6 +290,22 @@ internal fun MonthWorkspaceScreen(
                         dialog = MonthDialog.Create(EnvelopePurpose.LIMIT, LIMIT_PURPOSES.toList())
                     }
                 }
+                envelopeSection(
+                    title = "Viagens",
+                    envelopes = dashboard.envelopes.filter(EnvelopeView::isTravel),
+                    emptyMessage = "Nenhuma viagem por aqui.",
+                    onRegister = { dialog = entrySheetFor(it) },
+                    onEdit = { dialog = MonthDialog.Edit(it) },
+                    onArchive = { dialog = MonthDialog.Archive(it) },
+                    onOpenEntries = onOpenEntries,
+                    onParticipants = { dialog = MonthDialog.Participants(it) },
+                    onShared = { dialog = MonthDialog.Shared(it) },
+                )
+                item {
+                    NewEnvelopeButton("Nova viagem") {
+                        dialog = MonthDialog.Create(EnvelopePurpose.TRAVEL, listOf(EnvelopePurpose.TRAVEL))
+                    }
+                }
             }
 
             Route.Goals -> {
@@ -458,8 +483,7 @@ internal fun MonthWorkspaceScreen(
         )
         is MonthDialog.Archive -> ConfirmDialog(
             title = "Encerrar ${open.envelope.name}?",
-            message = "A verba deixa de aparecer nos próximos meses. Os lançamentos já registrados continuam no " +
-                "histórico.",
+            message = archiveMessage(open.envelope),
             confirmLabel = "Encerrar",
             destructive = true,
             onConfirm = {
@@ -586,7 +610,8 @@ internal fun ParticipantsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Convidados veem a verba e registram gastos. Só você abastece, convida e encerra.",
+                    if (envelope.isTravel) "Convidados veem a viagem e registram gastos. Só você edita, convida e encerra."
+                    else "Convidados veem a verba e registram gastos. Só você abastece, convida e encerra.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -744,7 +769,7 @@ internal fun EntryRow(entry: LedgerEntryView) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(
-                entry.amount.toBrl(),
+                entry.amount.format(entry.currency),
                 fontWeight = FontWeight.Bold,
                 color = if (entry.kind == LedgerKind.CONTRIBUTION) MaterialTheme.colorScheme.tertiary
                 else MaterialTheme.colorScheme.onSurface,

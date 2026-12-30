@@ -17,7 +17,8 @@ Regras de evolução:
 - autenticar por access JWT curto e refresh opaco em cookie protegido;
 - autorizar por recurso, nunca apenas por papel global;
 - representar dinheiro como string decimal com exatamente duas casas e moeda
-  `BRL` (por exemplo, `{"amount":"5000.00","currency":"BRL"}`);
+  `BRL` (por exemplo, `{"amount":"5000.00","currency":"BRL"}`); em verba de
+  viagem, a moeda é a da verba, sem conversão (ADR-0056);
 - não expor entidades JPA diretamente;
 - usar `application/problem+json` (`ProblemDetail`) com `code` estável, sem
   dados pessoais, stack trace ou detalhes internos.

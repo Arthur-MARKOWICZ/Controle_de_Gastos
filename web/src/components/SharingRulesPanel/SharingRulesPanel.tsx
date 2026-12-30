@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, type ApiClient, type ParticipantDTO, type SharingRulesDTO, type SplitMode } from "../../lib/api";
-import { isValidBRL, parseBRLInput } from "../../lib/money";
+import { ApiError, type ApiClient, type CurrencyCode, type ParticipantDTO, type SharingRulesDTO, type SplitMode } from "../../lib/api";
+import { currencySymbol, isValidBRL, parseBRLInput } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.css";
 
-type Props = { client: ApiClient; envelopeId: string; isOwner: boolean };
+type Props = {
+  client: ApiClient;
+  envelopeId: string;
+  isOwner: boolean;
+  /** Moeda da viagem: divisão só em partes iguais e limites nessa moeda (ADR-0056). */
+  travelCurrency?: CurrencyCode;
+};
 
 /** Valor digitado em pt-BR → string decimal da API; vazio vira nulo; `undefined` quando inválido. */
 function toDecimal(input: string): string | null | undefined {
@@ -22,7 +28,9 @@ function toInput(value: string | null | undefined) {
 
 type Draft = { profile: "MEMBER" | "DEPENDENT"; limit: string; allowance: string };
 
-function ProfileRow({ client, envelopeId, participant }: { client: ApiClient; envelopeId: string; participant: ParticipantDTO }) {
+type ProfileRowProps = { client: ApiClient; envelopeId: string; participant: ParticipantDTO; unit: string };
+
+function ProfileRow({ client, envelopeId, participant, unit }: ProfileRowProps) {
   const [draft, setDraft] = useState<Draft>({
     profile: participant.profile ?? "MEMBER",
     limit: toInput(participant.approvalLimit),
@@ -67,12 +75,12 @@ function ProfileRow({ client, envelopeId, participant }: { client: ApiClient; en
           </select>
         </label>
         <label>
-          Limite por lançamento de {participant.email}
+          Limite por lançamento{unit} de {participant.email}
           <input inputMode="decimal" value={draft.limit} placeholder="Sem limite próprio"
             onChange={(event) => setDraft({ ...draft, limit: event.target.value })} />
         </label>
         <label>
-          Mesada de {participant.email}
+          Mesada{unit} de {participant.email}
           <input inputMode="decimal" value={draft.allowance} placeholder="Sem mesada"
             onChange={(event) => setDraft({ ...draft, allowance: event.target.value })} />
         </label>
@@ -88,7 +96,8 @@ function ProfileRow({ client, envelopeId, participant }: { client: ApiClient; en
   );
 }
 
-export function SharingRulesPanel({ client, envelopeId, isOwner }: Props) {
+export function SharingRulesPanel({ client, envelopeId, isOwner, travelCurrency }: Props) {
+  const unit = travelCurrency ? ` (${currencySymbol(travelCurrency)})` : "";
   const [rules, setRules] = useState<SharingRulesDTO | null>(null);
   const [threshold, setThreshold] = useState("");
   const [participants, setParticipants] = useState<ParticipantDTO[]>([]);
@@ -142,6 +151,9 @@ export function SharingRulesPanel({ client, envelopeId, isOwner }: Props) {
       {saved && <Notice tone="success">Regras salvas.</Notice>}
       {rules && (
         <div className={styles.fields}>
+          {travelCurrency ? (
+            <p>Divisão em partes iguais entre quem viaja.</p>
+          ) : (
           <label>
             Modo de divisão
             <select value={rules.splitMode}
@@ -150,8 +162,9 @@ export function SharingRulesPanel({ client, envelopeId, isOwner }: Props) {
               <option value="INCOME_PROPORTIONAL">Proporcional à renda</option>
             </select>
           </label>
+          )}
           <label>
-            Limite de aprovação
+            Limite de aprovação{unit}
             <input inputMode="decimal" value={threshold} placeholder="Sem limite"
               onChange={(event) => setThreshold(event.target.value)} />
           </label>
@@ -162,7 +175,7 @@ export function SharingRulesPanel({ client, envelopeId, isOwner }: Props) {
       )}
       <ul className={styles.list}>
         {participants.map((participant) => (
-          <ProfileRow key={participant.userId} client={client} envelopeId={envelopeId} participant={participant} />
+          <ProfileRow key={participant.userId} client={client} envelopeId={envelopeId} participant={participant} unit={unit} />
         ))}
       </ul>
     </section>

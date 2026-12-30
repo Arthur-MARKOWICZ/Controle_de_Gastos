@@ -47,7 +47,7 @@ class SharedEnvelopeManagementTest {
             splitFailure?.let { throw it }
             return split!!
         }
-        override suspend fun getSettlement(envelopeId: String, from: String, to: String) = settlement
+        override suspend fun getSettlement(envelopeId: String, from: String?, to: String?) = settlement
         override suspend fun registerSettlementPayment(envelopeId: String, payerId: String, amount: Money) {
             payments += payerId to amount
         }

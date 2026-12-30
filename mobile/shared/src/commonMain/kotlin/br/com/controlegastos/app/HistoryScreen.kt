@@ -458,6 +458,8 @@ private fun PeriodSummaryCard(summary: HistorySummaryView) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Metric("Saldo acumulado", summary.accumulatedBalance.toBrl(), summary.accumulatedBalance.isNegative)
             }
+            // Um subtotal por moeda, sem somar aos valores em reais.
+            summary.foreignTotals.forEach { Metric("Consumo em ${it.currency.name}", it.format()) }
         }
     }
 }
@@ -512,7 +514,7 @@ private fun HistoryRow(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Text(item.entry.amount.toBrl(), fontWeight = FontWeight.Bold)
+                Text(item.entry.amount.format(item.entry.currency), fontWeight = FontWeight.Bold)
             }
             item.entry.description?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
@@ -571,7 +573,7 @@ private fun EntryRevisionsDialog(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "${revision.previousAmount.toBrl()}" +
+                                revision.previousAmount.format(revision.currency) +
                                     (revision.previousDescription?.let { " · $it" } ?: ""),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
@@ -601,7 +603,9 @@ private fun EntryEditDialog(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    val movable = envelopes.filter(EnvelopeView::isOwner)
+    val currency = item.entry.currency
+    // Mover entre moedas é recusado pela API (ADR-0056).
+    val movable = envelopes.filter { it.isOwner && it.currency == currency }
 
     FormDialog(
         title = "Editar lançamento",
@@ -617,6 +621,7 @@ private fun EntryEditDialog(
                     envelopeId = envelopeId,
                     amount = AmountInput.toMoney(digits),
                     description = description.trim().takeIf(String::isNotBlank),
+                    currency = currency,
                 ),
             ) { error ->
                 busy = false
@@ -625,7 +630,7 @@ private fun EntryEditDialog(
         },
         onDismiss = onDismiss,
     ) {
-        AmountField(digits, { digits = it }, "Valor")
+        AmountField(digits, { digits = it }, "Valor", currency = currency)
         OutlinedTextField(
             value = description,
             onValueChange = { description = it.take(140) },

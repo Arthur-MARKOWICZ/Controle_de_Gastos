@@ -1,8 +1,10 @@
 package br.com.controlegastos.ledger.application;
 
+import br.com.controlegastos.envelopes.application.CurrencyMismatchException;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerKind;
@@ -57,7 +59,11 @@ public class StatementImportService {
         List<LedgerEntry> history = entries.findByAuthorIdAndKindAndDeletedAtIsNullAndOccurredAtGreaterThanEqual(
                 userId, LedgerKind.EXPENSE, since);
         Map<String, UUID> suggestions = suggestions(userId, history, yearAgo);
+        // O extrato é em BRL: gasto de mesmo número em outra moeda não é duplicata (ADR-0056).
+        Map<UUID, EnvelopeCurrency> currencies = entries.currenciesOf(
+                history.stream().map(LedgerEntry::envelopeId).collect(Collectors.toSet()));
         Set<String> manual = history.stream().filter(entry -> entry.importFingerprint() == null)
+                .filter(entry -> currencies.get(entry.envelopeId()) == EnvelopeCurrency.BRL)
                 .map(entry -> dayAndAmount(entry.occurredAt(), entry.amount())).collect(Collectors.toSet());
         Set<String> imported = imported(userId, lines.stream().map(StatementLine::fingerprint).toList());
 
@@ -81,7 +87,6 @@ public class StatementImportService {
         }
         UUID userId = authentication.currentUserId();
         LocalDate tomorrow = today().plusDays(1);
-        Map<UUID, Envelope> owned = new HashMap<>();
         for (ConfirmLine line : lines) {
             if (line == null || line.fingerprint() == null || !line.fingerprint().matches("[0-9a-f]{64}")
                     || line.occurredAt() == null || line.occurredAt().isAfter(tomorrow)
@@ -89,8 +94,11 @@ public class StatementImportService {
                     || line.envelopeId() == null) {
                 throw new IllegalArgumentException("Linha inválida");
             }
-            owned.computeIfAbsent(line.envelopeId(), id -> requireOwn(id, userId));
         }
+        UUID[] envelopeIds = lines.stream().map(ConfirmLine::envelopeId).distinct().toArray(UUID[]::new);
+        if (envelopeIds.length > 0) envelopes.lockTravel(envelopeIds);
+        Map<UUID, Envelope> owned = new HashMap<>();
+        for (UUID id : envelopeIds) owned.put(id, requireOwn(id, userId));
 
         Set<String> seen = imported(userId, lines.stream().map(ConfirmLine::fingerprint).toList());
         int created = 0;
@@ -109,13 +117,15 @@ public class StatementImportService {
         if (!envelope.ownerId().equals(userId)) {
             throw new EnvelopeForbiddenException("A importação aceita apenas verbas próprias");
         }
+        if (!envelope.countsInBrlTotals()) throw new CurrencyMismatchException();
         return envelope;
     }
 
     /** Por descrição normalizada: a verba própria ativa mais usada nos últimos 365 dias; empate, a mais recente. */
     private Map<String, UUID> suggestions(UUID userId, List<LedgerEntry> history, LocalDate since) {
         Set<UUID> own = envelopes.listVisible().stream()
-                .filter(envelope -> envelope.ownerId().equals(userId) && !envelope.isArchived())
+                .filter(envelope -> envelope.ownerId().equals(userId) && !envelope.isArchived()
+                        && envelope.countsInBrlTotals())
                 .map(Envelope::id).collect(Collectors.toSet());
         Comparator<Usage> ranking = Comparator.comparingInt(Usage::count)
                 .thenComparing(Usage::lastUsed).thenComparing(Usage::lastCreated);

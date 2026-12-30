@@ -324,6 +324,7 @@ class AndroidApiGateway(
             return LedgerEntryView(
                 id = body.getString("id"), envelopeId = envelopeId, kind = entry.kind, amount = entry.amount,
                 occurredAt = entry.occurredAt, description = entry.description, pendingApproval = true,
+                currency = entry.currency,
             )
         }
         return readEntry(body)
@@ -398,6 +399,7 @@ class AndroidApiGateway(
                     amount = item.optJSONObject("amount")?.let(::money),
                     description = item.optStringOrNull("description"),
                     summary = item.optStringOrNull("summary"),
+                    currency = currency(item.optJSONObject("amount")),
                 )
             },
             nextCursor = body.optStringOrNull("nextCursor"),
@@ -421,17 +423,14 @@ class AndroidApiGateway(
             purposeTotals = body.getJSONArray("purposeTotals").mapObjects {
                 PurposeTotalView(it.getString("purpose"), money(it.getJSONObject("amount")))
             },
+            foreignTotals = currencyTotals(body),
         )
     }
 
     override suspend fun updateEntry(id: String, edit: LedgerEntryEdit): LedgerEntryView = readEntry(
         client.requestJson(
             "PATCH", "/api/v1/ledger/entries/$id",
-            jsonBody = JSONObject()
-                .put("envelopeId", edit.envelopeId)
-                .put("amount", moneyJson(edit.amount))
-                .apply { edit.description?.let { put("description", it) } }
-                .toString(),
+            jsonBody = edit.toJson(),
             failure = "Não foi possível salvar o lançamento",
         ),
     )
@@ -455,6 +454,7 @@ class AndroidApiGateway(
                     previousDescription = json.optStringOrNull("previousDescription"),
                     previousEnvelopeId = json.getString("previousEnvelopeId"),
                     changedAt = json.getString("changedAt"),
+                    currency = currency(json.getJSONObject("previousAmount")),
                 )
             },
             hasNext = body.optBoolean("hasNext", false),
@@ -536,6 +536,7 @@ class AndroidApiGateway(
                 envelopeName = json.optStringOrNull("envelopeName"),
                 referenceMonth = json.getString("referenceMonth"),
                 createdAt = json.getString("createdAt"),
+                envelopePurpose = json.optStringOrNull("envelopePurpose"),
             )
         }
     }
@@ -673,7 +674,7 @@ class AndroidApiGateway(
         )
     }
 
-    override suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView {
+    override suspend fun getSettlement(envelopeId: String, from: String?, to: String?): SettlementView {
         val response = client.request("GET", "$sharedBase/$envelopeId/settlement", query = mapOf("from" to from, "to" to to))
         throwIfConsentMissing(response)
         val body = JSONObject(response.orThrow("Não foi possível carregar o acerto").body)
@@ -689,6 +690,7 @@ class AndroidApiGateway(
             transfers = body.getJSONArray("transfers").mapObjects {
                 TransferView(it.getString("from"), it.getString("to"), Money.fromApiAmount(it.getString("amount")))
             },
+            currency = currency(body),
         )
     }
 
@@ -709,6 +711,7 @@ class AndroidApiGateway(
                     description = item.optStringOrNull("description"),
                     occurredAt = item.getString("occurredAt"),
                     status = PendingStatus.entries.firstOrNull { it.name == item.optString("status") } ?: PendingStatus.PENDING,
+                    currency = currency(item.getJSONObject("amount")),
                 )
             }
 
@@ -1434,6 +1437,18 @@ class AndroidApiGateway(
         deadline = json.optJSONObject("deadline")?.let(::readDeadline),
         context = if (json.optString("context") == "BUSINESS") EnvelopeContext.BUSINESS else EnvelopeContext.PERSONAL,
         countsInPersonalBudget = json.optBoolean("countsInPersonalBudget", true),
+        currency = currency(json),
+        travel = json.optJSONObject("travel")?.let(::readTravel),
+    )
+
+    private fun readTravel(json: JSONObject) = TravelView(
+        plannedAmount = json.optJSONObject("plannedAmount")?.let(::money),
+        spentAmount = json.optJSONObject("spentAmount")?.let(::money),
+        remainingAmount = json.optJSONObject("remainingAmount")?.let(::money),
+        exceededAmount = json.optJSONObject("exceededAmount")?.let(::money),
+        startDate = json.optStringOrNull("startDate"),
+        endDate = json.optStringOrNull("endDate"),
+        currencyLocked = if (json.isNull("currencyLocked")) null else json.getBoolean("currencyLocked"),
     )
 
     private fun readIncome(json: JSONObject) = IncomeView(
@@ -1482,7 +1497,8 @@ class AndroidApiGateway(
         JSONObject().put("email", email).put("password", password).toString()
 }
 
-private fun moneyJson(amount: Money) = JSONObject().put("amount", amount.toApiAmount()).put("currency", "BRL")
+private fun moneyJson(amount: Money, currency: EnvelopeCurrency = EnvelopeCurrency.BRL) =
+    JSONObject().put("amount", amount.toApiAmount()).put("currency", currency.name)
 
 private fun NewEnvelope.toJson(): String = JSONObject()
     .put("name", name)
@@ -1490,7 +1506,12 @@ private fun NewEnvelope.toJson(): String = JSONObject()
     .put("wealthAllocation", wealthAllocation)
     .apply {
         if (context == EnvelopeContext.BUSINESS) put("context", context.name)
-        if (purpose == EnvelopePurpose.ANNUAL_EXPENSE) {
+        if (purpose == EnvelopePurpose.TRAVEL) {
+            put("currency", currency.name)
+            plannedAmount?.let { put("plannedAmount", moneyJson(it, currency)) }
+            startDate?.let { put("startDate", it) }
+            endDate?.let { put("endDate", it) }
+        } else if (purpose == EnvelopePurpose.ANNUAL_EXPENSE) {
             put("annualAmount", moneyJson(annualAmount ?: Money(0)))
             put("dueMonth", dueMonth)
             put("dueDay", dueDay)
@@ -1515,8 +1536,19 @@ internal fun EnvelopeEdit.toJson(): String = JSONObject()
         fundingMode?.let { put("fundingMode", it.api) }
         wealthAllocation?.let { put("wealthAllocation", it) }
         targetMonth?.let { put("targetMonth", it) }
+        currency?.let { put("currency", it.name) }
+        plannedAmount?.let { put("plannedAmount", moneyJson(it, currency ?: EnvelopeCurrency.BRL)) }
+        if (removePlannedAmount) put("plannedAmount", JSONObject.NULL)
+        startDate?.let { put("startDate", it.ifEmpty { JSONObject.NULL }) }
+        endDate?.let { put("endDate", it.ifEmpty { JSONObject.NULL }) }
     }
     .apply { context?.let { put("context", it.name) } }
+    .toString()
+
+internal fun LedgerEntryEdit.toJson(): String = JSONObject()
+    .put("envelopeId", envelopeId)
+    .put("amount", moneyJson(amount, currency))
+    .apply { description?.let { put("description", it) } }
     .toString()
 
 private fun RecurringEntryInput.toJson(): JSONObject = JSONObject()
@@ -1527,7 +1559,7 @@ private fun RecurringEntryInput.toJson(): JSONObject = JSONObject()
 
 private fun NewLedgerEntry.toJson(): String = JSONObject()
     .put("kind", kind.api)
-    .put("amount", moneyJson(amount))
+    .put("amount", moneyJson(amount, currency))
     .put("occurredAt", occurredAt)
     .apply { description?.takeIf(String::isNotBlank)?.let { put("description", it) } }
     .toString()
@@ -1556,6 +1588,7 @@ internal fun readHistoryPage(body: JSONObject, requestedPage: Int) = HistoryPage
     page = body.optInt("page", requestedPage),
     hasNext = body.optBoolean("hasNext", false),
     matchedTotal = body.optJSONObject("matchedTotal")?.let(::money) ?: Money(0),
+    foreignTotals = currencyTotals(body),
 )
 
 private fun readEntry(json: JSONObject) = LedgerEntryView(
@@ -1567,7 +1600,16 @@ private fun readEntry(json: JSONObject) = LedgerEntryView(
     description = json.optStringOrNull("description"),
     targetJustReached = json.optBoolean("targetJustReached", false),
     deletedAt = json.optStringOrNull("deletedAt"),
+    currency = currency(json.getJSONObject("amount")),
 )
+
+/** API antiga não envia moeda: tudo era BRL. */
+private fun currency(json: JSONObject?): EnvelopeCurrency =
+    json?.optStringOrNull("currency")?.let(EnvelopeCurrency::valueOf) ?: EnvelopeCurrency.BRL
+
+/** `foreignTotals`; ausente (API antiga) vira lista vazia. */
+private fun currencyTotals(body: JSONObject): List<CurrencyTotalView> =
+    body.optJSONArray("foreignTotals")?.mapObjects { CurrencyTotalView(currency(it), money(it)) }.orEmpty()
 
 private fun money(json: JSONObject) = Money.fromApiAmount(json.getString("amount"))
 

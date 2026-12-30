@@ -13,7 +13,8 @@ import { useOptionalModules } from "../../hooks/optional-modules";
 import { ContextFilter, inContext, type ContextChoice } from "../ContextFilter/ContextFilter";
 import { useIncome, useIncomeHistory } from "../../hooks/useIncome";
 import { currentMonthSaoPaulo, formatDateLabel, formatMonthLabel, parseMonthParam } from "../../lib/dates";
-import { formatBRL } from "../../lib/money";
+import { formatMoney } from "../../lib/money";
+import { archiveMessage, currencyOf, travelCurrency } from "../../lib/travel";
 import { spendingPaceLabel } from "../../lib/spendingPace";
 import { MonthSummary } from "../MonthSummary/MonthSummary";
 import { IncomeForm } from "../IncomeForm/IncomeForm";
@@ -42,9 +43,6 @@ import { RecurringEntriesPanel } from "../RecurringEntriesPanel/RecurringEntries
 import { PersistentAlerts } from "../PersistentAlerts/PersistentAlerts";
 import { HomeNote } from "../HomeNote/HomeNote";
 import { MonthClosingGate } from "../MonthClosingWizard/MonthClosingGate";
-
-const ARCHIVE_MESSAGE =
-  "A verba deixa de aparecer nos próximos meses. Os lançamentos já registrados continuam no histórico.";
 
 function monthRange(month: string): { from: string; to: string } {
   const [y, m] = month.split("-").map(Number);
@@ -194,9 +192,9 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   const showContextFilter = Boolean(profile) && modules.business;
   const choice = showContextFilter ? contextChoice : "ALL";
   const priorityEnvelopes = useMemo(() => prioritizeEnvelopes(inContext(balanceEnvelopes, choice)), [balanceEnvelopes, choice]);
-  // O fechamento compara a soma das bases com a renda: verba do negócio separada não entra.
+  // O fechamento compara a soma das bases com a renda: verba do negócio separada e viagem não entram.
   const closingEnvelopes = useMemo(
-    () => balanceEnvelopes.filter((envelope) => envelope.countsInPersonalBudget !== false),
+    () => balanceEnvelopes.filter((envelope) => envelope.countsInPersonalBudget !== false && envelope.purpose !== "TRAVEL"),
     [balanceEnvelopes],
   );
   const paces = Object.values(paceById).filter((pace) => priorityEnvelopes.some((envelope) => envelope.id === pace.envelopeId));
@@ -211,7 +209,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
     const name = expenseTarget?.name ?? "verba";
     setExpenseTarget(null);
     notifySuccess(
-      `${expenseKind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${name}"${overdraftNotice(result)}`,
+      `${expenseKind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL", expenseTarget?.purpose === "TRAVEL")}`,
       {
         label: "Desfazer",
         onClick: () => {
@@ -429,7 +427,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
                         {item.entry.description ? ` · ${item.entry.description}` : ""}
                       </span>
                     </div>
-                    <span className={styles.activityAmount}>{formatBRL(item.entry.amount.amount)}</span>
+                    <span className={styles.activityAmount}>{formatMoney(item.entry.amount.amount, item.entry.amount.currency)}</span>
                   </li>
                 ))}
               </ul>
@@ -452,7 +450,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
           onSuccess={(result) => {
             setShowQuickExpense(false);
             notifySuccess(
-              `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result)}`,
+              `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency, result.purpose === "TRAVEL")}`,
               {
                 label: "Desfazer",
                 onClick: () => {
@@ -535,8 +533,9 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
           title={sharingTarget ? `${sharingTarget.name}: compartilhamento` : "Compartilhamento"}
         >
           {sharingTarget && user && (sharingTarget.participantProfile === "DEPENDENT"
-            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} />
-            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id} />)}
+            ? <DependentEnvelopeView client={api} envelopeId={sharingTarget.id} envelopeName={sharingTarget.name} currency={currencyOf(sharingTarget)} />
+            : <SharedEnvelopeManagement client={api} envelopeId={sharingTarget.id} isOwner={false} currentUserId={user.id}
+                travelCurrency={travelCurrency(sharingTarget)} />)}
         </Dialog>
         <Dialog
           open={!!participantsTarget}
@@ -549,6 +548,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
               envelopeId={participantsTarget.id}
               envelopeName={participantsTarget.name}
               currentUserId={user?.id}
+              travelCurrency={travelCurrency(participantsTarget)}
               onClose={() => setParticipantsTarget(null)}
             />
           )}
@@ -561,7 +561,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
         <ConfirmDialog
           open={!!pendingArchive}
           title={pendingArchive ? `Encerrar ${pendingArchive.name}?` : "Encerrar verba?"}
-          message={ARCHIVE_MESSAGE}
+          message={archiveMessage(pendingArchive)}
           confirmLabel="Encerrar"
           onConfirm={() => void confirmArchive()}
           onCancel={() => setPendingArchive(null)}

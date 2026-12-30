@@ -57,6 +57,25 @@ const envelope = {
   version: 0,
 };
 
+const travel = {
+  ...envelope,
+  id: "2",
+  name: "Europa",
+  purpose: "TRAVEL",
+  currency: "EUR",
+  baseAmount: { amount: "0.00", currency: "EUR" },
+  available: { amount: "-220.00", currency: "EUR" },
+  isNegative: true,
+  travel: {
+    plannedAmount: { amount: "1500.00", currency: "EUR" },
+    spentAmount: { amount: "1720.00", currency: "EUR" },
+    remainingAmount: { amount: "0.00", currency: "EUR" },
+    exceededAmount: { amount: "220.00", currency: "EUR" },
+    startDate: "2027-01-20",
+    endDate: "2027-02-05",
+  },
+};
+
 vi.mock("../hooks/useEnvelopes", () => ({
   useEnvelopes: () => ({
     envelopes: [envelope],
@@ -74,7 +93,7 @@ vi.mock("../hooks/useLedgerSummary", () => ({
       allocated: { amount: "4250.00", currency: "BRL" },
       unallocated: { amount: "750.00", currency: "BRL" },
       usagePct: 85,
-      envelopes: [envelope],
+      envelopes: [envelope, travel],
     },
     loading: false,
     error: null,
@@ -208,6 +227,13 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
   it("não introduz violações estruturais em Verbas", async () => {
     renderInTheme(<VerbasPage email="ana@example.com" onLogout={vi.fn()} />, theme);
     await waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("Verbas"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais no formulário de viagem", async () => {
+    renderInTheme(<VerbasPage email="ana@example.com" onLogout={vi.fn()} />, theme);
+    fireEvent.click(await screen.findByRole("button", { name: /(Criar|Nova) viagem/ }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Nova viagem/ })).toBeDefined());
     await expectNoAxeViolations();
   });
 

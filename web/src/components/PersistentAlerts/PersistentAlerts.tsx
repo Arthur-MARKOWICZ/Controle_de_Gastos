@@ -79,7 +79,11 @@ function AlertText({ alert }: { alert: InAppAlertDTO }) {
         </>
       );
     case "NEGATIVE_BALANCE":
-      return (
+      return alert.envelopePurpose === "TRAVEL" ? (
+        <>
+          A viagem {envelope} passou do planejado. O registro do gasto não foi bloqueado.
+        </>
+      ) : (
         <>
           {envelope} ficou com saldo negativo em {alert.referenceMonth}. O registro do gasto não foi bloqueado.
           Dispense este aviso quando já tiver tratado.

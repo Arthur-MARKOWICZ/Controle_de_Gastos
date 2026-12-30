@@ -62,4 +62,11 @@ public interface EnvelopeRepository extends JpaRepository<Envelope, UUID> {
     java.util.Optional<Envelope> findByOwnerIdAndSystemKind(UUID ownerId, br.com.controlegastos.envelopes.domain.SystemKind systemKind);
 
     List<Envelope> findByPurposeAndArchivedAtIsNull(br.com.controlegastos.envelopes.domain.EnvelopePurpose purpose);
+
+    /** Em ordem de id, para duas transações não se bloquearem mutuamente. */
+    @Query(value = """
+        SELECT CAST(id AS VARCHAR) FROM envelope
+        WHERE id IN (:ids) AND purpose = 'TRAVEL' ORDER BY id FOR UPDATE
+        """, nativeQuery = true)
+    List<String> lockTravel(@Param("ids") java.util.Collection<UUID> ids);
 }

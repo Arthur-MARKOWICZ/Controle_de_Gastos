@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { subtractBRL } from "./money";
+import type { CurrencyCode } from "./api";
+import { formatMoney, subtractBRL } from "./money";
+import { CURRENCY_NAMES } from "./travel";
 
 describe("subtractBRL", () => {
   it("subtrai o gasto do saldo disponível", () => {
@@ -29,5 +31,34 @@ describe("subtractBRL", () => {
   it("rejeita valores fora do formato decimal com duas casas", () => {
     expect(subtractBRL("240", "50.00")).toBeNull();
     expect(subtractBRL("240.00", "")).toBeNull();
+  });
+});
+
+describe("formatMoney", () => {
+  const norm = (text: string) => text.replace(/\s/g, " ");
+
+  it("formata cada valor com o símbolo da moeda recebida", () => {
+    expect(norm(formatMoney("1720.00", "BRL"))).toBe("R$ 1.720,00");
+    expect(norm(formatMoney("1720.00", "EUR"))).toBe("€ 1.720,00");
+    expect(norm(formatMoney("10.00", "GBP"))).toBe("£ 10,00");
+  });
+
+  it("mantém os centavos em toda moeda aceita, inclusive COP", () => {
+    for (const currency of Object.keys(CURRENCY_NAMES) as CurrencyCode[]) {
+      expect(formatMoney("1234.56", currency)).toMatch(/1\.234,56$/);
+    }
+  });
+
+  it("formata zero e negativo na moeda da verba", () => {
+    expect(norm(formatMoney("0.00", "EUR"))).toBe("€ 0,00");
+    expect(norm(formatMoney("-220.00", "EUR"))).toBe("-€ 220,00");
+  });
+
+  it("não perde centavos em valores acima do limite de ponto flutuante", () => {
+    expect(norm(formatMoney("99999999999999999.99", "EUR"))).toBe("€ 99.999.999.999.999.999,99");
+  });
+
+  it("devolve o texto recebido quando não é decimal de duas casas", () => {
+    expect(formatMoney("10.5", "EUR")).toBe("10.5");
   });
 });

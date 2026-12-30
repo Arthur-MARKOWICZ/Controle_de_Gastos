@@ -2,7 +2,7 @@
 
 ## Status
 
-Aceito
+Aceito. Emendado pelo [ADR-0056](0056-moeda-por-verba-e-verba-de-viagem.md): a verba de viagem pode ter outra moeda.
 
 ## Data
 

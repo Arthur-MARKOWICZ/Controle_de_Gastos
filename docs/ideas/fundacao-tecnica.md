@@ -14,6 +14,9 @@ Como construir um sistema pessoal de verbas reservadas, acessível pela web e pe
 - Manter dinheiro não alocado separado das verbas.
 - Permitir saldo negativo com alerta, sem impedir o registro de um gasto real.
 - Avaliar verbas como limite de gasto, meta de aporte ou compromisso fixo.
+- Acompanhar uma viagem em verba própria, com planejamento opcional, uma moeda
+  escolhida pela pessoa e nenhum vínculo com a renda mensal
+  ([ADR-0056](../decisions/0056-moeda-por-verba-e-verba-de-viagem.md)).
 - Permitir verbas compartilhadas: participantes visualizam e registram gastos; somente o criador abastece, convida, remove e encerra.
 - Manter histórico das movimentações e autoria de seu lançamento.
 
@@ -89,7 +92,8 @@ indicativa, não estatística.
 - Integração automática com bancos.
 - Controle de contas bancárias, cartões, faturas ou dinheiro físico.
 - Sincronização offline completa.
-- Mais de uma moeda; o MVP usa BRL.
+- Conversão entre moedas ou mais de uma moeda na mesma verba. Tudo é em BRL,
+  menos a verba de viagem, que tem uma moeda própria (ADR-0056).
 - Build ou publicação iOS sem macOS/Xcode.
 - Plataforma pesada de observabilidade.
 - Keycloak no runtime atual; uma adoção futura exige novo ADR.

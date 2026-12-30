@@ -21,7 +21,8 @@ import {
   type LedgerEntryRevisionDTO,
 } from "../../lib/api";
 import { currentMonthSaoPaulo, formatDateLabel, todaySaoPaulo } from "../../lib/dates";
-import { formatBRL, formatBRLInputMask, maskToPlain } from "../../lib/money";
+import { amountLabel, formatBRL, formatBRLInputMask, formatMoney, maskToPlain } from "../../lib/money";
+import { currencyOf } from "../../lib/travel";
 import styles from "./HistoryPage.module.css";
 import { AppShell } from "../AppShell/AppShell";
 import { PageHeader } from "../ui/PageHeader";
@@ -37,6 +38,7 @@ const purposes = {
   FIXED: "Compromisso fixo",
   SAVINGS_TARGET: "Meta de acumulação",
   ANNUAL_EXPENSE: "Gasto anual",
+  TRAVEL: "Viagem",
 } as const;
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -221,6 +223,7 @@ export function HistoryPage({ email, onLogout }: Props) {
       FIXED: [],
       SAVINGS_TARGET: [],
       ANNUAL_EXPENSE: [],
+      TRAVEL: [],
     };
     for (const item of data?.items ?? []) groups[item.purpose].push(item);
     return groups;
@@ -290,7 +293,7 @@ export function HistoryPage({ email, onLogout }: Props) {
     try {
       await createApiClient(client).updateHistoryEntry(editing.entry.id, {
         envelopeId,
-        amount: { amount: plain, currency: "BRL" },
+        amount: { amount: plain, currency: editing.entry.amount.currency },
         description: description.trim() || null,
       });
       setEditing(null);
@@ -371,7 +374,11 @@ export function HistoryPage({ email, onLogout }: Props) {
   );
   const chartMax = Math.max(...(summary?.monthlyTotals.map((total) => Number(total.amount.amount)) ?? [0]), 1);
   const purposeMax = Math.max(...(summary?.purposeTotals.map((total) => Number(total.amount.amount)) ?? [0]), 1);
-  const ownerEnvelopes = envelopes.filter((envelope) => envelope.role === "OWNER");
+  // Mover entre moedas é recusado pela API: só oferece verbas na moeda do gasto (ADR-0056).
+  const editingCurrency = editing?.entry.amount.currency ?? "BRL";
+  const destinations = envelopes.filter(
+    (envelope) => envelope.role === "OWNER" && currencyOf(envelope) === editingCurrency,
+  );
 
   function renderEntryItem(item: HistoryItemDTO) {
     return (
@@ -383,7 +390,7 @@ export function HistoryPage({ email, onLogout }: Props) {
             {item.entry.description ? ` · ${item.entry.description}` : ""}
           </span>
         </div>
-        <strong>{formatBRL(item.entry.amount.amount)}</strong>
+        <strong>{formatMoney(item.entry.amount.amount, item.entry.amount.currency)}</strong>
         {item.role === "OWNER" && (
           <span className={styles.actions}>
             <button
@@ -665,6 +672,12 @@ export function HistoryPage({ email, onLogout }: Props) {
               {card("Aplicado no período", summary.applied.amount)}
               {card("Saldo líquido", summary.netBalance.amount)}
               {card("Saldo acumulado", summary.accumulatedBalance.amount)}
+              {summary.foreignTotals?.map((total) => (
+                <div key={total.currency} className={styles.metric}>
+                  <dt>Consumo em {total.currency}</dt>
+                  <dd>{formatMoney(total.amount, total.currency)}</dd>
+                </div>
+              ))}
             </dl>
             <section className={styles.charts} aria-label="Gráficos de gastos">
               <div className={styles.chart}>
@@ -731,7 +744,8 @@ export function HistoryPage({ email, onLogout }: Props) {
               </header>
               {filtersActive && data && (
                 <p className={styles.matchedTotal}>
-                  Total dos resultados: <strong>{formatBRL(data.matchedTotal.amount)}</strong> (todas as páginas, sem excluídos)
+                  Total dos resultados: <strong>{[data.matchedTotal, ...(data.foreignTotals ?? [])]
+                    .map((total) => formatMoney(total.amount, total.currency)).join(" · ")}</strong> (todas as páginas, sem excluídos)
                 </p>
               )}
               {(data?.items.length ?? 0) === 0 ? (
@@ -785,7 +799,7 @@ export function HistoryPage({ email, onLogout }: Props) {
         onClose={() => setShowQuickExpense(false)}
         onSuccess={(result) => {
           setShowQuickExpense(false);
-          const msg = `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result)}`;
+          const msg = `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency, result.purpose === "TRAVEL")}`;
           setFeedback(msg);
           showToast({
             message: msg,
@@ -810,7 +824,7 @@ export function HistoryPage({ email, onLogout }: Props) {
 
       <Dialog open={!!editing} onClose={() => setEditing(null)} title="Editar gasto">
         <form className={styles.editForm} onSubmit={submitEdit}>
-          <Field id="history-amount" label="Valor (BRL)" error={formError ?? undefined}>
+          <Field id="history-amount" label={amountLabel(editingCurrency)} error={formError ?? undefined}>
             <input
               id="history-amount"
               inputMode="decimal"
@@ -821,7 +835,7 @@ export function HistoryPage({ email, onLogout }: Props) {
           </Field>
           <Field id="history-envelope" label="Verba">
             <select id="history-envelope" value={envelopeId} onChange={(event) => setEnvelopeId(event.target.value)}>
-              {ownerEnvelopes.map((envelope) => (
+              {destinations.map((envelope) => (
                 <option key={envelope.id} value={envelope.id}>
                   {envelope.name}
                 </option>
@@ -866,7 +880,7 @@ export function HistoryPage({ email, onLogout }: Props) {
                   <span>
                     {new Date(revision.changedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
                     {" · "}
-                    {formatBRL(revision.previousAmount.amount)}
+                    {formatMoney(revision.previousAmount.amount, revision.previousAmount.currency)}
                     {revision.previousDescription ? ` · ${revision.previousDescription}` : ""}
                   </span>
                 </div>
