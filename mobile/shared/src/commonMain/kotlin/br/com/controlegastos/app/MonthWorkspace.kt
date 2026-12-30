@@ -195,7 +195,7 @@ internal fun CompactHistoryRow(item: HistoryItemView) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Text(item.entry.amount.toBrl(), fontWeight = FontWeight.Bold)
+            Text(item.entry.amount.format(item.entry.currency), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -209,7 +209,8 @@ private fun SummaryValue(label: String, value: String) = Column {
 /** Aviso agregado de verbas negativas, exibido antes da lista. */
 @Composable
 internal fun NegativeBalanceAlert(envelopes: List<EnvelopeView>) {
-    val negative = envelopes.filter(EnvelopeView::overspent)
+    // Viagem acima do planejado não é saldo negativo do mês: o card e o alerta próprio já avisam.
+    val negative = envelopes.filter { it.overspent && !it.isTravel }
     if (negative.isEmpty()) return
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {

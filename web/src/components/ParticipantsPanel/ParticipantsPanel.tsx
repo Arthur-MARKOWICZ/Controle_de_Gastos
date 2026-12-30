@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import type { ApiClient, ParticipantDTO } from "../../lib/api";
+import type { ApiClient, CurrencyCode, ParticipantDTO } from "../../lib/api";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import { SharedEnvelopeManagement } from "../SharedEnvelopeManagement/SharedEnvelopeManagement";
@@ -14,19 +14,22 @@ type Props = {
   onClose(): void;
   /** Quando informado, habilita regras, divisão, acerto e aprovações (ADR-0041). */
   currentUserId?: string;
+  /** Só em viagem: a seção de regras e acerto já abre (ADR-0056). */
+  travelCurrency?: CurrencyCode;
 };
 
-export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, currentUserId }: Props) {
+export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, currentUserId, travelCurrency }: Props) {
   const [items, setItems] = useState<ParticipantDTO[]>([]);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(Boolean(travelCurrency));
+  const openedByUser = useRef(false);
   const advancedRef = useRef<HTMLElement>(null);
 
   // A seção abre abaixo da dobra do drawer: leva a vista e o foco até ela.
   useEffect(() => {
-    if (!showAdvanced) return;
+    if (!showAdvanced || !openedByUser.current) return;
     advancedRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     advancedRef.current?.querySelector<HTMLElement>("h3")?.focus();
   }, [showAdvanced]);
@@ -77,7 +80,7 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, c
   return (
     <div className={styles.panel}>
       <p className={styles.lead}>
-        Convidados veem <strong>{envelopeName}</strong> e registram gastos. Só você abastece, convida e encerra.
+        Convidados veem <strong>{envelopeName}</strong> e registram gastos. Só você {travelCurrency ? "edita" : "abastece"}, convida e encerra.
       </p>
 
       {error && <Notice tone="danger">{error}</Notice>}
@@ -116,7 +119,7 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, c
           </Button>
           {currentUserId && (
             <Button type="button" variant="secondary" aria-expanded={showAdvanced}
-              onClick={() => setShowAdvanced((open) => !open)}>
+              onClick={() => { openedByUser.current = true; setShowAdvanced((open) => !open); }}>
               Regras, divisão e acerto
             </Button>
           )}
@@ -128,7 +131,8 @@ export function ParticipantsPanel({ client, envelopeId, envelopeName, onClose, c
       {currentUserId && showAdvanced && (
         <section ref={advancedRef} className={styles.panel} aria-labelledby="advanced-title">
           <h3 id="advanced-title" tabIndex={-1} className={styles.advancedTitle}>Regras, divisão e acerto</h3>
-          <SharedEnvelopeManagement client={client} envelopeId={envelopeId} isOwner currentUserId={currentUserId} />
+          <SharedEnvelopeManagement client={client} envelopeId={envelopeId} isOwner currentUserId={currentUserId}
+            travelCurrency={travelCurrency} />
         </section>
       )}
     </div>

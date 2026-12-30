@@ -161,7 +161,8 @@ class MonthClosingController(
     }
 
     /** Verba do negócio mantida separada não entra no fechamento pessoal. */
-    private suspend fun personalBudget(): List<EnvelopeView> = envelopes.listEnvelopes(null).inPersonalBudget()
+    private suspend fun personalBudget(): List<EnvelopeView> =
+        envelopes.listEnvelopes(null).inPersonalBudget().filterNot(EnvelopeView::isTravel)
 
     fun goBack() {
         val active = state as? MonthClosingUiState.Active ?: return

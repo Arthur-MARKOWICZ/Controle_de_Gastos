@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { createApiClient, ApiError, type EnvelopeDTO } from "../../lib/api";
-import { formatBRL, formatBRLInputMask, maskToPlain, subtractBRL } from "../../lib/money";
+import { createApiClient, ApiError, type CurrencyCode, type EnvelopeDTO } from "../../lib/api";
+import { amountLabel, formatBRLInputMask, formatMoney, maskToPlain, subtractBRL } from "../../lib/money";
+import { currencyOf, hasBalance } from "../../lib/travel";
 import { todaySaoPaulo } from "../../lib/dates";
 import { focusField } from "../../lib/form-errors";
 import { Button } from "../ui/Button";
@@ -28,8 +29,31 @@ function isOverdrawn(balanceAfter: string | null) {
   return balanceAfter?.startsWith("-") ?? false;
 }
 
-export function overdraftNotice({ balanceAfter }: ExpenseResult) {
-  return balanceAfter && isOverdrawn(balanceAfter) ? `. A verba ficou com saldo negativo de ${formatBRL(balanceAfter)}` : "";
+export function overdraftNotice({ balanceAfter }: ExpenseResult, currency: CurrencyCode = "BRL") {
+  return balanceAfter && isOverdrawn(balanceAfter) ? `. A verba ficou com saldo negativo de ${formatMoney(balanceAfter, currency)}` : "";
+}
+
+/** Saldo previsto depois do gasto; nulo quando a verba não tem saldo para mostrar. */
+export function balanceAfterExpense(envelope: EnvelopeDTO, amountMask: string): string | null {
+  return hasBalance(envelope) ? subtractBRL(envelope.available.amount, maskToPlain(amountMask)) : null;
+}
+
+/** Prévia do saldo; na viagem, o que resta do planejado. */
+export function BalancePreview({ envelope, balanceAfter }: { envelope: EnvelopeDTO; balanceAfter: string }) {
+  const travel = envelope.purpose === "TRAVEL";
+  return (
+    <>
+      <p>
+        {travel ? "Restante do planejado após o gasto: " : "Saldo após o gasto: "}
+        {formatMoney(balanceAfter, currencyOf(envelope))}
+      </p>
+      {isOverdrawn(balanceAfter) && (
+        <p>
+          {travel ? "A viagem vai passar do planejado." : "A verba ficará com saldo negativo."} O registro continua permitido.
+        </p>
+      )}
+    </>
+  );
 }
 
 export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }: Props) {
@@ -49,7 +73,8 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
     focusField(id);
   }
 
-  const balanceAfter = kind === "EXPENSE" ? subtractBRL(envelope.available.amount, maskToPlain(amountMask)) : null;
+  const currency = currencyOf(envelope);
+  const balanceAfter = kind === "EXPENSE" ? balanceAfterExpense(envelope, amountMask) : null;
   const overdrawn = isOverdrawn(balanceAfter);
 
   async function submit(e: React.FormEvent) {
@@ -62,7 +87,7 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
     if (description.length > 140) { failField("description", "expense-desc", "Descrição até 140 caracteres"); return; }
     setBusy(true);
     try {
-      const entry = await api.createEntry(envelope.id, { kind, amount: { amount: plain, currency: "BRL" }, occurredAt, description: description.trim() || null });
+      const entry = await api.createEntry(envelope.id, { kind, amount: { amount: plain, currency }, occurredAt, description: description.trim() || null });
       if ("status" in entry) { setAwaitingApproval(true); return; }
       onSuccess({ entryId: entry.id, targetJustReached: entry.targetJustReached ?? false, balanceAfter });
     } catch (err) {
@@ -89,7 +114,7 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
     <form onSubmit={submit} className={styles.form}>
       {error && <Notice tone="danger">{error}</Notice>}
       <p className={styles.context}>Verba: <strong>{envelope.name}</strong></p>
-      <Field id="expense-amount" label="Valor (BRL)" hint="Use vírgula para centavos (ex.: 120,00)." error={fieldErrors.amount}>
+      <Field id="expense-amount" label={amountLabel(currency)} hint="Use vírgula para centavos (ex.: 120,00)." error={fieldErrors.amount}>
         <input
           inputMode="decimal"
           value={amountMask}
@@ -100,8 +125,7 @@ export function ExpenseForm({ envelope, kind = "EXPENSE", onSuccess, onCancel }:
       </Field>
       {kind === "EXPENSE" && (
         <div aria-live="polite" className={overdrawn ? styles.balancePreviewNegative : styles.balancePreview}>
-          {balanceAfter && <p>Saldo após o gasto: {formatBRL(balanceAfter)}</p>}
-          {overdrawn && <p>A verba ficará com saldo negativo. O registro continua permitido.</p>}
+          {balanceAfter && <BalancePreview envelope={envelope} balanceAfter={balanceAfter} />}
         </div>
       )}
       <Field id="expense-date" label="Data">

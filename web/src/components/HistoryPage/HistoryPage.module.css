@@ -190,6 +190,7 @@
 .chart i[data-purpose="FIXED"] { background: var(--purpose-fixed); }
 .chart i[data-purpose="SAVINGS_TARGET"] { background: var(--purpose-savings); }
 .chart i[data-purpose="ANNUAL_EXPENSE"] { background: var(--purpose-annual); }
+.chart i[data-purpose="TRAVEL"] { background: var(--purpose-travel); }
 
 .trendSvg {
   width: 100%;
@@ -209,6 +210,7 @@
 .dot[data-purpose="FIXED"] { background: var(--purpose-fixed); }
 .dot[data-purpose="SAVINGS_TARGET"] { background: var(--purpose-savings); }
 .dot[data-purpose="ANNUAL_EXPENSE"] { background: var(--purpose-annual); }
+.dot[data-purpose="TRAVEL"] { background: var(--purpose-travel); }
 
 .entries {
   overflow: hidden;

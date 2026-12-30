@@ -773,3 +773,116 @@ describe("resource e prompts", () => {
     }
   });
 });
+
+const TRIP_ID = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
+const eur = (amount: string) => ({ amount, currency: "EUR" });
+
+describe("viagens em outra moeda", () => {
+  const trip = { id: TRIP_ID, name: "Europa", purpose: "TRAVEL", currency: "EUR", version: 1 };
+  const museum = {
+    entry: { ...EXPENSE.entry, envelopeId: TRIP_ID, amount: eur("18.00"), description: "Museu" },
+    envelopeName: "Europa",
+  };
+  const tripRoutes = (extra: Record<string, Route> = {}) => writeRoutes({
+    [`GET /api/v1/envelopes/${TRIP_ID}`]: trip,
+    [`GET /api/v1/envelopes/${ENVELOPE_ID}`]: { id: ENVELOPE_ID, name: "Mercado", purpose: "LIMIT", currency: "BRL", version: 3 },
+    [`POST /api/v1/envelopes/${TRIP_ID}/entries`]: { id: EXPENSE_ID },
+    "GET /api/v1/history": page([museum]),
+    ...extra,
+  });
+  const newExpense = { envelopeId: TRIP_ID, occurredAt: "2027-02-03" };
+
+  it.each([
+    ["moeda omitida", { amount: "40.00" }],
+    ["moeda igual à da verba", eur("40.00")],
+  ])("registra gasto em EUR e mostra a moeda na confirmação: %s", async (_case, amount) => {
+    const fetchImpl = api(tripRoutes());
+    const elicit = vi.fn<Elicit>(() => ACCEPT);
+    const { client } = await connect(fetchImpl, SESSION, elicit);
+
+    const reply = await call(client, "register_expense", { ...newExpense, amount });
+
+    expect(reply.isError).toBeFalsy();
+    expect(elicit.mock.calls[0][0].message).toMatch(/40\.00 EUR em "?Europa/);
+    expect(mutations(fetchImpl)).toEqual([
+      { request: `POST /api/v1/envelopes/${TRIP_ID}/entries`, body: expect.objectContaining({ amount: eur("40.00") }) },
+    ]);
+  });
+
+  it("moeda divergente responde erro sem perguntar nem escrever", async () => {
+    const fetchImpl = api(tripRoutes());
+    const elicit = vi.fn<Elicit>(() => ACCEPT);
+    const { client } = await connect(fetchImpl, SESSION, elicit);
+
+    for (const args of [
+      { ...newExpense, amount: brl("40.00") },
+      { ...newExpense, envelopeId: ENVELOPE_ID, amount: eur("40.00") },
+    ]) {
+      expect((await call(client, "register_expense", args)).isError).toBe(true);
+    }
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(mutations(fetchImpl)).toEqual([]);
+  });
+
+  it("edita gasto da viagem em EUR e mostra a moeda antes e depois", async () => {
+    const fetchImpl = api(tripRoutes());
+    const elicit = vi.fn<Elicit>(() => ACCEPT);
+    const { client } = await connect(fetchImpl, SESSION, elicit);
+
+    const reply = await call(client, "update_expense", { ...DELETE_EXPENSE, amount: { amount: "20.00" } });
+
+    expect(reply.isError).toBeFalsy();
+    expect(elicit.mock.calls[0][0].message).toContain("18.00 EUR");
+    expect(elicit.mock.calls[0][0].message).toContain("20.00 EUR");
+    expect(mutations(fetchImpl)[0].body).toMatchObject({ envelopeId: TRIP_ID, amount: eur("20.00") });
+  });
+
+  it.each([
+    ["editar com outra moeda", { amount: brl("20.00") }],
+    ["mover para verba em outra moeda", { envelopeId: ENVELOPE_ID }],
+  ])("%s responde erro sem perguntar nem escrever", async (_case, change) => {
+    const fetchImpl = api(tripRoutes());
+    const elicit = vi.fn<Elicit>(() => ACCEPT);
+    const { client } = await connect(fetchImpl, SESSION, elicit);
+
+    const reply = await call(client, "update_expense", { ...DELETE_EXPENSE, ...change });
+
+    expect(reply.isError).toBe(true);
+    expect(elicit).not.toHaveBeenCalled();
+    expect(mutations(fetchImpl)).toEqual([]);
+  });
+
+  it("recusa criar viagem e orienta a usar a web ou o Android", async () => {
+    const fetchImpl = api(tripRoutes());
+    const elicit = vi.fn<Elicit>(() => ACCEPT);
+    const { client } = await connect(fetchImpl, SESSION, elicit);
+
+    const reply = await call(client, "create_envelope", { name: "Europa", purpose: "TRAVEL", baseAmount: brl("0.00") });
+
+    expect(reply.isError).toBe(true);
+    expect(textOf(reply)).toMatch(/web/i);
+    expect(textOf(reply)).toMatch(/Android/);
+    expect(elicit).not.toHaveBeenCalled();
+    expect(mutations(fetchImpl)).toEqual([]);
+  });
+
+  it("consulta devolve o total em BRL e o subtotal em EUR separados, como a API mandou", async () => {
+    const summary = { expenses: brl("1000.00"), foreignTotals: [eur("200.00")] };
+    const { client } = await connect(api({ "GET /api/v1/history/summary": summary }));
+
+    const reply = await call(client, "get_period_summary", { from: "2027-01-01", to: "2027-02-28" });
+
+    expect(JSON.parse(textOf(reply))).toEqual(summary);
+  });
+
+  it("dependente recebe a viagem exatamente como a API devolve, sem planejado nem total", async () => {
+    const hidden = {
+      ...trip, participantProfile: "DEPENDENT",
+      travel: { plannedAmount: null, spentAmount: null, remainingAmount: null, exceededAmount: null, startDate: null, endDate: null },
+    };
+    const { client } = await connect(api({ [`GET /api/v1/envelopes/${TRIP_ID}`]: hidden }));
+
+    expect(JSON.parse(textOf(await call(client, "get_envelope", { id: TRIP_ID })))).toEqual(hidden);
+  });
+});

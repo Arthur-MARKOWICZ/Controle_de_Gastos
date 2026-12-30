@@ -45,20 +45,22 @@ public class TimelineController {
         }
     }
 
-    record TimelineItemResponse(UUID id, String type, String occurredAt, Instant createdAt, @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "Ausente em MONTH_CLOSING") MoneyJson.Dto amount,
+    record TimelineItemResponse(UUID id, String type, String occurredAt, Instant createdAt, @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "Ausente em MONTH_CLOSING") MoneyJson.EnvelopeMoney amount,
                                 @Schema(nullable = true) String description, UUID envelopeId, UUID authorId,
                                 @Schema(nullable = true) UUID entryId, @Schema(nullable = true) String summary) {
         static TimelineItemResponse from(TimelineService.TimelineEvent e) {
             return new TimelineItemResponse(e.id(), e.type().name(), e.occurredAt().toString(), e.createdAt(),
-                    e.amount() == null ? null : MoneyJson.Dto.of(e.amount()), e.description(), e.envelopeId(),
+                    e.amount() == null ? null : MoneyJson.EnvelopeMoney.of(e.amount(), e.currency()), e.description(), e.envelopeId(),
                     e.authorId(), e.entryId(), e.summary());
         }
     }
 
-    record TimelineTotalsResponse(MoneyJson.Dto income, MoneyJson.Dto expenses, MoneyJson.Dto balance) {
+    record TimelineTotalsResponse(MoneyJson.Dto income, MoneyJson.Dto expenses, MoneyJson.Dto balance,
+                                  List<MoneyJson.EnvelopeMoney> foreignExpenses) {
         static TimelineTotalsResponse from(TimelineService.TimelineTotals t) {
             return t == null ? null : new TimelineTotalsResponse(MoneyJson.Dto.of(t.income()), MoneyJson.Dto.of(t.expenses()),
-                    MoneyJson.Dto.of(t.balance()));
+                    MoneyJson.Dto.of(t.balance()), t.foreignExpenses().stream()
+                            .map(total -> MoneyJson.EnvelopeMoney.of(total.amount(), total.currency())).toList());
         }
     }
 

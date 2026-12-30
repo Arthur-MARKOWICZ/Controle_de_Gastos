@@ -27,6 +27,12 @@ enum class EnvelopePurpose(val api: String, val label: String, val explanation: 
         "Gasto anual",
         "Despesa que vence uma vez por ano e é provisionada até o vencimento.",
     ),
+    TRAVEL(
+        "TRAVEL",
+        "Viagem",
+        "Gastos de uma viagem em uma só moeda, somados até o fim dela. Não usa a renda mensal, e o " +
+            "planejado é opcional e pode ser ultrapassado.",
+    ),
     ;
 
     companion object {
@@ -63,6 +69,19 @@ data class AnnualExpenseView(
     val fundingMode: FundingMode,
 )
 
+/** Situação da viagem, na moeda da verba; para dependente, valores e trava são nulos (ADR-0056). */
+data class TravelView(
+    val plannedAmount: Money?,
+    val spentAmount: Money?,
+    val remainingAmount: Money?,
+    val exceededAmount: Money?,
+    /** Datas civis `YYYY-MM-DD`, só informativas. */
+    val startDate: String?,
+    val endDate: String?,
+    /** A API recusaria trocar a moeda: já houve lançamento, mesmo excluído, ou há gasto pendente. */
+    val currencyLocked: Boolean? = null,
+)
+
 data class EnvelopeView(
     val id: String,
     val name: String,
@@ -91,7 +110,17 @@ data class EnvelopeView(
     val context: EnvelopeContext = EnvelopeContext.PERSONAL,
     /** Falso para verba do negócio que o dono mantém separada; calculado pela API. */
     val countsInPersonalBudget: Boolean = true,
+    /** Moeda de todos os valores da verba. */
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
+    /** Só em viagem. */
+    val travel: TravelView? = null,
 ) {
+    val isTravel: Boolean get() = purpose == EnvelopePurpose.TRAVEL.api
+
+    /** Viagem sem planejado não tem saldo nem progresso para mostrar. */
+    val hasBalance: Boolean get() = !isTravel || travel?.plannedAmount != null
+
+
     /** Saldo negativo que merece destaque de estouro; na verba de sistema ele é o normal. */
     val overspent: Boolean get() = isNegative && !system
     val purposeLabel: String get() = EnvelopePurpose.labelOf(purpose)
@@ -118,6 +147,11 @@ data class NewEnvelope(
     /** Prazo `YYYY-MM` da meta de acumulação. */
     val targetMonth: String? = null,
     val context: EnvelopeContext = EnvelopeContext.PERSONAL,
+    /** Daqui em diante, só em viagem; o planejado vai na moeda dela. */
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
+    val plannedAmount: Money? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
 )
 
 /** Alteração parcial de verba: só os campos de negócio não nulos são enviados; version é obrigatória. */
@@ -134,11 +168,19 @@ data class EnvelopeEdit(
     /** `YYYY-MM`; vazio remove o prazo. */
     val targetMonth: String? = null,
     val context: EnvelopeContext? = null,
+    /** Obrigatória junto de [plannedAmount] fora de BRL: é a moeda em que ele vai. */
+    val currency: EnvelopeCurrency? = null,
+    val plannedAmount: Money? = null,
+    val removePlannedAmount: Boolean = false,
+    /** `YYYY-MM-DD`; vazio remove a data. */
+    val startDate: String? = null,
+    val endDate: String? = null,
 ) {
     val isEmpty: Boolean
         get() = name == null && baseAmount == null && targetAmount == null &&
             annualAmount == null && dueMonth == null && dueDay == null && fundingMode == null &&
-            wealthAllocation == null && targetMonth == null && context == null
+            wealthAllocation == null && targetMonth == null && context == null &&
+            currency == null && plannedAmount == null && !removePlannedAmount && startDate == null && endDate == null
 }
 
 interface EnvelopeGateway {

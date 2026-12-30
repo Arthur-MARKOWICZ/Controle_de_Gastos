@@ -18,6 +18,7 @@ import { Field } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { useToast } from "../ui/ToastProvider";
+import { currencyOf } from "../../lib/travel";
 import styles from "./ImportPage.module.css";
 
 const STATUS_LABELS: Record<ImportPreviewLineDTO["status"], string> = {
@@ -76,7 +77,9 @@ export function ImportPage({ email, onLogout }: { email: string; onLogout(): voi
       const { lines } = await api.previewStatementImport(file, source);
       // Depois da pré-visualização: ela pode ter acabado de criar "Sem categoria".
       const all = await api.getEnvelopes();
-      setEnvelopes(all.filter((envelope) => envelope.role === "OWNER" && !envelope.archivedAt));
+      // O extrato é em reais: viagem em outra moeda não recebe linhas (ADR-0056).
+      setEnvelopes(all.filter((envelope) =>
+        envelope.role === "OWNER" && !envelope.archivedAt && currencyOf(envelope) === "BRL"));
       setRows(lines.map((line) => ({ ...line, checked: line.status === "NEW" })));
     });
   }

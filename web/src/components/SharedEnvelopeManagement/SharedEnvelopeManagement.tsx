@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ApiClient } from "../../lib/api";
+import type { ApiClient, CurrencyCode } from "../../lib/api";
 import { currentMonthSaoPaulo } from "../../lib/dates";
 import { ApprovalsPanel } from "../ApprovalsPanel/ApprovalsPanel";
 import { IncomeConsentPanel } from "../IncomeConsentPanel/IncomeConsentPanel";
@@ -10,7 +10,15 @@ import { SharingRulesPanel } from "../SharingRulesPanel/SharingRulesPanel";
 import { SplitPanel } from "../SplitPanel/SplitPanel";
 import styles from "./SharedEnvelopeManagement.module.css";
 
-type Props = { client: ApiClient; envelopeId: string; isOwner: boolean; currentUserId: string; view?: "approvals" };
+type Props = {
+  client: ApiClient;
+  envelopeId: string;
+  isOwner: boolean;
+  currentUserId: string;
+  view?: "approvals";
+  /** Só em viagem: sem opções de renda e com o acerto da viagem inteira (ADR-0056). */
+  travelCurrency?: CurrencyCode;
+};
 
 function monthRange(month: string) {
   const [year, number] = month.split("-").map(Number);
@@ -19,7 +27,7 @@ function monthRange(month: string) {
 }
 
 /** Regras, consentimento, divisão, acerto e aprovações de uma verba compartilhada (ADR-0041). */
-export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentUserId, view }: Props) {
+export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentUserId, view, travelCurrency }: Props) {
   const month = currentMonthSaoPaulo();
   const { from, to } = useMemo(() => monthRange(month), [month]);
   const [emails, setEmails] = useState<Record<string, string>>({});
@@ -44,10 +52,15 @@ export function SharedEnvelopeManagement({ client, envelopeId, isOwner, currentU
 
   return (
     <div className={styles.panel}>
-      <SharingRulesPanel client={client} envelopeId={envelopeId} isOwner={isOwner} />
-      <IncomeConsentPanel client={client} envelopeId={envelopeId} />
-      <SplitPanel client={client} envelopeId={envelopeId} month={month} names={names} />
-      <SettlementPanel client={client} envelopeId={envelopeId} from={from} to={to} names={names} currentUserId={currentUserId} />
+      <SharingRulesPanel client={client} envelopeId={envelopeId} isOwner={isOwner} travelCurrency={travelCurrency} />
+      {!travelCurrency && (
+        <>
+          <IncomeConsentPanel client={client} envelopeId={envelopeId} />
+          <SplitPanel client={client} envelopeId={envelopeId} month={month} names={names} />
+        </>
+      )}
+      <SettlementPanel client={client} envelopeId={envelopeId} from={travelCurrency ? undefined : from}
+        to={travelCurrency ? undefined : to} names={names} currentUserId={currentUserId} />
       <ApprovalsPanel client={client} envelopeId={envelopeId} isOwner={isOwner} names={names} />
     </div>
   );

@@ -43,6 +43,13 @@ class BalanceWidgetLogicTest {
     }
 
     @Test
+    fun `viagem em outra moeda fica fora do widget`() {
+        val europe = envelope("europa", purpose = "TRAVEL").copy(currency = EnvelopeCurrency.EUR)
+
+        assertEquals(listOf("mercado"), ready(listOf(europe, envelope("mercado"))).items.map { it.id })
+    }
+
+    @Test
     fun `sem sessao nao ha nomes nem valores, mesmo com dados em maos`() {
         assertEquals(
             BalanceWidgetState.SignedOut,

@@ -1,4 +1,4 @@
-import { formatBRL } from "../lib/money";
+import { formatMoney } from "../lib/money";
 
 /**
  * Valor monetário para leitura.
@@ -8,16 +8,19 @@ import { formatBRL } from "../lib/money";
  */
 export function Amount({
   plain,
+  currency,
   className,
   label,
 }: {
   plain: string;
+  /** Padrão: BRL. */
+  currency?: string;
   className?: string;
   label?: string;
 }) {
   return (
     <span className={className} data-amount={plain} aria-label={label}>
-      {formatBRL(plain)}
+      {formatMoney(plain, currency)}
     </span>
   );
 }

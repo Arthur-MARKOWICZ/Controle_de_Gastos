@@ -75,11 +75,15 @@ private fun ConsentRow(label: String, checked: Boolean, enabled: Boolean, onChan
 }
 
 @Composable
-internal fun SettlementSection(lines: List<SettlementLine>, onRegister: (SettlementLine) -> Unit) {
+internal fun SettlementSection(
+    lines: List<SettlementLine>,
+    wholeTrip: Boolean = false,
+    onRegister: (SettlementLine) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("Acerto de contas")
         if (lines.isEmpty()) {
-            Text("Tudo acertado neste período.", style = MaterialTheme.typography.bodySmall)
+            Text(if (wholeTrip) "Tudo acertado nesta viagem." else "Tudo acertado neste período.", style = MaterialTheme.typography.bodySmall)
         }
         lines.forEach { line ->
             Text(line.text)
@@ -105,10 +109,10 @@ internal fun DependentEnvelopeSection(
         }
         if (pending.isNotEmpty()) {
             SectionTitle("Aguardando aprovação")
-            pending.forEach { Text("${it.description ?: "Gasto"} · ${it.amount.toBrl()}") }
+            pending.forEach { Text("${it.description ?: "Gasto"} · ${it.amount.format(it.currency)}") }
         }
         SectionTitle("Meus lançamentos")
-        entries.forEach { Text("${it.description ?: "Gasto"} · ${it.amount.toBrl()}") }
+        entries.forEach { Text("${it.description ?: "Gasto"} · ${it.amount.format(it.currency)}") }
     }
 }
 
@@ -143,7 +147,7 @@ private fun ApprovalsSection(items: List<PendingExpenseView>, names: Map<String,
         SectionTitle("Gastos aguardando aprovação")
         if (items.isEmpty()) Text("Nenhum gasto pendente.", style = MaterialTheme.typography.bodySmall)
         items.forEach { item ->
-            Text("${names[item.requesterId] ?: "Participante"} · ${item.amount.toBrl()} · ${item.occurredAt}" +
+            Text("${names[item.requesterId] ?: "Participante"} · ${item.amount.format(item.currency)} · ${item.occurredAt}" +
                 (item.description?.let { " · $it" }.orEmpty()))
             if (canDecide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,6 +161,7 @@ private fun ApprovalsSection(items: List<PendingExpenseView>, names: Map<String,
 
 @Composable
 private fun RulesSection(
+    envelope: EnvelopeView,
     controller: SharingRulesController,
     participants: List<ParticipantView>,
     revision: Int,
@@ -172,9 +177,9 @@ private fun RulesSection(
             Text("Carregando…", style = MaterialTheme.typography.bodySmall)
             return@Column
         }
-        Text("Divisão: ${rules.splitMode.label}")
-        Text("Limite de aprovação: ${rules.approvalThreshold?.toBrl() ?: "sem limite"}")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (envelope.isTravel) "Divisão em partes iguais entre quem viaja" else "Divisão: ${rules.splitMode.label}")
+        Text("Limite de aprovação: ${rules.approvalThreshold?.format(envelope.currency) ?: "sem limite"}")
+        if (!envelope.isTravel) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SplitMode.entries.filter { it != rules.splitMode }.forEach { mode ->
                 OutlinedButton(
                     onClick = {
@@ -192,7 +197,7 @@ private fun RulesSection(
             value = threshold,
             onValueChange = { threshold = AmountInput.sanitize(it) },
             label = { Text("Novo limite de aprovação (digite os centavos)") },
-            supportingText = { Text(AmountInput.display(threshold)) },
+            supportingText = { Text(AmountInput.display(threshold, envelope.currency)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -244,7 +249,7 @@ internal fun SharedEnvelopeDialog(
     onRegisterExpense: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sections = remember(envelope) { sharedEnvelopeSections(envelope.role, envelope.participantProfile) }
+    val sections = remember(envelope) { sharedEnvelopeSections(envelope) }
     val scope = rememberCoroutineScope()
     val rules = remember(envelope.id) { SharingRulesController(gateway, envelope.id) }
     val consent = remember(envelope.id) { IncomeConsentController(gateway, envelope.id) }
@@ -272,7 +277,7 @@ internal fun SharedEnvelopeDialog(
             if (SharedEnvelopeSection.SPLIT in sections) split.load(month)
             if (SharedEnvelopeSection.SETTLEMENT in sections) {
                 settlement = SettlementController(gateway, envelope.id, currentUserId, namesById).also { controller ->
-                    runCatching { controller.load(from, to) }
+                    runCatching { if (envelope.isTravel) controller.load() else controller.load(from, to) }
                         .onFailure { error = describeFailure(it, "Não foi possível carregar o acerto.") }
                 }
             }
@@ -303,7 +308,7 @@ internal fun SharedEnvelopeDialog(
                     )
                 } else {
                     if (SharedEnvelopeSection.MANAGEMENT in sections) {
-                        RulesSection(rules, participants, revision, onChanged = { revision++ }, onError = { error = it })
+                        RulesSection(envelope, rules, participants, revision, onChanged = { revision++ }, onError = { error = it })
                     }
                     if (SharedEnvelopeSection.CONSENT in sections) {
                         IncomeConsentSection(consent.consent) { use, show ->
@@ -317,7 +322,7 @@ internal fun SharedEnvelopeDialog(
                     }
                     if (SharedEnvelopeSection.SPLIT in sections) SplitSection(split.state, names)
                     settlement?.let { controller ->
-                        SettlementSection(controller.lines) { line ->
+                        SettlementSection(controller.lines, wholeTrip = envelope.isTravel) { line ->
                             scope.launch {
                                 runCatching { controller.registerReceipt(line) }
                                     .onSuccess { error = null; revision++ }

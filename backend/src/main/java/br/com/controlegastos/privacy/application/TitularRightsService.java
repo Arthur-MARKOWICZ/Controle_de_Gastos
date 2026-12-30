@@ -231,10 +231,11 @@ public class TitularRightsService {
     private List<Map<String, Object>> exportSettlements(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, envelope_id, payer_id, receiver_id, amount::text AS amount, registered_at
-                FROM settlement_payment
-                WHERE payer_id = ? OR receiver_id = ?
-                ORDER BY registered_at
+                SELECT p.id, p.envelope_id, p.payer_id, p.receiver_id, p.amount::text AS amount, v.currency,
+                       p.registered_at
+                FROM settlement_payment p JOIN envelope v ON v.id = p.envelope_id
+                WHERE p.payer_id = ? OR p.receiver_id = ?
+                ORDER BY p.registered_at
                 """,
                 (rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -243,7 +244,7 @@ public class TitularRightsService {
                     row.put("payerId", rs.getObject("payer_id", UUID.class).toString());
                     row.put("receiverId", rs.getObject("receiver_id", UUID.class).toString());
                     row.put("amount", rs.getString("amount"));
-                    row.put("currency", "BRL");
+                    row.put("currency", rs.getString("currency"));
                     row.put("registeredAt", rs.getTimestamp("registered_at").toInstant().toString());
                     return row;
                 },
@@ -262,12 +263,12 @@ public class TitularRightsService {
 
     private List<Map<String, Object>> exportPendingExpenses(UUID userId) {
         return rows("""
-                SELECT id, envelope_id AS "envelopeId", amount::text AS amount, 'BRL' AS currency, description,
-                       occurred_at AS "occurredAt", status, decided_by AS "decidedBy", decided_at AS "decidedAt",
-                       ledger_entry_id AS "ledgerEntryId", created_at AS "createdAt"
-                FROM pending_expense
-                WHERE requester_id = ?
-                ORDER BY created_at
+                SELECT p.id, p.envelope_id AS "envelopeId", p.amount::text AS amount, v.currency, p.description,
+                       p.occurred_at AS "occurredAt", p.status, p.decided_by AS "decidedBy",
+                       p.decided_at AS "decidedAt", p.ledger_entry_id AS "ledgerEntryId", p.created_at AS "createdAt"
+                FROM pending_expense p JOIN envelope v ON v.id = p.envelope_id
+                WHERE p.requester_id = ?
+                ORDER BY p.created_at
                 """, userId);
     }
 
@@ -365,7 +366,9 @@ public class TitularRightsService {
         return jdbc.query(
                 """
                 SELECT id, name, purpose, base_amount::text AS base_amount,
-                       to_char(target_month, 'YYYY-MM') AS target_month, context, created_at, archived_at
+                       to_char(target_month, 'YYYY-MM') AS target_month, context, currency,
+                       planned_amount::text AS planned_amount, start_date::text AS start_date,
+                       end_date::text AS end_date, created_at, archived_at
                 FROM envelope
                 WHERE owner_id = ?
                 ORDER BY created_at
@@ -378,7 +381,10 @@ public class TitularRightsService {
                     row.put("baseAmount", rs.getString("base_amount"));
                     row.put("targetMonth", rs.getString("target_month"));
                     row.put("context", rs.getString("context"));
-                    row.put("currency", "BRL");
+                    row.put("currency", rs.getString("currency"));
+                    row.put("plannedAmount", rs.getString("planned_amount"));
+                    row.put("startDate", rs.getString("start_date"));
+                    row.put("endDate", rs.getString("end_date"));
                     row.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
                     row.put("archivedAt", rs.getTimestamp("archived_at") == null
                             ? null
@@ -391,11 +397,11 @@ public class TitularRightsService {
     private List<Map<String, Object>> exportLedger(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, envelope_id, kind, amount::text AS amount, occurred_at, description,
-                       author_id, created_at, deleted_at, import_fingerprint
-                FROM ledger_entry
-                WHERE owner_id = ? OR author_id = ?
-                ORDER BY occurred_at, created_at
+                SELECT l.id, l.envelope_id, l.kind, l.amount::text AS amount, v.currency, l.occurred_at, l.description,
+                       l.author_id, l.created_at, l.deleted_at, l.import_fingerprint
+                FROM ledger_entry l JOIN envelope v ON v.id = l.envelope_id
+                WHERE l.owner_id = ? OR l.author_id = ?
+                ORDER BY l.occurred_at, l.created_at
                 """,
                 (rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -403,7 +409,7 @@ public class TitularRightsService {
                     row.put("envelopeId", rs.getObject("envelope_id", UUID.class).toString());
                     row.put("kind", rs.getString("kind"));
                     row.put("amount", rs.getString("amount"));
-                    row.put("currency", "BRL");
+                    row.put("currency", rs.getString("currency"));
                     row.put("occurredAt", rs.getDate("occurred_at").toLocalDate().toString());
                     row.put("description", rs.getString("description"));
                     row.put("authorId", rs.getObject("author_id", UUID.class).toString());
@@ -586,11 +592,12 @@ public class TitularRightsService {
     private List<Map<String, Object>> exportLedgerRevisions(UUID userId) {
         return jdbc.query(
                 """
-                SELECT id, ledger_entry_id, action, actor_user_id, previous_envelope_id,
-                       previous_amount::text AS previous_amount, previous_description, changed_at
-                FROM ledger_entry_revision
-                WHERE owner_id = ? OR actor_user_id = ?
-                ORDER BY changed_at, id
+                SELECT r.id, r.ledger_entry_id, r.action, r.actor_user_id, r.previous_envelope_id,
+                       r.previous_amount::text AS previous_amount, v.currency, r.previous_description, r.changed_at
+                FROM ledger_entry_revision r
+                JOIN ledger_entry l ON l.id = r.ledger_entry_id JOIN envelope v ON v.id = l.envelope_id
+                WHERE r.owner_id = ? OR r.actor_user_id = ?
+                ORDER BY r.changed_at, r.id
                 """,
                 (rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -600,7 +607,7 @@ public class TitularRightsService {
                     row.put("actorUserId", rs.getObject("actor_user_id", UUID.class).toString());
                     row.put("previousEnvelopeId", rs.getObject("previous_envelope_id", UUID.class).toString());
                     row.put("previousAmount", rs.getString("previous_amount"));
-                    row.put("currency", "BRL");
+                    row.put("currency", rs.getString("currency"));
                     row.put("previousDescription", rs.getString("previous_description"));
                     row.put("changedAt", rs.getTimestamp("changed_at").toInstant().toString());
                     return row;

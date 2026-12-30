@@ -1,12 +1,15 @@
 package br.com.controlegastos.sharing.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
+import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.SplitMode;
 import br.com.controlegastos.shared.money.Money;
 import br.com.controlegastos.sharing.application.ExpenseApprovalService;
 import br.com.controlegastos.sharing.application.SharingRulesService;
 import br.com.controlegastos.sharing.application.SplitService;
 import br.com.controlegastos.sharing.domain.PendingExpense;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -32,8 +35,11 @@ class SharedEnvelopeController {
     private final SharingRulesService rules;
     private final SplitService split;
     private final ExpenseApprovalService approvals;
+    private final EnvelopeService envelopes;
 
-    SharedEnvelopeController(SharingRulesService rules, SplitService split, ExpenseApprovalService approvals) {
+    SharedEnvelopeController(SharingRulesService rules, SplitService split, ExpenseApprovalService approvals,
+                             EnvelopeService envelopes) {
+        this.envelopes = envelopes;
         this.rules = rules;
         this.split = split;
         this.approvals = approvals;
@@ -81,9 +87,15 @@ class SharedEnvelopeController {
     }
 
     @GetMapping("/settlement")
-    SettlementResponse getSettlement(@PathVariable UUID envelopeId, @RequestParam String from, @RequestParam String to) {
-        SplitService.SettlementView view = split.settlement(envelopeId, LocalDate.parse(from), LocalDate.parse(to));
-        return new SettlementResponse(
+    SettlementResponse getSettlement(
+            @PathVariable UUID envelopeId,
+            @Parameter(description = "Opcional só em viagem: sem from e to, o acerto cobre a viagem inteira")
+            @RequestParam(required = false) String from,
+            @Parameter(description = "Opcional só em viagem, junto com from")
+            @RequestParam(required = false) String to) {
+        SplitService.SettlementView view = split.settlement(envelopeId,
+                from == null ? null : LocalDate.parse(from), to == null ? null : LocalDate.parse(to));
+        return new SettlementResponse(view.currency(),
                 view.balances().stream().map(balance -> new BalanceResponse(balance.userId(),
                         balance.paid().toPlainString(), balance.fairShare().toPlainString(),
                         balance.balance().toPlainString())).toList(),
@@ -101,23 +113,26 @@ class SharedEnvelopeController {
         }
         UUID payerId = UUID.fromString(body.get("payerId").asString());
         Money amount = SharingJson.requiredDecimal(body, "amount");
-        split.registerPayment(envelopeId, payerId, amount, optionalDate(body, "from"), optionalDate(body, "to"));
-        return new PaymentResponse(payerId, amount.toPlainString());
+        EnvelopeCurrency currency = split.registerPayment(envelopeId, payerId, amount, optionalDate(body, "from"),
+                optionalDate(body, "to"));
+        return new PaymentResponse(payerId, amount.toPlainString(), currency);
     }
 
     @GetMapping("/approvals")
     ApprovalListResponse listApprovals(@PathVariable UUID envelopeId) {
-        return new ApprovalListResponse(approvals.list(envelopeId).stream().map(ApprovalResponse::from).toList());
+        List<PendingExpense> items = approvals.list(envelopeId);
+        EnvelopeCurrency currency = envelopes.currencyOf(envelopeId);
+        return new ApprovalListResponse(items.stream().map(item -> ApprovalResponse.from(item, currency)).toList());
     }
 
     @PostMapping("/approvals/{id}/approve")
     ApprovalResponse approveExpense(@PathVariable UUID envelopeId, @PathVariable UUID id) {
-        return ApprovalResponse.from(approvals.approve(envelopeId, id));
+        return ApprovalResponse.from(approvals.approve(envelopeId, id), envelopes.currencyOf(envelopeId));
     }
 
     @PostMapping("/approvals/{id}/reject")
     ApprovalResponse rejectExpense(@PathVariable UUID envelopeId, @PathVariable UUID id) {
-        return ApprovalResponse.from(approvals.reject(envelopeId, id));
+        return ApprovalResponse.from(approvals.reject(envelopeId, id), envelopes.currencyOf(envelopeId));
     }
 
     private static LocalDate optionalDate(JsonNode body, String field) {
@@ -159,28 +174,28 @@ class SharedEnvelopeController {
     record TransferResponse(UUID from, UUID to, @Schema(pattern = DECIMAL) String amount) {
     }
 
-    record SettlementResponse(List<BalanceResponse> balances, List<TransferResponse> transfers) {
+    record SettlementResponse(EnvelopeCurrency currency, List<BalanceResponse> balances, List<TransferResponse> transfers) {
     }
 
     // Só documentação do contrato (ADR-0037): a leitura continua manual via JsonNode.
     record PaymentBody(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID payerId,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = DECIMAL) String amount,
-            @Schema(nullable = true, format = "date", description = "Início do período; padrão: mês corrente") String from,
-            @Schema(nullable = true, format = "date", description = "Fim do período; padrão: mês corrente") String to) {}
+            @Schema(nullable = true, format = "date", description = "Início do período; padrão: mês corrente ou, em viagem, a viagem inteira") String from,
+            @Schema(nullable = true, format = "date", description = "Fim do período; padrão: mês corrente ou, em viagem, a viagem inteira") String to) {}
 
-    record PaymentResponse(UUID payerId, @Schema(pattern = DECIMAL) String amount) {
+    record PaymentResponse(UUID payerId, @Schema(pattern = DECIMAL) String amount, EnvelopeCurrency currency) {
     }
 
-    record MoneyDto(@Schema(pattern = DECIMAL) String amount, @Schema(allowableValues = "BRL") String currency) {
+    record MoneyDto(@Schema(pattern = DECIMAL) String amount, EnvelopeCurrency currency) {
     }
 
     record ApprovalResponse(UUID id, UUID requesterId, MoneyDto amount, @Schema(nullable = true) String description,
                             String occurredAt,
                             @Schema(allowableValues = {"PENDING", "APPROVED", "REJECTED"}) String status) {
-        static ApprovalResponse from(PendingExpense pending) {
+        static ApprovalResponse from(PendingExpense pending, EnvelopeCurrency currency) {
             return new ApprovalResponse(pending.id(), pending.requesterId(),
-                    new MoneyDto(pending.amount().toPlainString(), pending.amount().currency()),
+                    new MoneyDto(pending.amount().toPlainString(), currency),
                     pending.description(), pending.occurredAt().toString(), pending.status().name());
         }
     }

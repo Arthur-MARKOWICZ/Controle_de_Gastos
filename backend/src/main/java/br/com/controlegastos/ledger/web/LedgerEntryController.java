@@ -1,5 +1,7 @@
 package br.com.controlegastos.ledger.web;
 
+import br.com.controlegastos.envelopes.application.EnvelopeService;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.ledger.application.LedgerService;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerKind;
@@ -30,8 +32,10 @@ import tools.jackson.databind.JsonNode;
 public class LedgerEntryController {
 
     private final LedgerService ledger;
+    private final EnvelopeService envelopes;
 
-    LedgerEntryController(LedgerService ledger) {
+    LedgerEntryController(LedgerService ledger, EnvelopeService envelopes) {
+        this.envelopes = envelopes;
         this.ledger = ledger;
     }
 
@@ -48,7 +52,7 @@ public class LedgerEntryController {
             try { lk = LedgerKind.valueOf(kind); } catch (IllegalArgumentException e) { throw new IllegalArgumentException("Kind inválido"); }
         }
         Page<LedgerEntry> result = ledger.list(id, lk, ym, page, size);
-        return EntryPageResponse.from(result);
+        return EntryPageResponse.from(result, envelopes.currencyOf(id));
     }
 
     @PostMapping
@@ -60,17 +64,18 @@ public class LedgerEntryController {
             content = @Content(schema = @Schema(implementation = PendingExpenseResponse.class)))
     ResponseEntity<Object> create(@PathVariable UUID id, @RequestBody JsonNode body) {
         LedgerKind kind = kindField(body, "kind");
-        Money amount = MoneyJson.required(body, "amount");
+        MoneyJson.EnvelopeMoney amount = MoneyJson.requiredInEnvelopeCurrency(body, "amount");
         LocalDate occurredAt = dateField(body, "occurredAt");
         String description = body.has("description") && !body.get("description").isNull()
                 ? body.get("description").asString()
                 : null;
-        LedgerService.Registration registration = ledger.register(id, kind, amount, occurredAt, description);
+        LedgerService.Registration registration = ledger.register(id, kind, amount.money(), amount.currency(),
+                occurredAt, description);
         if (registration.pendingId() != null) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(new PendingExpenseResponse(registration.pendingId(), "PENDING"));
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(EntryResponse.from(registration.entry(), registration.targetJustReached()));
+                .body(EntryResponse.from(registration.entry(), amount.currency(), registration.targetJustReached()));
     }
 
     private YearMonth parseMonth(String month) {
@@ -96,18 +101,22 @@ public class LedgerEntryController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date") String occurredAt,
             @Schema(nullable = true) String description) {}
 
-    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopeCurrency currency) {
+        static MoneyDTO of(Money money, EnvelopeCurrency currency) {
+            return money == null ? null : new MoneyDTO(money.toPlainString(), currency);
+        }
+    }
     record EntryResponse(UUID id, UUID envelopeId, String kind, MoneyDTO amount, String occurredAt, String description, UUID authorId, Instant createdAt, boolean targetJustReached) {
-        static EntryResponse from(LedgerEntry e, boolean targetJustReached) {
+        static EntryResponse from(LedgerEntry e, EnvelopeCurrency currency, boolean targetJustReached) {
             return new EntryResponse(e.id(), e.envelopeId(), e.kind().name(),
-                    new MoneyDTO(e.amount().toPlainString(), e.amount().currency()),
+                    MoneyDTO.of(e.amount(), currency),
                     e.occurredAt().toString(), e.description(), e.authorId(), e.createdAt(), targetJustReached);
         }
     }
     record PendingExpenseResponse(UUID id, @Schema(allowableValues = "PENDING") String status) {}
     record EntryPageResponse(List<EntryResponse> items, int page, int size, boolean hasNext) {
-        static EntryPageResponse from(Page<LedgerEntry> page) {
-            return new EntryPageResponse(page.getContent().stream().map(entry -> EntryResponse.from(entry, false)).toList(),
+        static EntryPageResponse from(Page<LedgerEntry> page, EnvelopeCurrency currency) {
+            return new EntryPageResponse(page.getContent().stream().map(entry -> EntryResponse.from(entry, currency, false)).toList(),
                     page.getNumber(), page.getSize(), page.hasNext());
         }
     }

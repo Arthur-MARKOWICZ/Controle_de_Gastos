@@ -237,6 +237,10 @@
   background: var(--purpose-fixed);
 }
 
+.sectionHeader h2 i[data-purpose="TRAVEL"] {
+  background: var(--purpose-travel);
+}
+
 .sectionHeader p {
   color: var(--text-muted);
   font-size: var(--text-xs);

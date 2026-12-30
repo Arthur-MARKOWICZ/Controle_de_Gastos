@@ -3,8 +3,11 @@ package br.com.controlegastos.envelopes.web;
 import br.com.controlegastos.envelopes.application.AvailableBalanceQuery;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
+import br.com.controlegastos.envelopes.application.TravelService;
+import br.com.controlegastos.envelopes.application.TravelView;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeContext;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.EnvelopePurpose;
 import br.com.controlegastos.envelopes.domain.SavingsDeadline;
 import br.com.controlegastos.envelopes.domain.AnnualExpenseFundingMode;
@@ -42,11 +45,13 @@ public class EnvelopeController {
     private final AuthenticationService authentication;
     private final PendingApprovalCounter pendingApprovals;
     private final AvailableBalanceQuery balances;
+    private final TravelService travels;
     private final Clock clock;
 
     EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication,
                        PendingApprovalCounter pendingApprovals, AvailableBalanceQuery balances,
-                       Clock clock) {
+                       TravelService travels, Clock clock) {
+        this.travels = travels;
         this.balances = balances;
         this.clock = clock;
         this.pendingApprovals = pendingApprovals;
@@ -79,6 +84,8 @@ public class EnvelopeController {
     EnvelopeResponse create(@RequestBody JsonNode body) {
         String name = textField(body, "name");
         EnvelopePurpose purpose = purposeField(body, "purpose");
+        if (purpose == EnvelopePurpose.TRAVEL) return createTravel(name, body);
+        requireNoTravelFields(body);
         Money baseAmount = purpose == EnvelopePurpose.ANNUAL_EXPENSE ? Money.zero() : moneyField(body, "baseAmount");
         Money targetAmount = body.has("targetAmount") ? moneyField(body, "targetAmount") : null;
         boolean wealthAllocation = optionalBooleanField(body, "wealthAllocation", false);
@@ -94,6 +101,18 @@ public class EnvelopeController {
                         targetMonth == null ? null : targetMonth.orElse(null), context);
         YearMonth current = YearMonth.now(EnvelopeService.BUSINESS_ZONE);
         return toResponse(created, current);
+    }
+
+    private EnvelopeResponse createTravel(String name, JsonNode body) {
+        requireNoMonthlyFields(body);
+        if (optionalBooleanField(body, "wealthAllocation", false)) {
+            throw new IllegalArgumentException("Viagem não pode ser alocação de patrimônio");
+        }
+        EnvelopeCurrency currency = body.has("currency") ? currencyField(body) : EnvelopeCurrency.BRL;
+        EnvelopeContext context = body.has("context") ? contextField(body) : EnvelopeContext.PERSONAL;
+        Envelope created = travels.create(name, currency, orNull(plannedField(body)), orNull(civilDateField(body, "startDate")),
+                orNull(civilDateField(body, "endDate")), context);
+        return toResponse(created, YearMonth.now(EnvelopeService.BUSINESS_ZONE));
     }
 
     @PatchMapping("/{id}")
@@ -118,9 +137,20 @@ public class EnvelopeController {
         while (fieldIt.hasNext()) {
             String f = fieldIt.next().getKey();
             if (!List.of("name", "purpose", "baseAmount", "targetAmount", "annualAmount", "dueMonth", "dueDay",
-                    "fundingMode", "wealthAllocation", "targetMonth", "context", "version").contains(f)) {
+                    "fundingMode", "wealthAllocation", "targetMonth", "context", "version", "currency", "plannedAmount",
+                    "startDate", "endDate").contains(f)) {
                 throw new IllegalArgumentException("Campo não permitido: " + f);
             }
+        }
+        if (TRAVEL_FIELDS.stream().anyMatch(body::has)) {
+            requireNoMonthlyFields(body);
+            if (purpose != null && purpose != EnvelopePurpose.TRAVEL) {
+                throw new IllegalArgumentException("Viagem não muda de propósito");
+            }
+            return toResponse(travels.update(id, version, new TravelService.Changes(name,
+                    body.has("currency") ? currencyField(body) : null, plannedField(body),
+                    civilDateField(body, "startDate"), civilDateField(body, "endDate"), wealthAllocation, context)),
+                    YearMonth.now(EnvelopeService.BUSINESS_ZONE));
         }
         boolean annual = annualAmount != null || dueDate != null || fundingMode != null;
         if (annual && targetMonth != null) {
@@ -139,6 +169,59 @@ public class EnvelopeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void archive(@PathVariable UUID id) {
         envelopes.archive(id);
+    }
+
+    private static final List<String> TRAVEL_FIELDS = List.of("currency", "plannedAmount", "startDate", "endDate");
+
+    /** Campos das verbas mensais, de meta e de gasto anual, que uma viagem não tem. */
+    private static final List<String> MONTHLY_FIELDS = List.of("baseAmount", "targetAmount", "targetMonth",
+            "annualAmount", "dueMonth", "dueDay", "fundingMode");
+
+    private static void requireNoMonthlyFields(JsonNode body) {
+        if (MONTHLY_FIELDS.stream().anyMatch(body::has)) {
+            throw new IllegalArgumentException("Viagem aceita só nome, moeda, planejado e datas");
+        }
+    }
+
+    /** Verba de outro propósito fica sempre em BRL; repetir essa moeda é aceito. */
+    private static void requireNoTravelFields(JsonNode body) {
+        boolean foreign = body.has("currency") && currencyField(body) != EnvelopeCurrency.BRL;
+        if (foreign || TRAVEL_FIELDS.stream().anyMatch(field -> !field.equals("currency") && body.has(field))) {
+            throw new IllegalArgumentException("Somente viagem pode ter moeda, planejado e datas");
+        }
+    }
+
+    private static <T> T orNull(Optional<T> field) {
+        return field == null ? null : field.orElse(null);
+    }
+
+    private static EnvelopeCurrency currencyField(JsonNode body) {
+        if (!body.get("currency").isString()) throw new IllegalArgumentException("A moeda deve ser um código");
+        return EnvelopeCurrency.parse(body.get("currency").asString());
+    }
+
+    /** Nulo: campo ausente; vazio: {@code null} (remover). */
+    private static Optional<TravelService.PlannedAmount> plannedField(JsonNode body) {
+        if (!body.has("plannedAmount")) return null;
+        JsonNode node = body.get("plannedAmount");
+        if (node.isNull()) return Optional.empty();
+        if (!node.isObject() || !node.has("currency") || !node.get("currency").isString()) {
+            throw new IllegalArgumentException("Money deve ter amount e currency");
+        }
+        return Optional.of(new TravelService.PlannedAmount(decimal(node), currencyField(node)));
+    }
+
+    /** Nulo: campo ausente; vazio: {@code null} (remover). */
+    private static Optional<LocalDate> civilDateField(JsonNode body, String field) {
+        if (!body.has(field)) return null;
+        if (body.get(field).isNull()) return Optional.empty();
+        String raw = body.get(field).isString() ? body.get(field).asString() : "";
+        if (!raw.matches("\\d{4}-\\d{2}-\\d{2}")) throw new IllegalArgumentException("Data inválida, use YYYY-MM-DD");
+        try {
+            return Optional.of(LocalDate.parse(raw));
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Data inválida, use YYYY-MM-DD");
+        }
     }
 
     private YearMonth parseMonthOrCurrent(String month) {
@@ -170,7 +253,7 @@ public class EnvelopeController {
                 balances.availableFor(e, YearMonth.from(today)), today);
         Money monthly = deadline.monthlyRequired();
         return new DeadlineDTO(deadline.targetMonth().toString(), deadline.status().name(), deadline.monthsLeft(),
-                monthly == null ? null : new MoneyDTO(monthly.toPlainString(), monthly.currency()));
+                monthly == null ? null : MoneyDTO.of(monthly, e.currency()));
     }
 
     private String textField(JsonNode body, String field) {
@@ -206,6 +289,13 @@ public class EnvelopeController {
         }
         if (!"BRL".equals(node.get("currency").asString())) {
             throw new IllegalArgumentException("Moeda deve ser BRL");
+        }
+        return decimal(node);
+    }
+
+    private static Money decimal(JsonNode node) {
+        if (!node.has("amount") || !node.get("amount").isString()) {
+            throw new IllegalArgumentException("Money deve ter amount e currency");
         }
         String amountStr = node.get("amount").asString();
         if (!amountStr.matches("^\\d{1,17}\\.\\d{2}$")) {
@@ -264,6 +354,7 @@ public class EnvelopeController {
     private EnvelopeResponse toResponse(Envelope e, YearMonth month) {
         // Contrato documentado: em GET /envelopes*, available/isNegative/goalProgress NÃO são saldo
         // autoritativo (available espelha baseAmount; isNegative sempre false; goalProgress nulo).
+        // Exceção: em viagem, os dois refletem planejado menos gasto (ADR-0056).
         // Fonte de saldo real com carry/ledger: GET /api/v1/ledger/summary.
         UUID currentUser = authentication.currentUserId();
         String role = e.ownerId().equals(currentUser) ? "OWNER" : "PARTICIPANT";
@@ -271,23 +362,27 @@ public class EnvelopeController {
         // Dependente não vê valores da verba (ADR-0041): valores zerados e metas omitidas.
         boolean hideBalance = !envelopes.canSeeBalance(e, currentUser);
         Money base = hideBalance ? Money.zero() : e.baseAmount();
+        TravelView travel = travels.view(e, currentUser);
+        Money available = travel == null ? base : travel.available();
         return new EnvelopeResponse(
                 e.id(), e.ownerId(), e.name(), e.purpose().name(),
-                new MoneyDTO(base.toPlainString(), base.currency()),
-                e.targetAmount() == null || hideBalance ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
+                MoneyDTO.of(base, e.currency()),
+                e.targetAmount() == null || hideBalance ? null : MoneyDTO.of(e.targetAmount(), e.currency()),
                 hideBalance ? null : e.targetReachedAt(),
-                e.annualAmount() == null || hideBalance ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
+                e.annualAmount() == null || hideBalance ? null : new AnnualExpenseDTO(MoneyDTO.of(e.annualAmount(), e.currency()),
                         e.annualDueDate().getMonthValue(), e.annualDueDate().getDayOfMonth(), e.annualFundingMode().name()),
                 null,
-                new MoneyDTO(base.toPlainString(), base.currency()),
-                false, role, e.wealthAllocation(),
+                MoneyDTO.of(available, e.currency()),
+                available.isNegative(), role, e.wealthAllocation(),
                 e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
                 profile == null ? null : profile.name(),
                 envelopes.isShared(e, currentUser),
                 role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0,
                 hideBalance ? null : deadlineOf(e),
                 e.context().name(),
-                !envelopes.isOutsidePersonalBudget(e)
+                !envelopes.isOutsidePersonalBudget(e),
+                e.currency(),
+                travel == null ? null : TravelDTO.of(travel, e.currency())
         );
     }
 
@@ -298,7 +393,10 @@ public class EnvelopeController {
             MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
             Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation,
             @Schema(pattern = "^(\\d{4}-\\d{2})?$") String targetMonth,
-            EnvelopeContext context) {}
+            EnvelopeContext context,
+            EnvelopeCurrency currency, MoneyDTO plannedAmount,
+            @Schema(nullable = true, format = "date") String startDate,
+            @Schema(nullable = true, format = "date") String endDate) {}
 
     record UpdateEnvelopeBody(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long version,
@@ -306,9 +404,30 @@ public class EnvelopeController {
             MoneyDTO baseAmount, MoneyDTO targetAmount, MoneyDTO annualAmount,
             Integer dueMonth, Integer dueDay, AnnualExpenseFundingMode fundingMode, Boolean wealthAllocation,
             @Schema(pattern = "^(\\d{4}-\\d{2})?$") String targetMonth,
-            EnvelopeContext context) {}
+            EnvelopeContext context,
+            EnvelopeCurrency currency, MoneyDTO plannedAmount,
+            @Schema(nullable = true, format = "date") String startDate,
+            @Schema(nullable = true, format = "date") String endDate) {}
 
-    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopeCurrency currency) {
+        static MoneyDTO of(Money money, EnvelopeCurrency currency) {
+            return money == null ? null : new MoneyDTO(money.toPlainString(), currency);
+        }
+    }
+
+    @Schema(description = "Só em viagem. Para DEPENDENT, valores e currencyLocked são nulos")
+    record TravelDTO(MoneyDTO plannedAmount, MoneyDTO spentAmount,
+                     MoneyDTO remainingAmount, MoneyDTO exceededAmount,
+                     @Schema(nullable = true, format = "date") String startDate,
+                     @Schema(nullable = true, format = "date") String endDate,
+                     @Schema(nullable = true, description = "A moeda não pode mais ser trocada") Boolean currencyLocked) {
+        static TravelDTO of(TravelView view, EnvelopeCurrency currency) {
+            return new TravelDTO(MoneyDTO.of(view.plannedAmount(), currency), MoneyDTO.of(view.spentAmount(), currency),
+                    MoneyDTO.of(view.remainingAmount(), currency), MoneyDTO.of(view.exceededAmount(), currency),
+                    view.startDate() == null ? null : view.startDate().toString(),
+                    view.endDate() == null ? null : view.endDate().toString(), view.currencyLocked());
+        }
+    }
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
     record GoalProgressDTO(MoneyDTO plannedAmount, MoneyDTO contributedAmount, MoneyDTO remainingAmount, int percent) {}
 
@@ -320,7 +439,9 @@ public class EnvelopeController {
                             boolean shared, int pendingApprovalCount,
                             DeadlineDTO deadline,
                             @Schema(allowableValues = {"PERSONAL", "BUSINESS"}) String context,
-                            boolean countsInPersonalBudget) {}
+                            boolean countsInPersonalBudget,
+                            EnvelopeCurrency currency,
+                            TravelDTO travel) {}
     record DeadlineDTO(String targetMonth, @Schema(allowableValues = {"OPEN", "REACHED", "OVERDUE"}) String status,
                        int monthsLeft, MoneyDTO monthlyRequired) {}
 }

@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../auth/auth-context";
-import { ApiError, createApiClient, type EnvelopeDTO } from "../../lib/api";
+import { ApiError, createApiClient, type CurrencyCode, type EnvelopeDTO } from "../../lib/api";
 import { currentMonthSaoPaulo, todaySaoPaulo } from "../../lib/dates";
-import { formatBRL, formatBRLInputMask, maskToPlain, subtractBRL } from "../../lib/money";
+import { amountLabel, formatBRLInputMask, maskToPlain } from "../../lib/money";
+import { currencyOf, envelopeFigure } from "../../lib/travel";
 import { focusField } from "../../lib/form-errors";
 import { isContributionPurpose } from "../EnvelopeCard/EnvelopeCard";
-import { type ExpenseResult } from "../ExpenseForm/ExpenseForm";
+import { BalancePreview, balanceAfterExpense, type ExpenseResult } from "../ExpenseForm/ExpenseForm";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -19,6 +20,7 @@ export type QuickExpenseSuccess = ExpenseResult & {
   envelopeId: string;
   envelopeName: string;
   kind: "EXPENSE" | "CONTRIBUTION";
+  currency: CurrencyCode;
 };
 
 type Props = {
@@ -149,8 +151,9 @@ function QuickExpenseForm({
 
   const balanceAfter =
     selected && kind === "EXPENSE"
-      ? subtractBRL(selected.available.amount, maskToPlain(amountMask))
+      ? balanceAfterExpense(selected, amountMask)
       : null;
+  const currency = selected ? currencyOf(selected) : "BRL";
   const overdrawn = balanceAfter?.startsWith("-") ?? false;
 
   function failField(field: "envelope" | "amount" | "description", id: string, message: string) {
@@ -185,7 +188,7 @@ function QuickExpenseForm({
     try {
       const entry = await api.createEntry(selected.id, {
         kind,
-        amount: { amount: plain, currency: "BRL" },
+        amount: { amount: plain, currency },
         occurredAt,
         description: description.trim() || null,
       });
@@ -197,6 +200,7 @@ function QuickExpenseForm({
         kind,
         targetJustReached: entry.targetJustReached ?? false,
         balanceAfter,
+        currency,
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {
@@ -249,7 +253,7 @@ function QuickExpenseForm({
             onClick={() => setChosenId(env.id)}
           >
             <span>{env.name}</span>
-            <small>{formatBRL(env.available.amount)}</small>
+            <small>{envelopeFigure(env)}</small>
           </button>
         ))}
       </div>
@@ -262,7 +266,7 @@ function QuickExpenseForm({
         >
           {envelopes.map((env) => (
             <option key={env.id} value={env.id}>
-              {env.name} ({formatBRL(env.available.amount)})
+              {env.name} ({envelopeFigure(env)})
             </option>
           ))}
         </select>
@@ -270,7 +274,7 @@ function QuickExpenseForm({
 
       <Field
         id="quick-expense-amount"
-        label="Valor (BRL)"
+        label={amountLabel(currency)}
         hint="Use vírgula para centavos (ex.: 45,90)."
         error={fieldErrors.amount}
       >
@@ -284,10 +288,9 @@ function QuickExpenseForm({
         />
       </Field>
 
-      {kind === "EXPENSE" && balanceAfter && (
+      {selected && balanceAfter && (
         <div aria-live="polite" className={overdrawn ? styles.previewNegative : styles.preview}>
-          <p>Saldo após o gasto: <strong>{formatBRL(balanceAfter)}</strong></p>
-          {overdrawn && <p>A verba ficará com saldo negativo. O registro continua permitido.</p>}
+          <BalancePreview envelope={selected} balanceAfter={balanceAfter} />
         </div>
       )}
 

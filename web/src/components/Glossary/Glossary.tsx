@@ -56,6 +56,11 @@ const ENTRIES = [
     label: "Gasto anual",
     description: "Planeje despesas anuais, como IPVA e assinaturas. Uma parcela mensal acumula até a data de vencimento escolhida.",
   },
+  {
+    purpose: "TRAVEL",
+    label: "Viagem",
+    description: "Reúne todos os gastos de uma viagem em uma só moeda, sem reiniciar no mês. O planejado é opcional e pode ser ultrapassado. Não usa a renda mensal nem muda o não alocado; outras moedas não são convertidas nem somadas aos totais em reais.",
+  },
 ] as const;
 
 export function Glossary() {

@@ -1,5 +1,5 @@
 /**
- * Dinheiro em BRL no cliente desktop (ADR-006).
+ * Dinheiro no cliente desktop: BRL (ADR-006) ou a moeda da viagem (ADR-0056).
  *
  * Regra que não se negocia: o valor enviado à API é string decimal com
  * exatamente duas casas, sem arredondar. A conta de centavos usa `BigInt`, não
@@ -19,18 +19,25 @@ export function isPlainAmountAllowingNegative(value: string): boolean {
 }
 
 /**
- * Valor para leitura: `"8000.00"` vira `"R$ 8.000,00"`.
+ * Valor para leitura: `"8000.00"` vira `"R$ 8.000,00"`, ou o símbolo da moeda informada.
  *
  * Só apresentação. O valor exato da API continua disponível em `data-amount`
  * nos componentes, para nunca se perder na formatação.
  */
-export function formatBRL(plain: string): string {
+export function formatMoney(plain: string, currency = "BRL"): string {
   const value = plain.trim();
   if (!isPlainAmountAllowingNegative(value)) return value;
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
-    currency: "BRL",
+    currency,
+    // O padrão do Intl arredonda COP para inteiro.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(Number(value));
+}
+
+export function formatBRL(plain: string): string {
+  return formatMoney(plain);
 }
 
 /**

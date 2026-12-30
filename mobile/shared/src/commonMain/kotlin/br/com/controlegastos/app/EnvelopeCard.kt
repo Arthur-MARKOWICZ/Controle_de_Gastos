@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
  * saldo e base é só apresentação: nenhum valor daqui volta para a API.
  */
 internal fun progressOf(envelope: EnvelopeView): Float {
+    envelope.travel?.let { travel ->
+        val planned = travel.plannedAmount?.cents ?: return 0f
+        return ((travel.spentAmount?.cents ?: 0L).toFloat() / planned).coerceIn(0f, 1f)
+    }
     envelope.goalProgress?.takeIf { envelope.purpose == EnvelopePurpose.GOAL.api }
         ?.let { return it.percent.coerceIn(0, 100) / 100f }
     envelope.targetAmount?.takeIf { it.cents > 0 }
@@ -99,7 +103,7 @@ internal fun EnvelopeCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(34.dp)) {
+                    if (envelope.hasBalance) Canvas(Modifier.size(34.dp)) {
                         val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                         drawArc(
                             color = trackColor,
@@ -116,7 +120,7 @@ internal fun EnvelopeCard(
                             style = stroke,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    if (envelope.hasBalance) Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(envelope.name, fontWeight = FontWeight.Bold)
                         Text(
@@ -142,11 +146,11 @@ internal fun EnvelopeCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (envelope.showsBalance) LinearProgressIndicator(
+            if (envelope.showsBalance && envelope.hasBalance) LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(4.dp).semantics {
                     contentDescription = if (envelope.overspent) {
-                        "Progresso de ${envelope.name}: saldo negativo"
+                        "Progresso de ${envelope.name}: ${if (envelope.isTravel) "acima do planejado" else "saldo negativo"}"
                     } else {
                         "Progresso de ${envelope.name}: ${(progress * 100).toInt()}%"
                     }
@@ -169,6 +173,9 @@ internal fun EnvelopeCard(
                 }
             }
             if (envelope.showsBalance) EnvelopeStatus(envelope, pace)
+            envelope.travel?.let(::travelPeriod)?.let {
+                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
             if (envelope.showsBalance) envelope.deadline?.let {
                 Text(
                     deadlineLine(it),

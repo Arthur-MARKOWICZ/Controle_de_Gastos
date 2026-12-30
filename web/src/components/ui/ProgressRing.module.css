@@ -28,6 +28,10 @@
   stroke: var(--purpose-annual);
 }
 
+.ring[data-purpose="TRAVEL"] .indicator {
+  stroke: var(--purpose-travel);
+}
+
 .ring[data-negative="true"] .indicator {
   stroke: var(--danger);
 }

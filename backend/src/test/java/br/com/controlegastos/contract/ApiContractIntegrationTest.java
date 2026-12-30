@@ -94,6 +94,19 @@ class ApiContractIntegrationTest {
         assertThat(paths.path("/api/v1/auth/agent/sessions/current").has("get")).isTrue();
     }
 
+    @Test
+    @DisplayName("contrato lista as moedas aceitas na verba e documenta os dados da viagem")
+    void contractDescribesTravelCurrency() throws Exception {
+        String json = mockMvc.perform(get("/v3/api-docs").header("Authorization", "Bearer " + token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode envelope = objectMapper.readTree(json).at("/components/schemas/EnvelopeResponse/properties");
+
+        assertThat(envelope.at("/currency/enum").valueStream().map(JsonNode::asString)).containsExactlyInAnyOrder(
+                "BRL", "USD", "EUR", "GBP", "ARS", "UYU", "PEN", "COP", "MXN", "BOB", "CAD", "AUD", "CHF");
+        assertThat(envelope.has("travel")).isTrue();
+    }
+
     private String token() throws Exception {
         String credentials = objectMapper.writeValueAsString(
                 Map.of("email", "contract@example.com", "password", "frase segura de teste"));

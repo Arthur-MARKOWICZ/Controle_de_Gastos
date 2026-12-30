@@ -5,5 +5,6 @@ public enum EnvelopePurpose {
     GOAL,
     FIXED,
     SAVINGS_TARGET,
-    ANNUAL_EXPENSE
+    ANNUAL_EXPENSE,
+    TRAVEL
 }

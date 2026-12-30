@@ -4,10 +4,11 @@ import { Amount } from "../components/Amount";
 import { MonthSelector } from "../components/MonthSelector";
 import { RecurringPanel } from "../components/RecurringPanel";
 import { useExpenseCapture } from "../components/useExpenseCapture";
+import { formatMoney } from "../lib/money";
 import { spendingPaceLabel } from "../lib/spendingPace";
 import { useLimitSpendingPace } from "../lib/use-limit-spending-pace";
 import { useSummary } from "../lib/use-summary";
-import { isSpendable, PURPOSE_LABELS } from "../lib/types";
+import { isSpendable, PURPOSE_LABELS, type SummaryEnvelope } from "../lib/types";
 import type { ScreenProps } from "./OverviewScreen";
 import styles from "./Screens.module.css";
 
@@ -65,14 +66,18 @@ export function EnvelopesScreen({
               </div>
 
               <div>
-                <Amount
-                  className={`${styles.rowAmount} ${
-                    envelope.isNegative ? styles.rowAmountNegative : ""
-                  }`}
-                  plain={envelope.available.amount}
-                />
+                {envelope.purpose === "TRAVEL" ? (
+                  <TravelFigures envelope={envelope} />
+                ) : (
+                  <Amount
+                    className={`${styles.rowAmount} ${
+                      envelope.isNegative ? styles.rowAmountNegative : ""
+                    }`}
+                    plain={envelope.available.amount}
+                  />
+                )}
                 {/* Estado negativo em texto e ícone, não só na cor. */}
-                {envelope.isNegative ? (
+                {envelope.isNegative && envelope.purpose !== "TRAVEL" ? (
                   <span className={styles.negativeFlag}>
                     <WarningCircle size={20} aria-hidden />
                     Saldo negativo
@@ -96,8 +101,8 @@ export function EnvelopesScreen({
                 <span className={styles.rowPurpose}>Arquivada</span>
               )}
 
-              {/* Recorrências são só do dono (ADR-0031). */}
-              {envelope.role === "OWNER" && isSpendable(envelope) ? (
+              {/* Recorrências são só do dono (ADR-0031), e viagem não as aceita (ADR-0056). */}
+              {envelope.role === "OWNER" && isSpendable(envelope) && envelope.purpose !== "TRAVEL" ? (
                 <button
                   className={styles.rowAction}
                   type="button"
@@ -122,5 +127,25 @@ export function EnvelopesScreen({
       {dialog}
       {toast}
     </div>
+  );
+}
+
+/** Total gasto na moeda da viagem e, havendo planejado, quanto resta ou passou. */
+function TravelFigures({ envelope }: { envelope: SummaryEnvelope }) {
+  const { spentAmount, remainingAmount, exceededAmount } = envelope.travel ?? {};
+  if (!spentAmount) return null;
+  const { currency } = spentAmount;
+  return (
+    <>
+      <Amount className={styles.rowAmount} plain={spentAmount.amount} currency={currency} />
+      {envelope.isNegative && exceededAmount ? (
+        <span className={styles.negativeFlag}>
+          <WarningCircle size={20} aria-hidden />
+          Passou {formatMoney(exceededAmount.amount, currency)} do planejado
+        </span>
+      ) : remainingAmount ? (
+        <span className={styles.rowPurpose}>Restam {formatMoney(remainingAmount.amount, currency)} do planejado</span>
+      ) : null}
+    </>
   );
 }

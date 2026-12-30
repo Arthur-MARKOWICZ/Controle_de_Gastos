@@ -39,7 +39,12 @@ data class BalanceView(val userId: String, val paid: Money, val fairShare: Money
 
 data class TransferView(val from: String, val to: String, val amount: Money)
 
-data class SettlementView(val balances: List<BalanceView>, val transfers: List<TransferView>)
+/** [currency] vale para todos os valores do acerto. */
+data class SettlementView(
+    val balances: List<BalanceView>,
+    val transfers: List<TransferView>,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
+)
 
 data class PendingExpenseView(
     val id: String,
@@ -48,6 +53,7 @@ data class PendingExpenseView(
     val description: String?,
     val occurredAt: String,
     val status: PendingStatus,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 /** `409 INCOME_CONSENT_MISSING`: quem ainda não consentiu o uso da renda; nunca carrega valores. */
@@ -66,7 +72,8 @@ interface SharedEnvelopeGateway {
     suspend fun getIncomeConsent(envelopeId: String): IncomeConsentView
     suspend fun updateIncomeConsent(envelopeId: String, useInSplit: Boolean, showAmount: Boolean): IncomeConsentView
     suspend fun getSplit(envelopeId: String, month: String): SplitView
-    suspend fun getSettlement(envelopeId: String, from: String, to: String): SettlementView
+    /** Sem período só em viagem: o acerto cobre a viagem inteira. */
+    suspend fun getSettlement(envelopeId: String, from: String?, to: String?): SettlementView
     suspend fun registerSettlementPayment(envelopeId: String, payerId: String, amount: Money)
     suspend fun listApprovals(envelopeId: String): List<PendingExpenseView>
     suspend fun approveExpense(envelopeId: String, approvalId: String)
@@ -86,6 +93,12 @@ enum class SharedEnvelopeSection {
     OWN_ENTRIES,
     OWN_PENDING,
     EXPENSE_FORM,
+}
+
+/** Viagem se divide só em partes iguais: sem consentimento de renda nem divisão do aporte (ADR-0056). */
+internal fun sharedEnvelopeSections(envelope: EnvelopeView): Set<SharedEnvelopeSection> {
+    val sections = sharedEnvelopeSections(envelope.role, envelope.participantProfile)
+    return if (envelope.isTravel) sections - SharedEnvelopeSection.CONSENT - SharedEnvelopeSection.SPLIT else sections
 }
 
 /** Proprietário gere e decide; membro consente, vê divisão e acerto; dependente só os próprios gastos. */
@@ -194,20 +207,22 @@ class SettlementController(
 ) {
     var lines: List<SettlementLine> = emptyList()
         private set
-    private var from = ""
-    private var to = ""
+    private var from: String? = null
+    private var to: String? = null
 
     private fun name(id: String) = names[id] ?: "Participante"
 
-    suspend fun load(from: String, to: String) {
+    /** Sem período, a viagem inteira. */
+    suspend fun load(from: String? = null, to: String? = null) {
         this.from = from
         this.to = to
-        lines = gateway.getSettlement(envelopeId, from, to).transfers.map { transfer ->
+        val settlement = gateway.getSettlement(envelopeId, from, to)
+        lines = settlement.transfers.map { transfer ->
             SettlementLine(
                 payerId = transfer.from,
                 receiverId = transfer.to,
                 amount = transfer.amount,
-                text = "${name(transfer.from)} deve ${transfer.amount.toBrl()} a ${name(transfer.to)}",
+                text = "${name(transfer.from)} deve ${transfer.amount.format(settlement.currency)} a ${name(transfer.to)}",
                 canRegisterReceipt = transfer.to == currentUserId,
             )
         }

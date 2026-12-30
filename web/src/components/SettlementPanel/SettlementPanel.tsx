@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type ApiClient, type SettlementDTO } from "../../lib/api";
-import { formatBRL } from "../../lib/money";
+import { formatMoney } from "../../lib/money";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.css";
@@ -10,8 +10,9 @@ import styles from "../SharedEnvelopeManagement/SharedEnvelopeManagement.module.
 type Props = {
   client: ApiClient;
   envelopeId: string;
-  from: string;
-  to: string;
+  /** Sem período, o acerto cobre a viagem inteira. */
+  from?: string;
+  to?: string;
   names: Record<string, string>;
   currentUserId: string;
 };
@@ -54,12 +55,12 @@ export function SettlementPanel({ client, envelopeId, from, to, names, currentUs
     <section className={styles.panel} aria-label="Acerto de contas">
       <h3 className={styles.heading}>Acerto de contas</h3>
       {error && <Notice tone="danger">{error}</Notice>}
-      {settlement && settlement.transfers.length === 0 && <p className={styles.muted}>Tudo acertado neste período.</p>}
+      {settlement && settlement.transfers.length === 0 && <p className={styles.muted}>{from ? "Tudo acertado neste período." : "Tudo acertado nesta viagem."}</p>}
       {settlement && settlement.transfers.length > 0 && (
         <ul className={styles.list}>
           {settlement.transfers.map((transfer) => (
             <li key={`${transfer.from}-${transfer.to}`} className={styles.row}>
-              <span>{name(transfer.from)} deve {formatBRL(transfer.amount)} a {name(transfer.to)}</span>
+              <span>{name(transfer.from)} deve {formatMoney(transfer.amount, settlement.currency ?? "BRL")} a {name(transfer.to)}</span>
               {transfer.to === currentUserId && (
                 <Button disabled={busy} onClick={() => void receive(transfer.from, transfer.amount)}>
                   Registrar recebimento

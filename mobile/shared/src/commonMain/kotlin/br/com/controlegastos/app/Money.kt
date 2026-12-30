@@ -2,10 +2,25 @@ package br.com.controlegastos.app
 
 import kotlin.jvm.JvmInline
 
-private const val REAL = "R$"
+/** Moedas aceitas em viagem (ADR-0056); as demais verbas são sempre em [BRL]. */
+enum class EnvelopeCurrency(val symbol: String, val label: String) {
+    BRL("R$", "Real brasileiro"),
+    USD("US$", "Dólar americano"),
+    EUR("€", "Euro"),
+    GBP("£", "Libra esterlina"),
+    ARS("ARS", "Peso argentino"),
+    UYU("UYU", "Peso uruguaio"),
+    PEN("PEN", "Sol peruano"),
+    COP("COP", "Peso colombiano"),
+    MXN("MX$", "Peso mexicano"),
+    BOB("BOB", "Boliviano"),
+    CAD("CA$", "Dólar canadense"),
+    AUD("AU$", "Dólar australiano"),
+    CHF("CHF", "Franco suíço"),
+}
 
 /**
- * Valor em BRL com escala fixa de duas casas, guardado em centavos.
+ * Valor com escala fixa de duas casas, guardado em centavos. A moeda é a da verba, não a do valor.
  *
  * A API troca dinheiro como string decimal de duas casas. Manter centavos
  * inteiros evita que um valor passe por ponto flutuante entre ler e devolver.
@@ -26,7 +41,11 @@ value class Money(val cents: Long) {
     fun toApiAmount(): String = render(unitSeparator = "", decimalSeparator = ".", prefix = "")
 
     /** Formato de leitura em pt-BR, com ponto de milhar e vírgula decimal. */
-    fun toBrl(): String = render(unitSeparator = ".", decimalSeparator = ",", prefix = "$REAL ")
+    fun toBrl(): String = format(EnvelopeCurrency.BRL)
+
+    /** Como [toBrl], com o símbolo da moeda da verba. */
+    fun format(currency: EnvelopeCurrency): String =
+        render(unitSeparator = ".", decimalSeparator = ",", prefix = "${currency.symbol} ")
 
     private fun render(unitSeparator: String, decimalSeparator: String, prefix: String): String {
         val absolute = if (cents < 0) -cents else cents
@@ -65,7 +84,8 @@ object AmountInput {
 
     fun toMoney(sanitized: String): Money = Money(sanitized.toLongOrNull() ?: 0L)
 
-    fun display(sanitized: String): String = toMoney(sanitized).toBrl()
+    fun display(sanitized: String, currency: EnvelopeCurrency = EnvelopeCurrency.BRL): String =
+        toMoney(sanitized).format(currency)
 }
 
 /**

@@ -47,7 +47,7 @@
   runtime protegida, com 32 bytes; nunca entra no Git, logs ou imagens. Sua
   perda impede a decifragem dos segredos TOTP ativos (sem rotação sem
   downtime neste corte).
-- Valores monetários em `BigDecimal` de BRL, com duas casas e sem arredondamento
+- Valores monetários em `BigDecimal`, em BRL ou na moeda da viagem (ADR-0056), com duas casas e sem arredondamento
   implícito; persistência `NUMERIC(19,2)` e JSON em string decimal.
 - Nenhum dado real em fixtures ou screenshots de desenvolvimento.
 

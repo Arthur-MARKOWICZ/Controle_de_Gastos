@@ -63,6 +63,20 @@ public class Envelope {
     @Column(name = "annual_funding_mode", length = 12)
     private AnnualExpenseFundingMode annualFundingMode;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 3)
+    private EnvelopeCurrency currency = EnvelopeCurrency.BRL;
+
+    @Convert(converter = br.com.controlegastos.shared.money.MoneyJpaConverter.class)
+    @Column(name = "planned_amount", precision = Money.PRECISION, scale = Money.SCALE)
+    private Money plannedAmount;
+
+    @Column(name = "start_date")
+    private LocalDate startDate;
+
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -126,6 +140,15 @@ public class Envelope {
         Envelope envelope = new Envelope(UUID.randomUUID(), ownerId, name, EnvelopePurpose.LIMIT, Money.zero(), null, now);
         envelope.purpose = EnvelopePurpose.ANNUAL_EXPENSE;
         envelope.changeAnnualExpense(annualAmount, dueDate, fundingMode);
+        return envelope;
+    }
+
+    /** Só o nome e a moeda são obrigatórios; a base fica zero porque a viagem não reserva renda (ADR-0056). */
+    public static Envelope createTravel(UUID ownerId, String name, EnvelopeCurrency currency, Money plannedAmount,
+                                        LocalDate startDate, LocalDate endDate, Instant now) {
+        Envelope envelope = new Envelope(UUID.randomUUID(), ownerId, name, EnvelopePurpose.LIMIT, Money.zero(), null, now);
+        envelope.purpose = EnvelopePurpose.TRAVEL;
+        envelope.changeTravel(currency, plannedAmount, startDate, endDate);
         return envelope;
     }
 
@@ -203,6 +226,47 @@ public class Envelope {
 
     public AnnualExpenseFundingMode annualFundingMode() { return annualFundingMode; }
 
+    public EnvelopeCurrency currency() {
+        return currency;
+    }
+
+    /** Planejado da viagem; nulo sem planejado. */
+    public Money plannedAmount() {
+        return plannedAmount;
+    }
+
+    public LocalDate startDate() {
+        return startDate;
+    }
+
+    public LocalDate endDate() {
+        return endDate;
+    }
+
+    public boolean isTravel() {
+        return purpose == EnvelopePurpose.TRAVEL;
+    }
+
+    /** Único critério para uma verba entrar em soma que atravessa verbas (ADR-0056). */
+    public boolean countsInBrlTotals() {
+        return currency == EnvelopeCurrency.BRL;
+    }
+
+    public void changeTravel(EnvelopeCurrency newCurrency, Money newPlannedAmount, LocalDate newStartDate,
+                             LocalDate newEndDate) {
+        if (!isTravel()) throw new IllegalArgumentException("Somente viagem pode ter moeda, planejado e datas");
+        if (newPlannedAmount != null && newPlannedAmount.compareTo(Money.zero()) <= 0) {
+            throw new IllegalArgumentException("O valor planejado deve ser positivo");
+        }
+        if (newStartDate != null && newEndDate != null && newEndDate.isBefore(newStartDate)) {
+            throw new IllegalArgumentException("O fim da viagem não pode ser anterior ao início");
+        }
+        this.currency = Objects.requireNonNull(newCurrency, "A moeda é obrigatória");
+        this.plannedAmount = newPlannedAmount;
+        this.startDate = newStartDate;
+        this.endDate = newEndDate;
+    }
+
     public Instant createdAt() {
         return createdAt;
     }
@@ -242,10 +306,14 @@ public class Envelope {
     }
 
     public void changeSharingRules(SplitMode mode, Money threshold) {
-        this.splitMode = Objects.requireNonNull(mode, "O modo de divisão é obrigatório");
+        Objects.requireNonNull(mode, "O modo de divisão é obrigatório");
+        if (isTravel() && mode != SplitMode.EQUAL) {
+            throw new IllegalArgumentException("Viagem só aceita divisão em partes iguais");
+        }
         if (threshold != null && (threshold.isNegative() || threshold.equals(Money.zero()))) {
             throw new IllegalArgumentException("O limite de aprovação deve ser positivo");
         }
+        this.splitMode = mode;
         this.approvalThreshold = threshold;
     }
 
@@ -264,6 +332,9 @@ public class Envelope {
 
     public void markWealthAllocation(boolean wealthAllocation) {
         requireNotSystem();
+        if (isTravel() && wealthAllocation) {
+            throw new IllegalArgumentException("Viagem não pode ser alocação de patrimônio");
+        }
         this.wealthAllocation = wealthAllocation;
     }
 
@@ -369,6 +440,12 @@ public class Envelope {
     private void applyFinancialConfiguration(EnvelopePurpose newPurpose, Money newBaseAmount, Money newTargetAmount) {
         EnvelopePurpose requiredPurpose = Objects.requireNonNull(newPurpose, "O propósito é obrigatório");
         Money requiredBaseAmount = requireNonNegative(newBaseAmount);
+        if (isTravel() != (requiredPurpose == EnvelopePurpose.TRAVEL)) {
+            throw new IllegalArgumentException("Viagem não muda de propósito, nem outra verba vira viagem");
+        }
+        if (isTravel() && !requiredBaseAmount.equals(Money.zero())) {
+            throw new IllegalArgumentException("Viagem não tem valor-base mensal");
+        }
         if (requiredPurpose == EnvelopePurpose.SAVINGS_TARGET) {
             if (!requiredBaseAmount.equals(Money.zero())) {
                 throw new IllegalArgumentException("Meta de acumulação não pode ter valor-base mensal");

@@ -15,6 +15,15 @@ const envelope: EnvelopeDTO = {
   isNegative: false, role: "OWNER", wealthAllocation: false, createdAt: "2026-10-01T00:00:00Z", archivedAt: null, version: 0,
 } as EnvelopeDTO;
 
+const eur = (amount: string) => ({ amount, currency: "EUR" as const });
+const europe: EnvelopeDTO = {
+  ...envelope, name: "Europa", purpose: "TRAVEL", currency: "EUR", baseAmount: eur("0.00"), available: eur("50.00"),
+  travel: {
+    plannedAmount: eur("1500.00"), spentAmount: eur("1450.00"), remainingAmount: eur("50.00"), exceededAmount: eur("0.00"),
+    startDate: null, endDate: null,
+  },
+};
+
 function typeAmount(digits: string) {
   fireEvent.change(screen.getByLabelText("Valor (BRL)"), { target: { value: digits } });
 }
@@ -97,5 +106,37 @@ describe("ExpenseForm", () => {
     expect(alert.textContent).toMatch(/inesperado/i);
     expect(screen.getByLabelText("Valor (BRL)").getAttribute("aria-invalid")).toBeNull();
     expect((screen.getByLabelText("Valor (BRL)") as HTMLInputElement).value).toBe("50,00");
+  });
+
+  it("em viagem em euro, usa o símbolo do euro no campo e na prévia e envia em EUR", async () => {
+    request.mockResolvedValue({ ok: true, status: 201, json: () => Promise.resolve({ id: "e1" }) });
+    render(<ExpenseForm envelope={europe} onSuccess={vi.fn()} onCancel={vi.fn()} />);
+    const amount = screen.getByLabelText(/^Valor/);
+    const form = amount.closest("form")!;
+    expect(form.textContent).toContain("€");
+
+    fireEvent.change(amount, { target: { value: "4000" } });
+    expect(form.textContent).toMatch(/€\s10,00/);
+    expect(form.textContent).not.toMatch(/R\$|BRL/);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(JSON.parse(request.mock.calls[0][1].body).amount).toEqual({ amount: "40.00", currency: "EUR" });
+  });
+
+  it("viagem sem planejado não mostra saldo depois do gasto nem aviso de saldo negativo", () => {
+    render(
+      <ExpenseForm
+        envelope={{
+          ...europe, available: { amount: "0.00", currency: "EUR" },
+          travel: { ...europe.travel!, plannedAmount: null, remainingAmount: null, exceededAmount: null },
+        }}
+        onSuccess={vi.fn()} onCancel={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Valor/), { target: { value: "4000" } });
+
+    expect(screen.queryByText(/saldo/i)).toBeNull();
   });
 });

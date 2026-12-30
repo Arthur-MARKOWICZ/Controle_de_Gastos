@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { formatBRL } from "../../lib/money";
-import { formatMonthLabel } from "../../lib/dates";
+import { formatBRL, formatMoney } from "../../lib/money";
+import { formatDateLabel, formatMonthLabel } from "../../lib/dates";
+import { currencyOf } from "../../lib/travel";
 import { ApiError } from "../../lib/api";
-import type { EnvelopeDTO, LimitSpendingPaceRowDTO } from "../../lib/api";
+import type { EnvelopeDTO, LimitSpendingPaceRowDTO, TravelDTO } from "../../lib/api";
 import { spendingPaceLabel } from "../../lib/spendingPace";
 import { ActionMenu } from "../ui/ActionMenu";
 import type { ActionMenuItem } from "../ui/ActionMenu";
@@ -25,6 +26,7 @@ type Props = {
   onArchive?: (envelope: EnvelopeDTO) => void;
   onEditTarget?: (envelope: EnvelopeDTO) => void;
   onEditAnnual?: (envelope: EnvelopeDTO) => void;
+  onEditTravel?: (envelope: EnvelopeDTO) => void;
   onToggleWealthAllocation?: (envelope: EnvelopeDTO) => void;
   /** Move a verba entre Pessoal e Negócio e recarrega; rejeita se a API recusar. */
   onChangeContext?: (envelope: EnvelopeDTO) => Promise<void>;
@@ -45,8 +47,22 @@ function purposeLabel(purpose: string) {
     case "FIXED": return "Compromisso fixo";
     case "SAVINGS_TARGET": return "Meta de acumulação";
     case "ANNUAL_EXPENSE": return "Gasto anual";
+    case "TRAVEL": return "Viagem";
     default: return purpose;
   }
+}
+
+function travelStatus({ remainingAmount, exceededAmount }: TravelDTO) {
+  if (!remainingAmount || !exceededAmount) return null;
+  return exceededAmount.amount === "0.00"
+    ? `Restam ${formatMoney(remainingAmount.amount, remainingAmount.currency)} do planejado`
+    : `Passou ${formatMoney(exceededAmount.amount, exceededAmount.currency)} do planejado`;
+}
+
+function travelPeriod({ startDate, endDate }: TravelDTO) {
+  if (startDate && endDate) return `${formatDateLabel(startDate)} a ${formatDateLabel(endDate)}`;
+  if (startDate) return `A partir de ${formatDateLabel(startDate)}`;
+  return endDate ? `Até ${formatDateLabel(endDate)}` : null;
 }
 
 export function EnvelopeCard({
@@ -60,6 +76,7 @@ export function EnvelopeCard({
   onArchive,
   onEditTarget,
   onEditAnnual,
+  onEditTravel,
   onToggleWealthAllocation,
   onChangeContext,
   onResetGoal,
@@ -68,24 +85,31 @@ export function EnvelopeCard({
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetResult, setResetResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const isTravel = envelope.purpose === "TRAVEL";
+  const travel = isTravel ? envelope.travel : null;
+  const currency = currencyOf(envelope);
   const goalProgress = envelope.purpose === "GOAL" ? envelope.goalProgress : null;
-  const progressAmount = goalProgress?.plannedAmount ?? (envelope.purpose === "SAVINGS_TARGET" ? envelope.targetAmount ?? envelope.baseAmount
+  const progressAmount = goalProgress?.plannedAmount ?? travel?.plannedAmount ?? (envelope.purpose === "SAVINGS_TARGET" ? envelope.targetAmount ?? envelope.baseAmount
     : envelope.purpose === "ANNUAL_EXPENSE" ? envelope.annualExpense?.annualAmount ?? envelope.baseAmount : envelope.baseAmount);
-  const base = formatBRL(progressAmount.amount);
-  const financialAvailable = formatBRL(envelope.available.amount);
-  const available = formatBRL(goalProgress?.remainingAmount.amount ?? envelope.available.amount);
+  const base = formatMoney(progressAmount.amount, currency);
+  const financialAvailable = formatMoney(envelope.available.amount, currency);
+  const available = formatMoney(goalProgress?.remainingAmount.amount ?? envelope.available.amount, currency);
   const baseNum = Number(progressAmount.amount);
   const availNum = Number(goalProgress?.remainingAmount.amount ?? envelope.available.amount);
   const rawPct = baseNum > 0 ? (availNum / baseNum) * 100 : 0;
   const pct = goalProgress?.percent ?? (baseNum > 0 ? Math.max(0, Math.min(100, Math.round(rawPct))) : 0);
   const spent = baseNum > 0 ? Math.max(0, Math.min(100, Math.round(((baseNum - availNum) / baseNum) * 100))) : 0;
-  /** LIMIT e FIXED enchem conforme o mês é consumido; as demais naturezas, conforme o alvo avança. */
-  const consumesPeriod = envelope.purpose === "LIMIT" || envelope.purpose === "FIXED";
+  /** LIMIT, FIXED e viagem enchem conforme o mês é consumido; as demais naturezas, conforme o alvo avança. */
+  const consumesPeriod = envelope.purpose === "LIMIT" || envelope.purpose === "FIXED" || isTravel;
+  /** Viagem sem planejado não tem progresso. */
+  const showsProgress = !isTravel || Boolean(travel?.plannedAmount);
   const progressValue = consumesPeriod ? spent : pct;
   const ringValue = envelope.isNegative ? 100 : Math.max(0, Math.min(100, progressValue));
 
-  let status: string;
-  if (envelope.isNegative) {
+  let status: string | null;
+  if (isTravel) {
+    status = travel ? travelStatus(travel) : null;
+  } else if (envelope.isNegative) {
     status = `Saldo negativo ${financialAvailable}`;
   } else if (envelope.purpose === "LIMIT") {
     status = availNum === baseNum ? `${available} disponíveis` : `${available} restantes · ${spent}% usado`;
@@ -116,7 +140,7 @@ export function EnvelopeCard({
   }
 
   const deadline = envelope.deadline;
-  let deadlineText: string | null = null;
+  let deadlineText: string | null = travel ? travelPeriod(travel) : null;
   if (deadline) {
     const until = formatMonthLabel(deadline.targetMonth);
     deadlineText = deadline.status === "OVERDUE"
@@ -149,7 +173,7 @@ export function EnvelopeCard({
       onClick: () => onManageSharing(envelope),
     });
   }
-  if (onManageRecurring && isOwner) {
+  if (onManageRecurring && isOwner && !isTravel) {
     menuItems.push({
       key: "recurring",
       label: "Recorrências",
@@ -173,6 +197,14 @@ export function EnvelopeCard({
       onClick: () => onEditAnnual(envelope),
     });
   }
+  if (onEditTravel && isTravel && isOwner) {
+    menuItems.push({
+      key: "travel",
+      label: "Editar",
+      ariaLabel: `Editar ${envelope.name}`,
+      onClick: () => onEditTravel(envelope),
+    });
+  }
   if (onResetGoal && isOwner && goalProgress && Number(goalProgress.remainingAmount.amount) > 0) {
     menuItems.push({
       key: "reset-goal",
@@ -181,7 +213,7 @@ export function EnvelopeCard({
       onClick: () => { setResetResult(null); setConfirmingReset(true); },
     });
   }
-  if (onToggleWealthAllocation && isOwner) {
+  if (onToggleWealthAllocation && isOwner && !isTravel) {
     menuItems.push({
       key: "wealth",
       label: envelope.wealthAllocation ? "Tratar como consumo" : "Marcar como patrimônio",
@@ -270,7 +302,7 @@ export function EnvelopeCard({
   return (
     <li className={styles.card} data-negative={envelope.isNegative ? "true" : undefined}>
       <div className={styles.cardTop}>
-        <div
+        {showsProgress && <div
           className={styles.ringWrap}
           data-negative={envelope.isNegative ? "true" : undefined}
           aria-hidden="true"
@@ -282,7 +314,7 @@ export function EnvelopeCard({
             size={36}
           />
           <span className={styles.ringLabel}>{envelope.isNegative ? "!" : `${ringValue}%`}</span>
-        </div>
+        </div>}
 
         <div className={styles.envelopeHeading}>
           <div className={styles.titleRow}>
@@ -293,28 +325,33 @@ export function EnvelopeCard({
           </div>
           <div className={styles.envelopeValue}>
             <strong data-negative={envelope.isNegative ? "true" : undefined}>
-              {envelope.purpose === "GOAL" && goalProgress ? `Faltam ${available}` : available}
+              {travel?.spentAmount ? formatMoney(travel.spentAmount.amount, currency)
+                : goalProgress ? `Faltam ${available}` : available}
             </strong>
-            <span>{envelope.purpose === "GOAL" && goalProgress ? `meta acumulada ${base}` : `de ${base}`}</span>
+            <span>{goalProgress ? `meta acumulada ${base}` : showsProgress ? `de ${base}` : "gastos na viagem"}</span>
           </div>
         </div>
       </div>
 
-      <ProgressBar
-        label={`Progresso de ${envelope.name}`}
-        value={progressValue}
-        purpose={envelope.purpose}
-        negative={envelope.isNegative}
-        valueText={envelope.isNegative ? status : undefined}
-      />
+      {showsProgress && (
+        <ProgressBar
+          label={`Progresso de ${envelope.name}`}
+          value={progressValue}
+          purpose={envelope.purpose}
+          negative={envelope.isNegative}
+          valueText={envelope.isNegative ? status ?? undefined : undefined}
+        />
+      )}
 
-      <p
-        className={styles.statusText}
-        data-negative={envelope.isNegative ? "true" : undefined}
-        role={envelope.isNegative ? "alert" : undefined}
-      >
-        {status}
-      </p>
+      {status && (
+        <p
+          className={styles.statusText}
+          data-negative={envelope.isNegative ? "true" : undefined}
+          role={envelope.isNegative ? "alert" : undefined}
+        >
+          {status}
+        </p>
+      )}
       {deadlineText && <p className={styles.statusText}>{deadlineText}</p>}
 
       <div className={styles.cardActions}>

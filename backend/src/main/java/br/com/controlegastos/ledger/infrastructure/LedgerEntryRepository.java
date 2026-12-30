@@ -1,5 +1,6 @@
 package br.com.controlegastos.ledger.infrastructure;
 
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerKind;
 import java.time.LocalDate;
@@ -186,9 +187,9 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
                 hasAfter ? afterId : new UUID(0, 0), org.springframework.data.domain.PageRequest.of(0, limit));
     }
 
-    /** Soma dos gastos ativos do histórico com os mesmos filtros de {@link #findHistory}. */
-    @Query(value = """
-        SELECT COALESCE(SUM(e.amount), 0) FROM ledger_entry e
+    /** Gastos ativos do histórico com os mesmos filtros de {@link #findHistory}, junto da moeda da verba. */
+    String HISTORY_EXPENSES = """
+        FROM ledger_entry e JOIN envelope v ON v.id = e.envelope_id
         WHERE e.kind = 'EXPENSE'
           AND e.occurred_at BETWEEN :from AND :to
           AND e.deleted_at IS NULL
@@ -204,7 +205,11 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
           AND (CAST(:author AS VARCHAR) = 'ANY'
                OR (CAST(:author AS VARCHAR) = 'ME' AND e.author_id = :userId)
                OR (CAST(:author AS VARCHAR) = 'OTHERS' AND e.author_id <> :userId))
-        """, nativeQuery = true)
+        """;
+
+    /** Só verbas em BRL; as outras moedas saem em {@link #sumForeignHistory} (ADR-0056). */
+    @Query(value = "SELECT COALESCE(SUM(e.amount), 0) " + HISTORY_EXPENSES + " AND v.currency = 'BRL'",
+            nativeQuery = true)
     java.math.BigDecimal sumHistory(
             @Param("userId") UUID userId,
             @Param("from") LocalDate from,
@@ -221,6 +226,47 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
                 filter.envelopeId() != null, filter.envelopeId() != null ? filter.envelopeId() : userId,
                 filter.author().name());
     }
+
+    @Query(value = "SELECT v.currency, SUM(e.amount) " + HISTORY_EXPENSES
+            + " AND v.currency <> 'BRL' GROUP BY v.currency ORDER BY v.currency", nativeQuery = true)
+    List<Object[]> sumForeignHistory(
+            @Param("userId") UUID userId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("filterText") boolean filterText,
+            @Param("pattern") String pattern,
+            @Param("filterEnvelope") boolean filterEnvelope,
+            @Param("envelopeId") UUID envelopeId,
+            @Param("author") String author);
+
+    default List<Object[]> sumForeignHistory(UUID userId, LocalDate from, LocalDate to, HistoryFilter filter) {
+        return sumForeignHistory(userId, from, to,
+                filter.textPattern() != null, filter.textPattern() != null ? filter.textPattern() : "",
+                filter.envelopeId() != null, filter.envelopeId() != null ? filter.envelopeId() : userId,
+                filter.author().name());
+    }
+
+    /** Moeda de cada verba informada; o gasto está sempre na moeda da verba dele. */
+    @Query("SELECT v.id, v.currency FROM Envelope v WHERE v.id IN :ids")
+    List<Object[]> findCurrencies(@Param("ids") Collection<UUID> ids);
+
+    default java.util.Map<UUID, EnvelopeCurrency> currenciesOf(Collection<UUID> envelopeIds) {
+        return findCurrencies(envelopeIds).stream().collect(java.util.stream.Collectors.toMap(
+                row -> (UUID) row[0], row -> (EnvelopeCurrency) row[1]));
+    }
+
+    @Query(value = """
+        SELECT COALESCE(SUM(amount), 0) FROM ledger_entry
+        WHERE envelope_id = :envelopeId AND kind = 'EXPENSE' AND deleted_at IS NULL
+        """, nativeQuery = true)
+    java.math.BigDecimal sumExpenses(@Param("envelopeId") UUID envelopeId);
+
+    /** Conta também lançamento excluído e o que foi movido para outra verba. */
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM ledger_entry WHERE envelope_id = :envelopeId)
+            OR EXISTS (SELECT 1 FROM ledger_entry_revision WHERE previous_envelope_id = :envelopeId)
+        """, nativeQuery = true)
+    boolean hadEntries(@Param("envelopeId") UUID envelopeId);
 
     @Query("""
         SELECT e FROM LedgerEntry e
@@ -242,10 +288,13 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 
+    /** Alimenta os relatórios em reais: só verbas em BRL (ADR-0056). */
     @Query("""
         SELECT e FROM LedgerEntry e
         WHERE e.occurredAt BETWEEN :from AND :to
           AND e.deletedAt IS NULL
+          AND EXISTS (SELECT 1 FROM Envelope v WHERE v.id = e.envelopeId
+            AND v.currency = br.com.controlegastos.envelopes.domain.EnvelopeCurrency.BRL)
           AND (
             e.ownerId = :userId OR EXISTS (
               SELECT 1 FROM EnvelopeParticipant participant

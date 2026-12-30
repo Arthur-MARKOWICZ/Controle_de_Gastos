@@ -1,8 +1,10 @@
 package br.com.controlegastos.ledger.application;
 
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.income.application.IncomeQuery.ExtraIncomeSnapshot;
+import br.com.controlegastos.ledger.application.LedgerService.CurrencyTotal;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.MonthClosingAck;
 import br.com.controlegastos.ledger.infrastructure.LedgerEntryRepository;
@@ -27,9 +29,11 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,10 +44,28 @@ public class TimelineService {
     public enum TimelineType { EXPENSE, INCOME, MONTH_CLOSING, RECURRING_CONFIRMED, EXPENSE_EDITED, EXPENSE_DELETED }
 
     public record TimelineEvent(UUID id, TimelineType type, LocalDate occurredAt, Instant createdAt, Money amount,
-                                String description, UUID envelopeId, UUID authorId, UUID entryId, String summary) { }
+                                String description, UUID envelopeId, UUID authorId, UUID entryId, String summary,
+                                EnvelopeCurrency currency) {
+        /** Evento em BRL. */
+        TimelineEvent(UUID id, TimelineType type, LocalDate occurredAt, Instant createdAt, Money amount,
+                      String description, UUID envelopeId, UUID authorId, UUID entryId, String summary) {
+            this(id, type, occurredAt, createdAt, amount, description, envelopeId, authorId, entryId, summary,
+                    EnvelopeCurrency.BRL);
+        }
 
-    /** Totais do período inteiro; só eventos EXPENSE e INCOME somam. */
-    public record TimelineTotals(Money income, Money expenses, Money balance) { }
+        TimelineEvent in(EnvelopeCurrency other) {
+            return new TimelineEvent(id, type, occurredAt, createdAt, amount, description, envelopeId, authorId,
+                    entryId, summary, other);
+        }
+    }
+
+    /** Totais do período inteiro; só eventos EXPENSE e INCOME somam. Outras moedas ficam em {@code foreignExpenses}. */
+    public record TimelineTotals(Money income, Money expenses, Money balance, List<CurrencyTotal> foreignExpenses) {
+        /** Período sem gastos em outra moeda. */
+        TimelineTotals(Money income, Money expenses, Money balance) {
+            this(income, expenses, balance, List.of());
+        }
+    }
 
     /** {@code totals} é nulo quando a chamada traz cursor. */
     public record TimelinePage(List<TimelineEvent> items, String nextCursor, TimelineTotals totals) { }
@@ -91,8 +113,11 @@ public class TimelineService {
 
         List<TimelineEvent> merged = new ArrayList<>();
         if (wanted.contains(TimelineType.EXPENSE)) {
-            entries.findTimeline(userId, from, to, new HistoryFilter(pattern, null, authorFilter),
-                    afterDate, afterCreatedAt, afterId, size + 1).forEach(e -> merged.add(expense(e)));
+            List<LedgerEntry> expenses = entries.findTimeline(userId, from, to,
+                    new HistoryFilter(pattern, null, authorFilter), afterDate, afterCreatedAt, afterId, size + 1);
+            Map<UUID, EnvelopeCurrency> currencies = entries.currenciesOf(
+                    expenses.stream().map(LedgerEntry::envelopeId).collect(Collectors.toSet()));
+            expenses.forEach(e -> merged.add(expense(e).in(currencies.getOrDefault(e.envelopeId(), EnvelopeCurrency.BRL))));
         }
         // Renda extra é autoria do titular: some com author=OTHERS.
         if (wanted.contains(TimelineType.INCOME) && authorFilter != AuthorFilter.OTHERS) {
@@ -103,7 +128,11 @@ public class TimelineService {
         if (authorFilter != AuthorFilter.OTHERS) {
             TimelineWindow window = TimelineWindow.of(from, to, SAO_PAULO, pattern, afterDate, afterCreatedAt, afterId, size + 1);
             if (wanted.contains(TimelineType.EXPENSE_EDITED) || wanted.contains(TimelineType.EXPENSE_DELETED)) {
-                revisions.findTimeline(userId, window).stream().map(TimelineService::revision)
+                List<RevisionEvent> changes = revisions.findTimeline(userId, window);
+                Map<UUID, EnvelopeCurrency> currencies = entries.currenciesOf(
+                        changes.stream().map(RevisionEvent::envelopeId).collect(Collectors.toSet()));
+                changes.stream()
+                        .map(r -> revision(r, currencies.getOrDefault(r.envelopeId(), EnvelopeCurrency.BRL)))
                         .filter(e -> wanted.contains(e.type())).forEach(merged::add);
             }
             if (wanted.contains(TimelineType.RECURRING_CONFIRMED)) {
@@ -123,11 +152,14 @@ public class TimelineService {
     }
 
     private TimelineTotals totals(UUID userId, LocalDate from, LocalDate to, Set<TimelineType> wanted, AuthorFilter author, String pattern) {
-        Money expenses = wanted.contains(TimelineType.EXPENSE)
-                ? Money.brl(entries.sumHistory(userId, from, to, new HistoryFilter(pattern, null, author))) : Money.zero();
+        HistoryFilter filter = new HistoryFilter(pattern, null, author);
+        boolean withExpenses = wanted.contains(TimelineType.EXPENSE);
+        Money expenses = withExpenses ? Money.brl(entries.sumHistory(userId, from, to, filter)) : Money.zero();
+        List<CurrencyTotal> foreign = withExpenses
+                ? LedgerService.currencyTotals(entries.sumForeignHistory(userId, from, to, filter)) : List.of();
         Money income = wanted.contains(TimelineType.INCOME) && author != AuthorFilter.OTHERS
                 ? incomes.extraTotal(userId, from, to, pattern) : Money.zero();
-        return new TimelineTotals(income, expenses, income.subtract(expenses));
+        return new TimelineTotals(income, expenses, income.subtract(expenses), foreign);
     }
 
     static TimelineEvent expense(LedgerEntry e) {
@@ -144,16 +176,18 @@ public class TimelineService {
         return instant.atZone(SAO_PAULO).toLocalDate();
     }
 
-    private static TimelineEvent revision(RevisionEvent r) {
+    private static TimelineEvent revision(RevisionEvent r, EnvelopeCurrency currency) {
         boolean deleted = r.action().equals("DELETE");
         return new TimelineEvent(r.id(), deleted ? TimelineType.EXPENSE_DELETED : TimelineType.EXPENSE_EDITED,
                 dayOf(r.changedAt()), r.changedAt(), Money.brl(r.amount()), r.description(), null, null, r.entryId(),
-                deleted ? null : editSummary(r));
+                deleted ? null : editSummary(r, currency), currency);
     }
 
-    private static String editSummary(RevisionEvent r) {
+    private static String editSummary(RevisionEvent r, EnvelopeCurrency currency) {
         List<String> parts = new ArrayList<>();
-        if (r.previousAmount().compareTo(r.amount()) != 0) parts.add("Valor: " + brl(r.previousAmount()) + " → " + brl(r.amount()));
+        if (r.previousAmount().compareTo(r.amount()) != 0) {
+            parts.add("Valor: " + formatted(r.previousAmount(), currency) + " → " + formatted(r.amount(), currency));
+        }
         if (!Objects.equals(r.previousDescription(), r.description())) {
             parts.add("Descrição: " + text(r.previousDescription()) + " → " + text(r.description()));
         }
@@ -161,8 +195,8 @@ public class TimelineService {
         return parts.isEmpty() ? "Sem alterações" : String.join("; ", parts);
     }
 
-    private static String brl(BigDecimal amount) {
-        return String.format(PT_BR, "R$ %,.2f", amount);
+    private static String formatted(BigDecimal amount, EnvelopeCurrency currency) {
+        return String.format(PT_BR, "%s %,.2f", currency.symbol(), amount);
     }
 
     private static String text(String description) {

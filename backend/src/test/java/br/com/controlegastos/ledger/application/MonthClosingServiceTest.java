@@ -391,6 +391,25 @@ class MonthClosingServiceTest {
         when(ledger.availableFor(envelope, CLOSED)).thenReturn(Money.brl(amount));
     }
 
+    @Test
+    @DisplayName("viagem acima do planejado não gera sinal nem estouro")
+    void travelNeverSignals() {
+        when(authentication.currentUserId()).thenReturn(owner);
+        Envelope trip = Envelope.createTravel(owner, "Europa", br.com.controlegastos.envelopes.domain.EnvelopeCurrency.EUR,
+                Money.brl("100.00"), null, null, CREATED);
+        stubOwnedActive(List.of(trip));
+        when(incomes.findEffective(owner, CLOSED)).thenReturn(Optional.empty());
+        when(ledger.provisionFor(trip, CLOSED)).thenReturn(Money.zero());
+        stubHistorySummary("0.00", "0.00", "0.00");
+        when(acks.existsByOwnerIdAndMonth(owner, "2026-11")).thenReturn(false);
+
+        MonthClosing closing = service.getClosing(CLOSED);
+
+        assertThat(closing.signals()).isEmpty();
+        assertThat(closing.overruns()).isEmpty();
+        verify(ledger, never()).availableFor(trip, CLOSED);
+    }
+
     private void stubHistorySummary(String income, String expenses, String applied) {
         Money incomeM = Money.brl(income);
         Money expensesM = Money.brl(expenses);

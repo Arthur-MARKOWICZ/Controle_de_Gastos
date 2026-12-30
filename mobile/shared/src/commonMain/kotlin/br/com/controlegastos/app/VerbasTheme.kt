@@ -181,12 +181,14 @@ object PurposeColors {
     val fixedLight = Color(0xFFBD2D28)
     val savingsLight = Color(0xFF5B3E7A)
     val annualLight = Color(0xFF9A5B13)
+    val travelLight = Color(0xFFA3346B)
 
     val limitDark = Color(0xFF7DA2F0)
     val goalDark = Color(0xFF5EC7A3)
     val fixedDark = Color(0xFFF26B66)
     val savingsDark = Color(0xFFB592DB)
     val annualDark = Color(0xFFE6A65C)
+    val travelDark = Color(0xFFEE8DB8)
 }
 
 @Composable
@@ -199,6 +201,7 @@ fun purposeTone(purpose: String): Color {
         EnvelopePurpose.FIXED.api -> if (dark) PurposeColors.fixedDark else PurposeColors.fixedLight
         EnvelopePurpose.SAVINGS_TARGET.api -> if (dark) PurposeColors.savingsDark else PurposeColors.savingsLight
         EnvelopePurpose.ANNUAL_EXPENSE.api -> if (dark) PurposeColors.annualDark else PurposeColors.annualLight
+        EnvelopePurpose.TRAVEL.api -> if (dark) PurposeColors.travelDark else PurposeColors.travelLight
         else -> if (dark) PurposeColors.limitDark else PurposeColors.limitLight
     }
 }

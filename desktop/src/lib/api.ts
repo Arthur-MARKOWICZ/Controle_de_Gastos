@@ -121,6 +121,8 @@ export function dismissAlert(id: string): Promise<void> {
 export type RegisterExpenseInput = {
   /** String decimal com duas casas, já validada. */
   amount: string;
+  /** Moeda da verba (padrão BRL); a API recusa outra. */
+  currency?: string;
   /** `YYYY-MM-DD` no calendário America/Sao_Paulo. */
   occurredAt: string;
   description: string | null;
@@ -135,7 +137,7 @@ export function registerExpense(
     `/api/v1/envelopes/${encodeURIComponent(envelopeId)}/entries`,
     {
       kind: "EXPENSE",
-      amount: { amount: input.amount, currency: "BRL" },
+      amount: { amount: input.amount, currency: input.currency ?? "BRL" },
       occurredAt: input.occurredAt,
       description: input.description,
     },

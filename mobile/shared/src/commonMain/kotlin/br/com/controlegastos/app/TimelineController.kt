@@ -100,28 +100,30 @@ internal fun groupTimelineByDay(items: List<TimelineItemView>, today: String): L
         .sortedByDescending { it.first }
         .map { (day, dayItems) -> TimelineDay(day, formatHistoryDayHeading(day, today), dayItems) }
 
-private fun signedBrl(cents: Long, sign: Int): String =
-    "${if (sign < 0) "−" else "+"} ${Money(cents).toBrl()}"
+private fun signed(cents: Long, sign: Int, currency: EnvelopeCurrency): String =
+    "${if (sign < 0) "−" else "+"} ${Money(cents).format(currency)}"
 
-/** Total do dia em centavos inteiros; "—" quando nenhum item entra na soma. */
+/** Total do dia em centavos inteiros, um por moeda (reais primeiro); "—" quando nenhum item entra na soma. */
 // shortcut: soma só as páginas já carregadas, parcial até "Carregar mais" acabar (a web faz igual).
 internal fun timelineDayTotal(items: List<TimelineItemView>): String {
-    var total = 0L
-    var counted = false
+    val totals = mutableMapOf<EnvelopeCurrency, Long>()
     for (item in items) {
         val sign = timelineTypeMeta(item.type).sign
         val amount = item.amount ?: continue
         if (sign == 0) continue
-        total += sign * amount.cents
-        counted = true
+        totals[item.currency] = (totals[item.currency] ?: 0L) + sign * amount.cents
     }
-    if (!counted) return "—"
-    return if (total < 0) signedBrl(-total, -1) else signedBrl(total, 1)
+    if (totals.isEmpty()) return "—"
+    return totals.entries
+        .sortedWith(compareBy({ it.key != EnvelopeCurrency.BRL }, { it.key.name }))
+        .joinToString(" · ") { (currency, total) ->
+            if (total < 0) signed(-total, -1, currency) else signed(total, 1, currency)
+        }
 }
 
 /** Valor do item à direita: com sinal para gasto/renda, cru para eventos, nulo sem valor. */
 internal fun timelineItemAmountText(item: TimelineItemView): String? {
     val amount = item.amount ?: return null
     val sign = timelineTypeMeta(item.type).sign
-    return if (sign == 0) amount.toBrl() else signedBrl(amount.cents, sign)
+    return if (sign == 0) amount.format(item.currency) else signed(amount.cents, sign, item.currency)
 }

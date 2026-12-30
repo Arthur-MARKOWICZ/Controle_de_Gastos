@@ -7,6 +7,7 @@ import br.com.controlegastos.identity.application.PremiumRequiredException;
 import br.com.controlegastos.income.application.IncomeQuery;
 import br.com.controlegastos.investments.application.InvestmentPositionsQuery;
 import br.com.controlegastos.ledger.application.LedgerReportingQuery;
+import br.com.controlegastos.ledger.application.TravelReportingQuery;
 import br.com.controlegastos.reporting.domain.ReportRange;
 import br.com.controlegastos.shared.money.Money;
 import java.time.Clock;
@@ -40,15 +41,18 @@ public class PremiumReportService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final LedgerReportingQuery ledger;
+    private final TravelReportingQuery travels;
     private final IncomeQuery income;
     private final InvestmentPositionsQuery investments;
     private final AuthenticationService authentication;
     private final PremiumAccess premium;
     private final Clock clock;
 
-    public PremiumReportService(LedgerReportingQuery ledger, IncomeQuery income, InvestmentPositionsQuery investments,
+    public PremiumReportService(LedgerReportingQuery ledger, TravelReportingQuery travels, IncomeQuery income,
+                                InvestmentPositionsQuery investments,
                                 AuthenticationService authentication, PremiumAccess premium, Clock clock) {
         this.ledger = ledger;
+        this.travels = travels;
         this.income = income;
         this.investments = investments;
         this.authentication = authentication;
@@ -110,14 +114,23 @@ public class PremiumReportService {
 
         String filename = ReportType.PERIOD_SUMMARY.filenamePrefix() + "_" + range.from() + "_" + range.to()
                 + "." + format.extension();
+        List<ReportDocument.Table> tables = new ArrayList<>(List.of(
+                new ReportDocument.Table("Por mês", List.of("mes", "renda_mensal_brl", "renda_extra_brl",
+                        "gastos_brl", "aportes_brl", "aplicado_patrimonio_brl", "diferenca_gastos_brl"),
+                        months, EMPTY),
+                new ReportDocument.Table("Por mês e verba", List.of("mes", "verba", "gastos_brl",
+                        "aportes_brl", "diferenca_gastos_brl"), details, EMPTY)));
+        // Sem linha de total: não se somam moedas diferentes (ADR-0056).
+        List<List<Object>> foreign = travels.foreignTravelTotals(range.from(), range.to()).stream()
+                .map(total -> List.<Object>of(total.month().toString(), SpreadsheetText.safe(total.envelopeName()),
+                        total.currency().name(), total.expenses().amount()))
+                .toList();
+        if (!foreign.isEmpty()) {
+            tables.add(new ReportDocument.Table("Viagens em outras moedas",
+                    List.of("mes", "viagem", "moeda", "gastos"), foreign, EMPTY));
+        }
         return new ReportDocument(filename, format,
-                "Resumo de " + DATE.format(range.from()) + " a " + DATE.format(range.to()), List.of(SHARED_NOTE),
-                List.of(
-                        new ReportDocument.Table("Por mês", List.of("mes", "renda_mensal_brl", "renda_extra_brl",
-                                "gastos_brl", "aportes_brl", "aplicado_patrimonio_brl", "diferenca_gastos_brl"),
-                                months, EMPTY),
-                        new ReportDocument.Table("Por mês e verba", List.of("mes", "verba", "gastos_brl",
-                                "aportes_brl", "diferenca_gastos_brl"), details, EMPTY)));
+                "Resumo de " + DATE.format(range.from()) + " a " + DATE.format(range.to()), List.of(SHARED_NOTE), tables);
     }
 
     @Transactional(readOnly = true)

@@ -35,6 +35,7 @@ data class LedgerEntryView(
     val deletedAt: String? = null,
     /** `202`: o gasto ficou pendente de aprovação do proprietário e ainda não está no ledger (ADR-0041). */
     val pendingApproval: Boolean = false,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 data class HistoryItemView(
@@ -46,12 +47,18 @@ data class HistoryItemView(
     val isOwner: Boolean get() = role == EnvelopeRole.OWNER
 }
 
+/** Soma em uma moeda diferente de BRL, que nunca entra nos totais em reais. */
+data class CurrencyTotalView(val currency: EnvelopeCurrency, val amount: Money) {
+    fun format(): String = amount.format(currency)
+}
+
 data class HistoryPageView(
     val items: List<HistoryItemView>,
     val page: Int,
     val hasNext: Boolean,
     /** Soma dos gastos ativos que atendem aos filtros, em todas as páginas. */
     val matchedTotal: Money = Money(0),
+    val foreignTotals: List<CurrencyTotalView> = emptyList(),
 )
 
 /** Item do feed `GET /timeline`; `type` é o nome cru da API (tipos futuros viram "Evento"). */
@@ -62,6 +69,7 @@ data class TimelineItemView(
     val amount: Money?,
     val description: String?,
     val summary: String?,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 /** Página do feed por cursor; `totals` da API é ignorado na v1. */
@@ -87,6 +95,7 @@ data class HistorySummaryView(
     val accumulatedBalance: Money,
     val monthlyTotals: List<MonthlyTotalView>,
     val purposeTotals: List<PurposeTotalView>,
+    val foreignTotals: List<CurrencyTotalView> = emptyList(),
 )
 
 data class LedgerEntryRevisionView(
@@ -96,6 +105,7 @@ data class LedgerEntryRevisionView(
     val previousDescription: String?,
     val previousEnvelopeId: String,
     val changedAt: String,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 data class LedgerEntryRevisionPageView(
@@ -109,6 +119,8 @@ data class NewLedgerEntry(
     val amount: Money,
     val occurredAt: String,
     val description: String? = null,
+    /** Moeda da verba; a API recusa outra. */
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 /**
@@ -119,6 +131,7 @@ data class LedgerEntryEdit(
     val envelopeId: String,
     val amount: Money,
     val description: String?,
+    val currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 )
 
 interface LedgerGateway {

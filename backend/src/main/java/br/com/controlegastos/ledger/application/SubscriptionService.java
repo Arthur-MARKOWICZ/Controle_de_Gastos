@@ -108,7 +108,7 @@ public class SubscriptionService {
     @Transactional
     public RecurringEntry accept(UUID envelopeId, String description, Money amount, int dayOfMonth) {
         UUID userId = requireAccess();
-        recurringEntries.requireOwnedEnvelope(envelopeId);
+        recurringEntries.requireRecurringEnvelope(envelopeId);
         // Trava a verba: dois aceites simultâneos não criam duas recorrências.
         jdbc.queryForList("SELECT id FROM envelope WHERE id = ? FOR UPDATE", envelopeId);
         String key = SubscriptionDetector.descriptionKey(description);
@@ -204,7 +204,7 @@ public class SubscriptionService {
         LocalDate from = today.withDayOfMonth(1).minusMonths(SubscriptionDetector.WINDOW_MONTHS - 1);
         List<SubscriptionDetector.Charge> charges = ledger.findActiveExpensesByAuthorBetween(userId, from, today)
                 .stream()
-                .filter(entry -> owned.containsKey(entry.envelopeId()))
+                .filter(entry -> owned.containsKey(entry.envelopeId()) && !owned.get(entry.envelopeId()).isTravel())
                 .map(entry -> new SubscriptionDetector.Charge(entry.envelopeId(), entry.description(),
                         entry.amount(), entry.occurredAt()))
                 .toList();

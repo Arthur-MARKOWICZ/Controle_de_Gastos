@@ -56,4 +56,31 @@ describe("SettlementPanel", () => {
 
     expect(await screen.findByText(/Tudo acertado/)).toBeDefined();
   });
+
+  it("em viagem, mostra a dívida em euro e registra o recebimento sem período", async () => {
+    const client = {
+      getSettlement: vi.fn().mockResolvedValue({
+        currency: "EUR", balances: [], transfers: [{ from: "u2", to: "u1", amount: "50.00" }],
+      }),
+      registerSettlementPayment: vi.fn().mockResolvedValue({}),
+    } as unknown as ApiClient;
+    render(<SettlementPanel client={client} envelopeId="e1" names={names} currentUserId="u1" />);
+
+    expect(await screen.findByText(/B deve €\s50,00 a A/)).toBeDefined();
+    expect(vi.mocked(client.getSettlement).mock.calls[0].slice(1).filter(Boolean)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /Registrar recebimento/ }));
+
+    await waitFor(() =>
+      expect(client.registerSettlementPayment).toHaveBeenCalledWith("e1", { payerId: "u2", amount: "50.00" }),
+    );
+  });
+
+  it("viagem sem dívidas não fala em período", async () => {
+    const client = {
+      getSettlement: vi.fn().mockResolvedValue({ currency: "EUR", balances: [], transfers: [] }),
+    } as unknown as ApiClient;
+    render(<SettlementPanel client={client} envelopeId="e1" names={names} currentUserId="u1" />);
+
+    expect((await screen.findByText(/Tudo acertado/)).textContent).not.toMatch(/período/);
+  });
 });

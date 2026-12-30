@@ -1,5 +1,6 @@
 package br.com.controlegastos.ledger.web;
 
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.ledger.application.LedgerService;
 import br.com.controlegastos.ledger.domain.LedgerEntry;
 import br.com.controlegastos.ledger.domain.LedgerEntryRevision;
@@ -56,9 +57,7 @@ public class HistoryController {
         if (!body.has("envelopeId") || !body.get("envelopeId").isString()) {
             throw new IllegalArgumentException("O campo envelopeId é obrigatório");
         }
-        if (!body.has("amount") || !body.get("amount").isObject()) {
-            throw new IllegalArgumentException("O campo amount é obrigatório");
-        }
+        MoneyJson.EnvelopeMoney amount = MoneyJson.requiredInEnvelopeCurrency(body, "amount");
         if (body.size() > 3 || (body.has("description") && !body.get("description").isString() && !body.get("description").isNull())) {
             throw new IllegalArgumentException("Campos de edição inválidos");
         }
@@ -70,7 +69,8 @@ public class HistoryController {
         }
         String description = body.has("description") && !body.get("description").isNull()
                 ? body.get("description").asString() : null;
-        return EntryResponse.from(ledger.editExpense(id, envelopeId, money(body.get("amount")), description));
+        return EntryResponse.from(
+                ledger.editExpense(id, envelopeId, amount.money(), amount.currency(), description), amount.currency());
     }
 
     @DeleteMapping("/ledger/entries/{id}")
@@ -95,39 +95,38 @@ public class HistoryController {
         }
     }
 
-    private Money money(JsonNode node) {
-        if (node.size() != 2 || !node.has("amount") || !node.get("amount").isString()
-                || !node.has("currency") || !"BRL".equals(node.get("currency").asString())) {
-            throw new IllegalArgumentException("Money inválido");
-        }
-        String amount = node.get("amount").asString();
-        if (!amount.matches("^\\d{1,17}\\.\\d{2}$")) throw new IllegalArgumentException("Amount deve ter duas casas decimais");
-        return Money.brl(amount);
-    }
+    record MoneyResponse(String amount, EnvelopeCurrency currency) {
+        static MoneyResponse from(Money amount) { return of(amount, EnvelopeCurrency.BRL); }
 
-    record MoneyResponse(String amount, String currency) {
-        static MoneyResponse from(Money amount) { return new MoneyResponse(amount.toPlainString(), amount.currency()); }
+        static MoneyResponse of(Money amount, EnvelopeCurrency currency) {
+            return new MoneyResponse(amount.toPlainString(), currency);
+        }
+
+        static List<MoneyResponse> foreign(List<LedgerService.CurrencyTotal> totals) {
+            return totals.stream().map(total -> of(total.amount(), total.currency())).toList();
+        }
     }
 
     record EntryResponse(UUID id, UUID envelopeId, String kind, MoneyResponse amount, String occurredAt,
                          String description, UUID authorId, Instant createdAt, Instant deletedAt) {
-        static EntryResponse from(LedgerEntry entry) {
-            return new EntryResponse(entry.id(), entry.envelopeId(), entry.kind().name(), MoneyResponse.from(entry.amount()),
+        static EntryResponse from(LedgerEntry entry, EnvelopeCurrency currency) {
+            return new EntryResponse(entry.id(), entry.envelopeId(), entry.kind().name(), MoneyResponse.of(entry.amount(), currency),
                     entry.occurredAt().toString(), entry.description(), entry.authorId(), entry.createdAt(), entry.deletedAt());
         }
     }
 
     record HistoryItemResponse(EntryResponse entry, String envelopeName, String purpose, String role) {
         static HistoryItemResponse from(LedgerService.HistoryEntry item) {
-            return new HistoryItemResponse(EntryResponse.from(item.entry()), item.envelopeName(), item.purpose().name(), item.role());
+            return new HistoryItemResponse(EntryResponse.from(item.entry(), item.currency()), item.envelopeName(), item.purpose().name(), item.role());
         }
     }
 
     record HistoryPageResponse(List<HistoryItemResponse> items, int page, int size, boolean hasNext,
-                               MoneyResponse matchedTotal) {
+                               MoneyResponse matchedTotal, List<MoneyResponse> foreignTotals) {
         static HistoryPageResponse from(LedgerService.HistoryPage page) {
             return new HistoryPageResponse(page.items().stream().map(HistoryItemResponse::from).toList(),
-                    page.page(), page.size(), page.hasNext(), MoneyResponse.from(page.matchedTotal()));
+                    page.page(), page.size(), page.hasNext(), MoneyResponse.from(page.matchedTotal()),
+                    MoneyResponse.foreign(page.foreignTotals()));
         }
     }
 
@@ -146,7 +145,8 @@ public class HistoryController {
     record HistorySummaryResponse(MoneyResponse income, MoneyResponse expenses, MoneyResponse applied,
                                   MoneyResponse netBalance, MoneyResponse accumulatedBalance,
                                   List<MonthlyTotalResponse> monthlyTotals,
-                                  List<PurposeTotalResponse> purposeTotals) {
+                                  List<PurposeTotalResponse> purposeTotals,
+                                  List<MoneyResponse> foreignTotals) {
         static HistorySummaryResponse from(LedgerService.HistorySummary summary) {
             return new HistorySummaryResponse(
                     MoneyResponse.from(summary.income()),
@@ -155,21 +155,22 @@ public class HistoryController {
                     MoneyResponse.from(summary.netBalance()),
                     MoneyResponse.from(summary.accumulatedBalance()),
                     summary.monthlyTotals().stream().map(MonthlyTotalResponse::from).toList(),
-                    summary.purposeTotals().stream().map(PurposeTotalResponse::from).toList());
+                    summary.purposeTotals().stream().map(PurposeTotalResponse::from).toList(),
+                    MoneyResponse.foreign(summary.foreignTotals()));
         }
     }
 
     record RevisionResponse(UUID id, UUID ledgerEntryId, String action, UUID actorUserId,
                             UUID previousEnvelopeId, MoneyResponse previousAmount,
                             String previousDescription, Instant changedAt) {
-        static RevisionResponse from(LedgerEntryRevision revision) {
+        static RevisionResponse from(LedgerEntryRevision revision, EnvelopeCurrency currency) {
             return new RevisionResponse(
                     revision.id(),
                     revision.ledgerEntryId(),
                     revision.action().name(),
                     revision.actorUserId(),
                     revision.previousEnvelopeId(),
-                    MoneyResponse.from(revision.previousAmount()),
+                    MoneyResponse.of(revision.previousAmount(), currency),
                     revision.previousDescription(),
                     revision.changedAt());
         }
@@ -178,7 +179,7 @@ public class HistoryController {
     record RevisionPageResponse(List<RevisionResponse> items, int page, int size, boolean hasNext) {
         static RevisionPageResponse from(LedgerService.RevisionPage page) {
             return new RevisionPageResponse(
-                    page.items().stream().map(RevisionResponse::from).toList(),
+                    page.items().stream().map(item -> RevisionResponse.from(item, page.currency())).toList(),
                     page.page(),
                     page.size(),
                     page.hasNext());

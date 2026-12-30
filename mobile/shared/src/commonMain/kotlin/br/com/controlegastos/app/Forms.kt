@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-private const val MAX_NAME = 80
+internal const val MAX_NAME = 80
 private const val MILLIS_PER_DAY = 86_400_000L
 
 /** Resultado de uma submissão: `null` quando deu certo, senão a mensagem de erro. */
@@ -45,10 +45,12 @@ internal fun EnvelopeFormDialog(
     var dueMonth by remember { mutableStateOf("1") }
     var dueDay by remember { mutableStateOf("1") }
     var fundingMode by remember { mutableStateOf(FundingMode.MONTHLY) }
+    var travel by remember { mutableStateOf(TravelInput()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val annual = purpose == EnvelopePurpose.ANNUAL_EXPENSE
+    val isTravel = purpose == EnvelopePurpose.TRAVEL
     val dueMonthValue = dueMonth.toIntOrNull()
     val dueDayValue = dueDay.toIntOrNull()
     val dueValid = !annual || (
@@ -56,11 +58,15 @@ internal fun EnvelopeFormDialog(
             dueDayValue != null &&
             dueDayValue in 1..YearMonth(2024, dueMonthValue ?: 1).lengthOfMonth()
         )
-    val amountValid = if (annual) AmountInput.toMoney(annualDigits).cents > 0 else baseDigits.isNotEmpty()
+    val amountValid = when {
+        isTravel -> travel.isValid
+        annual -> AmountInput.toMoney(annualDigits).cents > 0
+        else -> baseDigits.isNotEmpty()
+    }
 
     FormDialog(
-        title = "Nova verba",
-        confirmLabel = "Criar verba",
+        title = if (isTravel) "Nova viagem" else "Nova verba",
+        confirmLabel = if (isTravel) "Criar viagem" else "Criar verba",
         confirmEnabled = name.isNotBlank() && amountValid && dueValid &&
             (purpose != EnvelopePurpose.SAVINGS_TARGET || isDeadlineInput(targetMonth)),
         busy = busy,
@@ -69,7 +75,15 @@ internal fun EnvelopeFormDialog(
             busy = true
             message = null
             onSubmit(
-                NewEnvelope(
+                if (isTravel) NewEnvelope(
+                    name = name.trim(),
+                    purpose = purpose,
+                    context = context,
+                    currency = travel.currency,
+                    plannedAmount = travel.plannedAmount,
+                    startDate = travel.startDate.ifEmpty { null },
+                    endDate = travel.endDate.ifEmpty { null },
+                ) else NewEnvelope(
                     name = name.trim(),
                     purpose = purpose,
                     baseAmount = AmountInput.toMoney(baseDigits),
@@ -115,7 +129,9 @@ internal fun EnvelopeFormDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (annual) {
+            if (isTravel) {
+                TravelFields(travel, currencyLocked = false) { travel = it }
+            } else if (annual) {
                 AmountField(annualDigits, { annualDigits = it }, "Valor anual")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -160,6 +176,17 @@ internal fun EnvelopeEditDialog(
     onDismiss: () -> Unit,
     /** Só com perfil de negócio ativo; "Sem categoria" e participantes nunca trocam. */
     showContext: Boolean = false,
+) {
+    if (envelope.isTravel) TravelEditDialog(envelope, onSubmit, onDismiss, showContext)
+    else MonthlyEnvelopeEditDialog(envelope, onSubmit, onDismiss, showContext)
+}
+
+@Composable
+private fun MonthlyEnvelopeEditDialog(
+    envelope: EnvelopeView,
+    onSubmit: (EnvelopeEdit, FormResult) -> Unit,
+    onDismiss: () -> Unit,
+    showContext: Boolean,
 ) {
     var context by remember { mutableStateOf(envelope.context) }
     val changesContext = showContext && envelope.isOwner && !envelope.system

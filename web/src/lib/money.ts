@@ -1,11 +1,29 @@
-export function formatBRL(plain: string): string {
+import type { CurrencyCode } from "./api";
+
+/** Formata a string decimal da API na moeda recebida, sem passar por ponto flutuante. */
+export function formatMoney(plain: string, currency: CurrencyCode): string {
   const normalized = plain.trim();
   if (!isValidBRL(normalized) && !isValidBRLNegative(normalized)) {
     return normalized;
   }
-  const value = Number(normalized);
-  if (Number.isNaN(value)) return normalized;
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+  // Duas casas sempre: o padrão do Intl arredonda COP para inteiro.
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .format(normalized as `${number}`);
+}
+
+export function formatBRL(plain: string): string {
+  return formatMoney(plain, "BRL");
+}
+
+/** Símbolo usado nos rótulos de campo, como "€". */
+export function currencySymbol(currency: CurrencyCode): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).formatToParts(0)
+    .find((part) => part.type === "currency")?.value ?? currency;
+}
+
+/** Rótulo do campo de valor; em reais mantém "Valor (BRL)". */
+export function amountLabel(currency: CurrencyCode): string {
+  return `Valor (${currency === "BRL" ? "BRL" : currencySymbol(currency)})`;
 }
 
 export function parseBRLInput(ptBR: string): string {

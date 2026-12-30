@@ -119,9 +119,10 @@ internal fun AmountField(
     hint: String? = AMOUNT_HINT,
     /** Ajuste opcional: campo vazio em vez de "R$ 0,00" até a primeira digitação. */
     emptyWhenBlank: Boolean = false,
+    currency: EnvelopeCurrency = EnvelopeCurrency.BRL,
 ) {
     OutlinedTextField(
-        value = if (emptyWhenBlank && digits.isEmpty()) "" else AmountInput.display(digits),
+        value = if (emptyWhenBlank && digits.isEmpty()) "" else AmountInput.display(digits, currency),
         onValueChange = { onDigitsChange(AmountInput.sanitize(it)) },
         label = { Text(label) },
         supportingText = hint?.let { { Text(it) } },

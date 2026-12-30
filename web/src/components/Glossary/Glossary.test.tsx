@@ -13,11 +13,19 @@ describe("Glossary", () => {
     expect(core.getAllByRole("term").map((t) => t.textContent)).toEqual(["Verba", "Não alocado", "Saldo acumulado", "Reiniciar meta", "Acerto de contas"]);
   });
 
-  it("explica os cinco tipos de verba aceitos pela API", () => {
+  it("explica os seis tipos de verba aceitos pela API", () => {
     render(<Glossary />);
 
     const types = within(screen.getByLabelText("Tipos de verba"));
-    expect(types.getAllByRole("term")).toHaveLength(5);
+    expect(types.getAllByRole("term")).toHaveLength(6);
+  });
+
+  it("explica que a viagem não usa a renda mensal e tem uma só moeda", () => {
+    render(<Glossary />);
+
+    const travel = screen.getByText("Viagem").closest("div");
+    expect(travel?.textContent).toMatch(/renda/i);
+    expect(travel?.textContent).toMatch(/moeda/i);
   });
 
   it("explica que a meta de aporte acumula por mês e como reiniciá-la", () => {

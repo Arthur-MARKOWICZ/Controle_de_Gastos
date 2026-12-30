@@ -2,7 +2,10 @@ package br.com.controlegastos.ledger.web;
 
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
+import br.com.controlegastos.envelopes.application.TravelService;
+import br.com.controlegastos.envelopes.application.TravelView;
 import br.com.controlegastos.envelopes.domain.Envelope;
+import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
 import br.com.controlegastos.envelopes.domain.SavingsDeadline;
 import br.com.controlegastos.identity.application.AuthenticationService;
 import br.com.controlegastos.income.application.IncomeQuery;
@@ -34,12 +37,14 @@ public class LedgerController {
     private final IncomeQuery incomes;
     private final AuthenticationService authentication;
     private final PendingApprovalCounter pendingApprovals;
+    private final TravelService travels;
     private final Clock clock;
 
     LedgerController(EnvelopeService envelopes, LedgerService ledger,
                      ExpenseSuggestionService suggestions,
                      IncomeQuery incomes, AuthenticationService authentication,
-                     PendingApprovalCounter pendingApprovals, Clock clock) {
+                     PendingApprovalCounter pendingApprovals, TravelService travels, Clock clock) {
+        this.travels = travels;
         this.clock = clock;
         this.pendingApprovals = pendingApprovals;
         this.envelopes = envelopes;
@@ -75,22 +80,25 @@ public class LedgerController {
                     ? GoalProgressDTO.from(ledger.goalProgressFor(e, ym)) : null;
             String role = e.ownerId().equals(userId) ? "OWNER" : "PARTICIPANT";
             Money base = hide ? Money.zero() : e.baseAmount();
+            TravelView travel = travels.view(e, userId);
             var profile = envelopes.participantProfileOf(e, userId);
             return new SummaryEnvelope(e.id(), e.ownerId(), e.name(), e.purpose().name(),
-                    new MoneyDTO(base.toPlainString(), base.currency()),
-                    e.targetAmount() == null || hide ? null : new MoneyDTO(e.targetAmount().toPlainString(), e.targetAmount().currency()),
+                    MoneyDTO.of(base, e.currency()),
+                    e.targetAmount() == null || hide ? null : MoneyDTO.of(e.targetAmount(), e.currency()),
                     hide ? null : e.targetReachedAt(),
-                    e.annualAmount() == null || hide ? null : new AnnualExpenseDTO(new MoneyDTO(e.annualAmount().toPlainString(), e.annualAmount().currency()),
+                    e.annualAmount() == null || hide ? null : new AnnualExpenseDTO(MoneyDTO.of(e.annualAmount(), e.currency()),
                             e.annualDueDate().getMonthValue(), e.annualDueDate().getDayOfMonth(), e.annualFundingMode().name()),
                     goalProgress,
-                    new MoneyDTO(available.toPlainString(), available.currency()),
+                    MoneyDTO.of(available, e.currency()),
                     available.isNegative(), role, e.wealthAllocation(), e.createdAt(), e.archivedAt(), e.version(), e.isSystem(),
                     profile == null ? null : profile.name(),
                     envelopes.isShared(e, userId),
                     role.equals("OWNER") ? pendingApprovals.pendingCount(e.id()) : 0,
                     hide ? null : deadlineOf(e, today),
                     e.context().name(),
-                    !envelopes.isOutsidePersonalBudget(e));
+                    !envelopes.isOutsidePersonalBudget(e),
+                    e.currency(),
+                    travel == null ? null : TravelDTO.of(travel, e.currency()));
         }).toList();
 
         Money allocated = visible.stream()
@@ -116,8 +124,8 @@ public class LedgerController {
 
         return new SummaryResponse(
                 incomeDTO,
-                new MoneyDTO(allocated.toPlainString(), allocated.currency()),
-                new MoneyDTO(unallocated.toPlainString(), unallocated.currency()),
+                MoneyDTO.of(allocated, EnvelopeCurrency.BRL),
+                MoneyDTO.of(unallocated, EnvelopeCurrency.BRL),
                 usagePct,
                 envelopeViews
         );
@@ -130,21 +138,39 @@ public class LedgerController {
                 ledger.availableFor(e, YearMonth.from(today)), today);
         Money monthly = deadline.monthlyRequired();
         return new DeadlineDTO(deadline.targetMonth().toString(), deadline.status().name(), deadline.monthsLeft(),
-                monthly == null ? null : new MoneyDTO(monthly.toPlainString(), monthly.currency()));
+                monthly == null ? null : MoneyDTO.of(monthly, EnvelopeCurrency.BRL));
     }
 
     private YearMonth parseMonth(String month) {
         try { return YearMonth.parse(month); } catch (DateTimeParseException e) { throw new IllegalArgumentException("Mês inválido"); }
     }
 
-    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "BRL") String currency) {}
+    record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopeCurrency currency) {
+        static MoneyDTO of(Money money, EnvelopeCurrency currency) {
+            return money == null ? null : new MoneyDTO(money.toPlainString(), currency);
+        }
+    }
+
+    @Schema(description = "Só em viagem. Para DEPENDENT, valores e currencyLocked são nulos")
+    record TravelDTO(MoneyDTO plannedAmount, MoneyDTO spentAmount,
+                     MoneyDTO remainingAmount, MoneyDTO exceededAmount,
+                     @Schema(nullable = true, format = "date") String startDate,
+                     @Schema(nullable = true, format = "date") String endDate,
+                     @Schema(nullable = true, description = "A moeda não pode mais ser trocada") Boolean currencyLocked) {
+        static TravelDTO of(TravelView view, EnvelopeCurrency currency) {
+            return new TravelDTO(MoneyDTO.of(view.plannedAmount(), currency), MoneyDTO.of(view.spentAmount(), currency),
+                    MoneyDTO.of(view.remainingAmount(), currency), MoneyDTO.of(view.exceededAmount(), currency),
+                    view.startDate() == null ? null : view.startDate().toString(),
+                    view.endDate() == null ? null : view.endDate().toString(), view.currencyLocked());
+        }
+    }
     record AnnualExpenseDTO(MoneyDTO annualAmount, int dueMonth, int dueDay, String fundingMode) {}
     record GoalProgressDTO(MoneyDTO plannedAmount, MoneyDTO contributedAmount, MoneyDTO remainingAmount, int percent) {
         static GoalProgressDTO from(LedgerService.GoalProgress progress) {
             return new GoalProgressDTO(
-                    new MoneyDTO(progress.plannedAmount().toPlainString(), progress.plannedAmount().currency()),
-                    new MoneyDTO(progress.contributedAmount().toPlainString(), progress.contributedAmount().currency()),
-                    new MoneyDTO(progress.remainingAmount().toPlainString(), progress.remainingAmount().currency()),
+                    MoneyDTO.of(progress.plannedAmount(), EnvelopeCurrency.BRL),
+                    MoneyDTO.of(progress.contributedAmount(), EnvelopeCurrency.BRL),
+                    MoneyDTO.of(progress.remainingAmount(), EnvelopeCurrency.BRL),
                     progress.percent());
         }
     }
@@ -154,7 +180,9 @@ public class LedgerController {
                             boolean shared, int pendingApprovalCount,
                             DeadlineDTO deadline,
                             @Schema(allowableValues = {"PERSONAL", "BUSINESS"}) String context,
-                            boolean countsInPersonalBudget) {}
+                            boolean countsInPersonalBudget,
+                            EnvelopeCurrency currency,
+                            TravelDTO travel) {}
     record DeadlineDTO(String targetMonth, @Schema(allowableValues = {"OPEN", "REACHED", "OVERDUE"}) String status,
                        int monthsLeft, MoneyDTO monthlyRequired) {}
     record SummaryResponse(IncomeDTO income, MoneyDTO allocated, MoneyDTO unallocated, BigDecimal usagePct, List<SummaryEnvelope> envelopes) {}

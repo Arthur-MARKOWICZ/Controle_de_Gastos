@@ -38,6 +38,7 @@
   --purpose-fixed: #bd2d28;
   --purpose-savings: #5b3e7a;
   --purpose-annual: #9a5b13;
+  --purpose-travel: #a3346b;
 
   --overlay: rgba(15, 17, 20, 0.54);
 
@@ -129,6 +130,7 @@
   --purpose-fixed: #f26b66;
   --purpose-savings: #b592db;
   --purpose-annual: #e6a65c;
+  --purpose-travel: #ee8db8;
 
   --brand-panel: #121519;
   --brand-panel-text: #f1f3f5;

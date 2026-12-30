@@ -308,3 +308,52 @@ describe("9.4 acessibilidade do formulário", () => {
     gatilho.remove();
   });
 });
+
+describe("gasto em viagem de outra moeda", () => {
+  const eur = (amount: string) => ({ amount, currency: "EUR" });
+  const europa = envelope({
+    id: "env-europa",
+    name: "Europa",
+    purpose: "TRAVEL",
+    currency: "EUR",
+    baseAmount: eur("0.00"),
+    available: eur("50.00"),
+    travel: {
+      plannedAmount: eur("1500.00"),
+      spentAmount: eur("1450.00"),
+      remainingAmount: eur("50.00"),
+      exceededAmount: eur("0.00"),
+      startDate: null,
+      endDate: null,
+    },
+  });
+
+  it("envia o gasto em EUR e projeta o saldo em euro", async () => {
+    const user = userEvent.setup();
+    const { ipc, onRegistered } = montar({ verba: europa });
+    const dialog = screen.getByRole("dialog", { name: "Registrar gasto" });
+    expect(dialog.textContent).not.toMatch(/reais|R\$/);
+
+    await user.type(screen.getByLabelText("Valor"), "4000");
+    expect(screen.getByTestId("saldo-projetado").textContent).toMatch(/€\s10,00/);
+    await user.click(screen.getByRole("button", { name: "Registrar gasto" }));
+
+    await waitFor(() => expect(onRegistered).toHaveBeenCalled());
+    expect(corpoEnviado(ipc, "env-europa").amount).toEqual({ amount: "40.00", currency: "EUR" });
+  });
+
+  it("recusa por moeda divergente não é tratada como gasto lançado", async () => {
+    const user = userEvent.setup();
+    const { onRegistered, onClose } = montar({
+      verba: europa,
+      resposta: { status: 400, body: { code: "CURRENCY_MISMATCH", detail: "A moeda do gasto é diferente da moeda da verba." } },
+    });
+
+    await user.type(screen.getByLabelText("Valor"), "4000");
+    await user.click(screen.getByRole("button", { name: "Registrar gasto" }));
+
+    expect(await screen.findByTestId("resumo-de-erro")).toBeTruthy();
+    expect(onRegistered).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

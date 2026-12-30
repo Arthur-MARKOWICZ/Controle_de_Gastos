@@ -2426,12 +2426,15 @@ paths:
           format: uuid
       - name: from
         in: query
-        required: true
+        description: "Opcional só em viagem: sem from e to, o acerto cobre a viagem\
+          \ inteira"
+        required: false
         schema:
           type: string
       - name: to
         in: query
-        required: true
+        description: "Opcional só em viagem, junto com from"
+        required: false
         schema:
           type: string
       responses:
@@ -3063,6 +3066,24 @@ components:
           - BUSINESS
         countsInPersonalBudget:
           type: boolean
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
+        travel:
+          $ref: "#/components/schemas/TravelDTO"
     GoalProgressDTO:
       type: object
       properties:
@@ -3085,9 +3106,48 @@ components:
           type: string
           enum:
           - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
       required:
       - amount
       - currency
+    TravelDTO:
+      type: object
+      description: "Só em viagem. Para DEPENDENT, valores e currencyLocked são nulos"
+      properties:
+        plannedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        spentAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        remainingAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        exceededAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        startDate:
+          type:
+          - string
+          - "null"
+          format: date
+        endDate:
+          type:
+          - string
+          - "null"
+          format: date
+        currencyLocked:
+          type:
+          - boolean
+          - "null"
+          description: A moeda não pode mais ser trocada
     BusinessProfileRequest:
       type: object
       properties:
@@ -3595,6 +3655,7 @@ components:
           - FIXED
           - SAVINGS_TARGET
           - ANNUAL_EXPENSE
+          - TRAVEL
         baseAmount:
           $ref: "#/components/schemas/MoneyDTO"
         targetAmount:
@@ -3622,6 +3683,34 @@ components:
           enum:
           - PERSONAL
           - BUSINESS
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
+        plannedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        startDate:
+          type:
+          - string
+          - "null"
+          format: date
+        endDate:
+          type:
+          - string
+          - "null"
+          format: date
       required:
       - name
       - purpose
@@ -3670,13 +3759,15 @@ components:
           - string
           - "null"
           format: date
-          description: "Início do período; padrão: mês corrente"
+          description: "Início do período; padrão: mês corrente ou, em viagem, a viagem\
+            \ inteira"
         to:
           type:
           - string
           - "null"
           format: date
-          description: "Fim do período; padrão: mês corrente"
+          description: "Fim do período; padrão: mês corrente ou, em viagem, a viagem\
+            \ inteira"
       required:
       - amount
       - payerId
@@ -3689,6 +3780,22 @@ components:
         amount:
           type: string
           pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
     ApprovalResponse:
       type: object
       properties:
@@ -3722,6 +3829,18 @@ components:
           type: string
           enum:
           - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
     BusinessMoney:
       type: object
       properties:
@@ -3970,6 +4089,20 @@ components:
           type: string
         currency:
           type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
     UpdateEnvelopeBody:
       type: object
       properties:
@@ -3986,6 +4119,7 @@ components:
           - FIXED
           - SAVINGS_TARGET
           - ANNUAL_EXPENSE
+          - TRAVEL
         baseAmount:
           $ref: "#/components/schemas/MoneyDTO"
         targetAmount:
@@ -4013,6 +4147,34 @@ components:
           enum:
           - PERSONAL
           - BUSINESS
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
+        plannedAmount:
+          $ref: "#/components/schemas/MoneyDTO"
+        startDate:
+          type:
+          - string
+          - "null"
+          format: date
+        endDate:
+          type:
+          - string
+          - "null"
+          format: date
       required:
       - version
     CurrentUserResponse:
@@ -4031,6 +4193,31 @@ components:
         updatedAt:
           type: string
           format: date-time
+    EnvelopeMoney:
+      type: object
+      properties:
+        amount:
+          type: string
+          pattern: "^\\d{1,17}\\.\\d{2}$"
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
+      required:
+      - amount
+      - currency
     TimelineItemResponse:
       type: object
       properties:
@@ -4045,7 +4232,7 @@ components:
           type: string
           format: date-time
         amount:
-          $ref: "#/components/schemas/Dto"
+          $ref: "#/components/schemas/EnvelopeMoney"
           description: Ausente em MONTH_CLOSING
         description:
           type:
@@ -4087,6 +4274,10 @@ components:
           $ref: "#/components/schemas/Dto"
         balance:
           $ref: "#/components/schemas/Dto"
+        foreignExpenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvelopeMoney"
     SubscriptionItem:
       type: object
       properties:
@@ -4695,6 +4886,10 @@ components:
           type: boolean
         matchedTotal:
           $ref: "#/components/schemas/MoneyResponse"
+        foreignTotals:
+          type: array
+          items:
+            $ref: "#/components/schemas/MoneyResponse"
     HistorySummaryResponse:
       type: object
       properties:
@@ -4716,6 +4911,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PurposeTotalResponse"
+        foreignTotals:
+          type: array
+          items:
+            $ref: "#/components/schemas/MoneyResponse"
     MonthlyTotalResponse:
       type: object
       properties:
@@ -4787,6 +4986,22 @@ components:
     SettlementResponse:
       type: object
       properties:
+        currency:
+          type: string
+          enum:
+          - BRL
+          - USD
+          - EUR
+          - GBP
+          - ARS
+          - UYU
+          - PEN
+          - COP
+          - MXN
+          - BOB
+          - CAD
+          - AUD
+          - CHF
         balances:
           type: array
           items:

@@ -83,6 +83,11 @@
   background: color-mix(in srgb, var(--purpose-annual) 14%, transparent);
 }
 
+.purposePill[data-purpose="TRAVEL"] {
+  color: var(--purpose-travel);
+  background: color-mix(in srgb, var(--purpose-travel) 14%, transparent);
+}
+
 .envelopeValue {
   display: flex;
   flex-wrap: wrap;

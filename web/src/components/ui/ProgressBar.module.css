@@ -45,6 +45,11 @@
   background: var(--purpose-annual);
 }
 
+.progressTrack[data-purpose="TRAVEL"]::-webkit-progress-value,
+.progressTrack[data-purpose="TRAVEL"]::-moz-progress-bar {
+  background: var(--purpose-travel);
+}
+
 .progressTrack[data-negative="true"]::-webkit-progress-value,
 .progressTrack[data-negative="true"]::-moz-progress-bar {
   background: var(--danger);
