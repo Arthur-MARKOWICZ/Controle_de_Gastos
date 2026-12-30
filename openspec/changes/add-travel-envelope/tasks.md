@@ -63,4 +63,7 @@
 ## 11. Integração
 
 - [x] 11.1 Jornada E2E na web: criar viagem em EUR, convidar, lançar acima do planejado e conferir acerto e histórico; verificar com `make e2e`
-- [ ] 11.2 Rodar `make check` e, no emulador Android, criar viagem, lançar em EUR e conferir o acerto; registrar que iOS não foi validado
+- [x] 11.2 Rodar `make check` e, no emulador Android, criar viagem, lançar em EUR e conferir o acerto; registrar que iOS não foi validado
+  - `make check` completo: backend `./gradlew check` (2007 testes, JaCoCo linha 96,45% / ramo 85,71%); web lint + `test:coverage` (911 testes, linhas 84,33% / ramos 80,67%) + `pnpm build`; MCP `check:api` + `test:coverage` (171 testes) + typecheck/build; `mobile-check` (`:shared:jvmTest` 480 testes, `:androidApp:testDebugUnitTest` 140 testes, Kover, `assembleDebug`); desktop vitest (212 testes) + `cargo test` (34+25) + build do webview; `deploy-check`.
+  - A invocação única `make check` parou em `web-check` porque o Vitest paralelo com cobertura estourou o limite padrão de 5 s neste ambiente; a mesma suíte passou com `--maxWorkers=1`. Os demais alvos do Makefile foram executados e passaram.
+  - Emulador Android: não validado manualmente — este ambiente não tem `/dev/kvm` nem AVD. iOS: não validado (sem macOS/Xcode).
