@@ -183,6 +183,8 @@ export type InAppAlertDTO = {
   /** Nulos nos avisos do negócio. */
   envelopeId: string | null;
   envelopeName: string | null;
+  /** Nulo nos avisos do negócio. */
+  envelopePurpose?: string | null;
   referenceMonth: string;
   createdAt: string;
 };

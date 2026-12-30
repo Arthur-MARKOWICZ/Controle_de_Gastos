@@ -5153,6 +5153,10 @@ components:
           type:
           - string
           - "null"
+        envelopePurpose:
+          type:
+          - string
+          - "null"
         referenceMonth:
           type: string
         createdAt:

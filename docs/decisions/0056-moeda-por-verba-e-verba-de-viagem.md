@@ -47,7 +47,9 @@ junto.
 - **Compartilhamento só em partes iguais.** `INCOME_PROPORTIONAL` é recusado e a renda dos membros não é
   lida. Sem período, o acerto cobre a viagem inteira, na moeda dela.
 - **Alerta.** Passar do planejado usa `NEGATIVE_BALANCE`, com a referência fixa no mês de criação da
-  viagem, para um gasto de outro mês resolver o mesmo alerta.
+  viagem, para um gasto de outro mês resolver o mesmo alerta. `GET /api/v1/alerts` devolve
+  `envelopePurpose` (sem valor nem moeda) para o cliente dizer que a viagem passou do planejado, sem
+  citar mês nem saldo negativo.
 - **Terceiro recebe `404`** em qualquer operação sobre a viagem.
 - **Clientes.** Web e Android criam e editam. Desktop e MCP só exibem e registram gastos.
 

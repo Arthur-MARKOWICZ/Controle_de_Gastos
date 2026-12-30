@@ -59,6 +59,23 @@ class TravelAlertsApiIntegrationTest extends AbstractTravelApiTest {
     }
 
     @Test
+    @DisplayName("a lista de alertas informa o propósito da viagem, sem valor nem moeda")
+    void propositoNaLista() throws Exception {
+        String owner = token("alerta-proposito@example.com");
+        String trip = createTravel(owner, "Europa", "EUR", "100.00");
+        spent(owner, trip, "150.00", "EUR", FEBRUARY, "Hotel");
+        awaitActive(owner, trip);
+
+        var items = json(getAs(owner, "/api/v1/alerts").andExpect(status().isOk()).andReturn()).get("items");
+        assertThat(items.valueStream()
+                .filter(item -> item.get("envelopeId").asString().equals(trip))
+                .map(item -> item.get("envelopePurpose").asString())
+                .toList()).containsExactly("TRAVEL");
+        assertThat(getAs(owner, "/api/v1/alerts").andReturn().getResponse().getContentAsString())
+                .doesNotContain("150.00", "EUR", "€");
+    }
+
+    @Test
     @DisplayName("já acima do planejado, gasto em outro mês não cria alerta novo")
     void jaEstavaAcima() throws Exception {
         String owner = token("alerta-acima@example.com");

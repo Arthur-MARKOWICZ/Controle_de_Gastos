@@ -14,6 +14,7 @@ Quando um lançamento ou a mudança do planejado levar o total de uma viagem de 
 - **GIVEN** uma viagem criada em dezembro que passa do planejado em fevereiro
 - **WHEN** o dono vê o alerta na web, no Android ou no desktop
 - **THEN** o texto diz que a viagem passou do planejado, sem citar mês nem saldo negativo
+- **AND** `GET /api/v1/alerts` traz `envelopePurpose` `TRAVEL`, sem valor nem moeda
 
 #### Scenario: Redução do planejado e aprovação simultâneas
 - **WHEN** o dono reduz o planejado e aprova um gasto ao mesmo tempo, e o total final excede o planejado

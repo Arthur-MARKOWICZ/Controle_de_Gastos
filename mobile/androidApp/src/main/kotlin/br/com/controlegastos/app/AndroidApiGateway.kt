@@ -536,6 +536,7 @@ class AndroidApiGateway(
                 envelopeName = json.optStringOrNull("envelopeName"),
                 referenceMonth = json.getString("referenceMonth"),
                 createdAt = json.getString("createdAt"),
+                envelopePurpose = json.optStringOrNull("envelopePurpose"),
             )
         }
     }

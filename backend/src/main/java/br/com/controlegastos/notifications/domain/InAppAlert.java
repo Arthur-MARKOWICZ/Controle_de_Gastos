@@ -28,6 +28,10 @@ public class InAppAlert {
     @Column(name = "envelope_name", length = 80)
     private String envelopeName;
 
+    /** Propósito da verba no momento do alerta; nulo nos avisos do negócio. */
+    @Column(name = "envelope_purpose", length = 20)
+    private String envelopePurpose;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "alert_type", nullable = false, length = 32)
     private AlertType type;
@@ -47,12 +51,13 @@ public class InAppAlert {
     protected InAppAlert() {
     }
 
-    private InAppAlert(UUID id, UUID ownerId, UUID envelopeId, String envelopeName, AlertType type,
-                       LocalDate referenceMonth, Instant createdAt) {
+    private InAppAlert(UUID id, UUID ownerId, UUID envelopeId, String envelopeName, String envelopePurpose,
+                       AlertType type, LocalDate referenceMonth, Instant createdAt) {
         this.id = Objects.requireNonNull(id);
         this.ownerId = Objects.requireNonNull(ownerId);
         this.envelopeId = Objects.requireNonNull(envelopeId);
         this.envelopeName = requireName(envelopeName);
+        this.envelopePurpose = envelopePurpose;
         this.type = Objects.requireNonNull(type);
         this.referenceMonth = Objects.requireNonNull(referenceMonth);
         this.createdAt = Objects.requireNonNull(createdAt);
@@ -60,11 +65,17 @@ public class InAppAlert {
 
     public static InAppAlert negativeBalance(UUID ownerId, UUID envelopeId, String envelopeName,
                                              YearMonth month, Instant now) {
+        return negativeBalance(ownerId, envelopeId, envelopeName, null, month, now);
+    }
+
+    public static InAppAlert negativeBalance(UUID ownerId, UUID envelopeId, String envelopeName,
+                                             String envelopePurpose, YearMonth month, Instant now) {
         return new InAppAlert(
                 UUID.randomUUID(),
                 ownerId,
                 envelopeId,
                 envelopeName,
+                envelopePurpose,
                 AlertType.NEGATIVE_BALANCE,
                 month.atDay(1),
                 now
@@ -73,19 +84,34 @@ public class InAppAlert {
 
     public static InAppAlert sharedExpense(UUID ownerId, UUID envelopeId, String envelopeName,
                                            YearMonth month, Instant now) {
-        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName,
+        return sharedExpense(ownerId, envelopeId, envelopeName, null, month, now);
+    }
+
+    public static InAppAlert sharedExpense(UUID ownerId, UUID envelopeId, String envelopeName,
+                                           String envelopePurpose, YearMonth month, Instant now) {
+        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName, envelopePurpose,
                 AlertType.SHARED_EXPENSE, month.atDay(1), now);
     }
 
     public static InAppAlert expensePendingApproval(UUID ownerId, UUID envelopeId, String envelopeName,
                                                     YearMonth month, Instant now) {
-        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName,
+        return expensePendingApproval(ownerId, envelopeId, envelopeName, null, month, now);
+    }
+
+    public static InAppAlert expensePendingApproval(UUID ownerId, UUID envelopeId, String envelopeName,
+                                                    String envelopePurpose, YearMonth month, Instant now) {
+        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName, envelopePurpose,
                 AlertType.EXPENSE_PENDING_APPROVAL, month.atDay(1), now);
     }
 
     public static InAppAlert priceIncrease(UUID ownerId, UUID envelopeId, String envelopeName,
                                            YearMonth month, Instant now) {
-        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName,
+        return priceIncrease(ownerId, envelopeId, envelopeName, null, month, now);
+    }
+
+    public static InAppAlert priceIncrease(UUID ownerId, UUID envelopeId, String envelopeName,
+                                           String envelopePurpose, YearMonth month, Instant now) {
+        return new InAppAlert(UUID.randomUUID(), ownerId, envelopeId, envelopeName, envelopePurpose,
                 AlertType.PRICE_INCREASE, month.atDay(1), now);
     }
 
@@ -122,6 +148,11 @@ public class InAppAlert {
 
     public String envelopeName() {
         return envelopeName;
+    }
+
+    /** Nulo nos alertas do negócio, que não têm verba. */
+    public String envelopePurpose() {
+        return envelopePurpose;
     }
 
     public AlertType type() {

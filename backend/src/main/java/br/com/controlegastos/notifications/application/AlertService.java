@@ -48,7 +48,7 @@ public class AlertService {
             if (alerts.findActiveNegative(ownerId, envelopeId, month.atDay(1)).isPresent()) {
                 return;
             }
-            InAppAlert alert = InAppAlert.negativeBalance(ownerId, envelopeId, envelopeName, month, now);
+            InAppAlert alert = InAppAlert.negativeBalance(ownerId, envelopeId, envelopeName, envelopePurpose, month, now);
             alerts.save(alert);
             events.publishEvent(new AlertRaised(ownerId, AlertType.NEGATIVE_BALANCE, envelopePurpose));
             log.info("negative_balance_alert_created alertId={} envelopeId={} ownerId={}",
@@ -73,7 +73,7 @@ public class AlertService {
         if (ownerId.equals(authorId)) {
             return;
         }
-        InAppAlert alert = alerts.save(InAppAlert.sharedExpense(ownerId, envelopeId, envelopeName, month, now));
+        InAppAlert alert = alerts.save(InAppAlert.sharedExpense(ownerId, envelopeId, envelopeName, envelopePurpose, month, now));
         events.publishEvent(new AlertRaised(ownerId, AlertType.SHARED_EXPENSE, envelopePurpose));
         log.info("shared_expense_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
     }
@@ -82,7 +82,7 @@ public class AlertService {
     @Transactional
     public void onExpensePendingApproval(UUID ownerId, UUID envelopeId, String envelopeName,
                                          String envelopePurpose, YearMonth month, Instant now) {
-        InAppAlert alert = alerts.save(InAppAlert.expensePendingApproval(ownerId, envelopeId, envelopeName, month, now));
+        InAppAlert alert = alerts.save(InAppAlert.expensePendingApproval(ownerId, envelopeId, envelopeName, envelopePurpose, month, now));
         events.publishEvent(new AlertRaised(ownerId, AlertType.EXPENSE_PENDING_APPROVAL, envelopePurpose));
         log.info("expense_pending_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
     }
@@ -91,7 +91,7 @@ public class AlertService {
     @Transactional
     public void onPriceIncrease(UUID ownerId, UUID envelopeId, String envelopeName, String envelopePurpose,
                                 YearMonth month, Instant now) {
-        InAppAlert alert = alerts.save(InAppAlert.priceIncrease(ownerId, envelopeId, envelopeName, month, now));
+        InAppAlert alert = alerts.save(InAppAlert.priceIncrease(ownerId, envelopeId, envelopeName, envelopePurpose, month, now));
         events.publishEvent(new AlertRaised(ownerId, AlertType.PRICE_INCREASE, envelopePurpose));
         log.info("price_increase_alert_created alertId={} envelopeId={} ownerId={}", alert.id(), envelopeId, ownerId);
     }
@@ -101,7 +101,7 @@ public class AlertService {
     public void onBillDue(UUID ownerId, UUID sourceId, LocalDate dueDate, UUID envelopeId, String envelopeName,
                           String envelopePurpose, Instant now) {
         UUID alertId = UUID.randomUUID();
-        if (alerts.insertBillDue(alertId, ownerId, envelopeId, envelopeName, dueDate.withDayOfMonth(1), now,
+        if (alerts.insertBillDue(alertId, ownerId, envelopeId, envelopeName, envelopePurpose, dueDate.withDayOfMonth(1), now,
                 sourceId, dueDate) == 0) {
             return;
         }

@@ -3154,6 +3154,7 @@ export interface components {
             /** Format: uuid */
             envelopeId?: string | null;
             envelopeName?: string | null;
+            envelopePurpose?: string | null;
             referenceMonth?: string;
             /** Format: date-time */
             createdAt?: string;

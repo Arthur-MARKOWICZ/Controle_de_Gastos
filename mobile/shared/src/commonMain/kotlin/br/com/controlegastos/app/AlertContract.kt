@@ -9,6 +9,8 @@ data class InAppAlertView(
     val envelopeName: String?,
     val referenceMonth: String,
     val createdAt: String,
+    /** Nulo nos avisos do negócio. */
+    val envelopePurpose: String? = null,
 )
 
 interface AlertGateway {
