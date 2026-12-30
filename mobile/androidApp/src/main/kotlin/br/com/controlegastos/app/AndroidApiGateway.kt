@@ -13,6 +13,7 @@ private const val DATA_COPY_PREFIX = "verbas-meus-dados-"
  * carrega biblioteca de serialização e os corpos são pequenos e estáveis.
  */
 private const val BUSINESS_PROFILE = "/api/v1/business/profile"
+private const val BUDGET_SPLIT = "/api/v1/envelopes/budget-split"
 
 class AndroidApiGateway(
     private val client: AndroidApiClient,
@@ -22,7 +23,54 @@ class AndroidApiGateway(
     private val onSessionEnded: suspend () -> Unit = {},
 ) : AuthGateway, EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway,
     RecurringGateway, NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway, ProjectionGateway,
-    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway, AccountDeletionGateway {
+    SharedEnvelopeGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway, AccountDeletionGateway,
+    BudgetSplitGateway {
+
+    // ------------------------------------------------- divisão de renda (ADR-0057)
+
+    override suspend fun loadBudgetSplit(): BudgetSplitView {
+        val body = client.requestJson("GET", BUDGET_SPLIT, failure = "Não foi possível carregar a divisão de renda")
+        return BudgetSplitView(
+            income = body.optJSONObject("income")?.let(::money),
+            available = body.optJSONObject("available")?.let(::money),
+            split = body.optJSONObject("split")?.let { split ->
+                SavedSplit(
+                    BudgetSplitTemplate.valueOf(split.getString("template")),
+                    split.getJSONArray("parts").mapObjects { part ->
+                        SplitPart(
+                            name = part.getString("name"),
+                            purpose = EnvelopePurpose.valueOf(part.getString("purpose")),
+                            wealthAllocation = part.getBoolean("wealthAllocation"),
+                            percentage = part.getInt("percentage"),
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    override suspend fun confirmBudgetSplit(confirmation: BudgetSplitConfirmation) {
+        val parts = JSONArray()
+        confirmation.parts.forEach {
+            parts.put(
+                JSONObject().put("name", it.name).put("purpose", it.purpose.api)
+                    .put("wealthAllocation", it.wealthAllocation).put("percentage", it.percentage),
+            )
+        }
+        val envelopes = JSONArray()
+        confirmation.envelopes.forEach {
+            envelopes.put(
+                JSONObject().put("name", it.name).put("purpose", it.purpose.api)
+                    .put("wealthAllocation", it.wealthAllocation).put("amount", moneyJson(it.amount)),
+            )
+        }
+        client.request(
+            "POST", BUDGET_SPLIT,
+            jsonBody = JSONObject().put("template", confirmation.template.name).put("parts", parts)
+                .put("envelopes", envelopes).put("expectedAvailable", moneyJson(confirmation.expectedAvailable))
+                .toString(),
+        ).orThrow("Não foi possível criar as verbas")
+    }
 
     // ---------------------------------------------------------------- negócio (ADR-0049)
 

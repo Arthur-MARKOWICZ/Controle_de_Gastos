@@ -1335,6 +1335,37 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApprovalResponse"
+  /api/v1/envelopes/budget-split:
+    get:
+      tags:
+      - envelope-controller
+      operationId: budgetSplit
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BudgetSplitResponse"
+    post:
+      tags:
+      - envelope-controller
+      operationId: confirmBudgetSplit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmBudgetSplitBody"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnvelopeResponse"
   /api/v1/business/revenues:
     get:
       tags:
@@ -3841,6 +3872,73 @@ components:
           - CAD
           - AUD
           - CHF
+    ConfirmBudgetSplitBody:
+      type: object
+      properties:
+        template:
+          type: string
+          enum:
+          - SIXTY_TWENTY
+          - FIFTY_THIRTY_TWENTY
+          - CUSTOM
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SplitPartDTO"
+        envelopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/SplitEnvelopeDTO"
+        expectedAvailable:
+          $ref: "#/components/schemas/MoneyDTO"
+      required:
+      - envelopes
+      - expectedAvailable
+      - parts
+      - template
+    SplitEnvelopeDTO:
+      type: object
+      properties:
+        name:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - FIXED
+          - LIMIT
+          - GOAL
+        wealthAllocation:
+          type: boolean
+        amount:
+          $ref: "#/components/schemas/MoneyDTO"
+      required:
+      - amount
+      - name
+      - purpose
+      - wealthAllocation
+    SplitPartDTO:
+      type: object
+      properties:
+        name:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - FIXED
+          - LIMIT
+          - GOAL
+        wealthAllocation:
+          type: boolean
+        percentage:
+          type: integer
+          format: int32
+          maximum: 100
+          minimum: 1
+      required:
+      - name
+      - percentage
+      - purpose
+      - wealthAllocation
     BusinessMoney:
       type: object
       properties:
@@ -5036,6 +5134,38 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovalResponse"
+    BudgetSplitResponse:
+      type: object
+      properties:
+        income:
+          type: "null"
+          $ref: "#/components/schemas/MoneyDTO"
+        available:
+          type: "null"
+          $ref: "#/components/schemas/MoneyDTO"
+        split:
+          type: "null"
+          $ref: "#/components/schemas/SavedSplitDTO"
+      required:
+      - available
+      - income
+      - split
+    SavedSplitDTO:
+      type: object
+      properties:
+        template:
+          type: string
+          enum:
+          - SIXTY_TWENTY
+          - FIFTY_THIRTY_TWENTY
+          - CUSTOM
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SplitPartDTO"
+      required:
+      - parts
+      - template
     BusinessRevenueListResponse:
       type: object
       properties:

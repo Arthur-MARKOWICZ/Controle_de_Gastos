@@ -804,6 +804,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/envelopes/budget-split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["budgetSplit"];
+        put?: never;
+        post: operations["confirmBudgetSplit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/revenues": {
         parameters: {
             query?: never;
@@ -2535,6 +2551,28 @@ export interface components {
             /** @enum {string} */
             currency?: "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "UYU" | "PEN" | "COP" | "MXN" | "BOB" | "CAD" | "AUD" | "CHF";
         };
+        ConfirmBudgetSplitBody: {
+            /** @enum {string} */
+            template: "SIXTY_TWENTY" | "FIFTY_THIRTY_TWENTY" | "CUSTOM";
+            parts: components["schemas"]["SplitPartDTO"][];
+            envelopes: components["schemas"]["SplitEnvelopeDTO"][];
+            expectedAvailable: components["schemas"]["MoneyDTO"];
+        };
+        SplitEnvelopeDTO: {
+            name: string;
+            /** @enum {string} */
+            purpose: "FIXED" | "LIMIT" | "GOAL";
+            wealthAllocation: boolean;
+            amount: components["schemas"]["MoneyDTO"];
+        };
+        SplitPartDTO: {
+            name: string;
+            /** @enum {string} */
+            purpose: "FIXED" | "LIMIT" | "GOAL";
+            wealthAllocation: boolean;
+            /** Format: int32 */
+            percentage: number;
+        };
         BusinessMoney: {
             amount: string;
             /** @enum {string} */
@@ -3098,6 +3136,16 @@ export interface components {
         };
         ApprovalListResponse: {
             items?: components["schemas"]["ApprovalResponse"][];
+        };
+        BudgetSplitResponse: {
+            income: components["schemas"]["MoneyDTO"];
+            available: components["schemas"]["MoneyDTO"];
+            split: components["schemas"]["SavedSplitDTO"];
+        };
+        SavedSplitDTO: {
+            /** @enum {string} */
+            template: "SIXTY_TWENTY" | "FIFTY_THIRTY_TWENTY" | "CUSTOM";
+            parts: components["schemas"]["SplitPartDTO"][];
         };
         BusinessRevenueListResponse: {
             items?: components["schemas"]["BusinessRevenueResponse"][];
@@ -4829,6 +4877,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApprovalResponse"];
+                };
+            };
+        };
+    };
+    budgetSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BudgetSplitResponse"];
+                };
+            };
+        };
+    };
+    confirmBudgetSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBudgetSplitBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EnvelopeResponse"][];
                 };
             };
         };

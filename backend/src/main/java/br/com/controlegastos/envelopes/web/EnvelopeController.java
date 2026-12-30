@@ -1,10 +1,14 @@
 package br.com.controlegastos.envelopes.web;
 
 import br.com.controlegastos.envelopes.application.AvailableBalanceQuery;
+import br.com.controlegastos.envelopes.application.BudgetSplitService;
 import br.com.controlegastos.envelopes.application.EnvelopeService;
 import br.com.controlegastos.envelopes.application.PendingApprovalCounter;
 import br.com.controlegastos.envelopes.application.TravelService;
 import br.com.controlegastos.envelopes.application.TravelView;
+import br.com.controlegastos.envelopes.domain.BudgetSplit;
+import br.com.controlegastos.envelopes.domain.BudgetSplitPart;
+import br.com.controlegastos.envelopes.domain.BudgetSplitTemplate;
 import br.com.controlegastos.envelopes.domain.Envelope;
 import br.com.controlegastos.envelopes.domain.EnvelopeContext;
 import br.com.controlegastos.envelopes.domain.EnvelopeCurrency;
@@ -46,11 +50,13 @@ public class EnvelopeController {
     private final PendingApprovalCounter pendingApprovals;
     private final AvailableBalanceQuery balances;
     private final TravelService travels;
+    private final BudgetSplitService budgetSplits;
     private final Clock clock;
 
     EnvelopeController(EnvelopeService envelopes, AuthenticationService authentication,
                        PendingApprovalCounter pendingApprovals, AvailableBalanceQuery balances,
-                       TravelService travels, Clock clock) {
+                       TravelService travels, BudgetSplitService budgetSplits, Clock clock) {
+        this.budgetSplits = budgetSplits;
         this.travels = travels;
         this.balances = balances;
         this.clock = clock;
@@ -64,6 +70,53 @@ public class EnvelopeController {
         YearMonth ym = parseMonthOrCurrent(month);
         var visibles = envelopes.listVisible();
         return visibles.stream().map(e -> toResponse(e, ym)).toList();
+    }
+
+    @GetMapping("/budget-split")
+    BudgetSplitResponse budgetSplit() {
+        var overview = budgetSplits.overview();
+        return new BudgetSplitResponse(MoneyDTO.of(overview.income(), EnvelopeCurrency.BRL),
+                MoneyDTO.of(overview.available(), EnvelopeCurrency.BRL), SavedSplitDTO.of(overview.split()));
+    }
+
+    @PostMapping("/budget-split")
+    @ResponseStatus(HttpStatus.CREATED)
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(schema = @Schema(implementation = ConfirmBudgetSplitBody.class)))
+    List<EnvelopeResponse> confirmBudgetSplit(@RequestBody JsonNode body) {
+        BudgetSplit split = new BudgetSplit(templateField(body),
+                arrayField(body, "parts").stream().map(this::splitPart).toList());
+        var requested = arrayField(body, "envelopes").stream()
+                .map(item -> new BudgetSplitService.NewEnvelope(textField(item, "name"), purposeField(item, "purpose"),
+                        booleanField(item, "wealthAllocation"), moneyField(item, "amount")))
+                .toList();
+        var created = budgetSplits.confirm(split, requested, moneyField(body, "expectedAvailable"));
+        YearMonth current = YearMonth.now(EnvelopeService.BUSINESS_ZONE);
+        return created.stream().map(e -> toResponse(e, current)).toList();
+    }
+
+    private BudgetSplitPart splitPart(JsonNode node) {
+        JsonNode percentage = node.get("percentage");
+        if (percentage == null || !percentage.isInt()) {
+            throw new IllegalArgumentException("O percentual deve ser um inteiro de 1 a 100");
+        }
+        return new BudgetSplitPart(textField(node, "name"), purposeField(node, "purpose"),
+                booleanField(node, "wealthAllocation"), percentage.asInt());
+    }
+
+    private BudgetSplitTemplate templateField(JsonNode body) {
+        String raw = textField(body, "template");
+        try {
+            return BudgetSplitTemplate.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Modelo inválido: " + raw);
+        }
+    }
+
+    private static List<JsonNode> arrayField(JsonNode body, String field) {
+        if (!body.has(field) || !body.get(field).isArray()) {
+            throw new IllegalArgumentException("O campo " + field + " é obrigatório");
+        }
+        return body.get(field).valueStream().toList();
     }
 
     @PutMapping("/uncategorized")
@@ -408,6 +461,34 @@ public class EnvelopeController {
             EnvelopeCurrency currency, MoneyDTO plannedAmount,
             @Schema(nullable = true, format = "date") String startDate,
             @Schema(nullable = true, format = "date") String endDate) {}
+
+    record BudgetSplitResponse(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) MoneyDTO income,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) MoneyDTO available,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) SavedSplitDTO split) {}
+
+    record SavedSplitDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) BudgetSplitTemplate template,
+                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SplitPartDTO> parts) {
+        static SavedSplitDTO of(BudgetSplit split) {
+            return split == null ? null : new SavedSplitDTO(split.template(), split.parts().stream()
+                    .map(p -> new SplitPartDTO(p.name(), p.purpose(), p.wealthAllocation(), p.percentage()))
+                    .toList());
+        }
+    }
+
+    record SplitPartDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"FIXED", "LIMIT", "GOAL"}) EnvelopePurpose purpose,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean wealthAllocation,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "100") int percentage) {}
+
+    record SplitEnvelopeDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"FIXED", "LIMIT", "GOAL"}) EnvelopePurpose purpose,
+                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean wealthAllocation,
+                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) MoneyDTO amount) {}
+
+    record ConfirmBudgetSplitBody(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) BudgetSplitTemplate template,
+                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SplitPartDTO> parts,
+                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SplitEnvelopeDTO> envelopes,
+                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) MoneyDTO expectedAvailable) {}
 
     record MoneyDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\d{1,17}\\.\\d{2}$") String amount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EnvelopeCurrency currency) {
         static MoneyDTO of(Money money, EnvelopeCurrency currency) {

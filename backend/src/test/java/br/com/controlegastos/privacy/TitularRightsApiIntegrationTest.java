@@ -535,4 +535,53 @@ class TitularRightsApiIntegrationTest {
     private int countByOwner(String table, UUID ownerId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id = ?", Integer.class, ownerId);
     }
+
+    @Test
+    @DisplayName("a exportação traz só a divisão de renda do titular e a eliminação apaga só a dele")
+    void divisaoSalvaNaExportacaoENaEliminacao() throws Exception {
+        String mine = tokenFor("titular-divisao@example.com");
+        String other = tokenFor("titular-divisao-outro@example.com");
+        String third = tokenFor("titular-divisao-terceiro@example.com");
+        UUID myId = userId("titular-divisao@example.com");
+        UUID otherId = userId("titular-divisao-outro@example.com");
+        confirmSplit(mine, "Minha parte", 70);
+        confirmSplit(other, "Parte alheia", 30);
+
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + mine))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.budgetSplit.template").value("CUSTOM"))
+                .andExpect(jsonPath("$.budgetSplit.parts.length()").value(1))
+                .andExpect(jsonPath("$.budgetSplit.parts[0].name").value("Minha parte"))
+                .andExpect(jsonPath("$.budgetSplit.parts[0].purpose").value("LIMIT"))
+                .andExpect(jsonPath("$.budgetSplit.parts[0].percentage").value(70));
+        mockMvc.perform(get("/api/v1/privacy/export").header("Authorization", "Bearer " + third))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.budgetSplit").doesNotExist());
+
+        erase(mine, Map.of("password", PASSWORD)).andExpect(status().isNoContent());
+
+        assertThat(splitRows("budget_split", myId)).isZero();
+        assertThat(splitRows("budget_split_part", myId)).isZero();
+        assertThat(splitRows("budget_split", otherId)).isEqualTo(1);
+        assertThat(splitRows("budget_split_part", otherId)).isEqualTo(1);
+    }
+
+    private void confirmSplit(String token, String name, int percentage) throws Exception {
+        putIncome(token, "1000.00");
+        mockMvc.perform(post("/api/v1/envelopes/budget-split")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "template", "CUSTOM",
+                                "parts", java.util.List.of(Map.of("name", name, "purpose", "LIMIT",
+                                        "wealthAllocation", false, "percentage", percentage)),
+                                "envelopes", java.util.List.of(Map.of("name", name, "purpose", "LIMIT",
+                                        "wealthAllocation", false, "amount", money("100.00"))),
+                                "expectedAvailable", money("1000.00")))))
+                .andExpect(status().isCreated());
+    }
+
+    private int splitRows(String table, UUID ownerId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id = ?", Integer.class, ownerId);
+    }
 }

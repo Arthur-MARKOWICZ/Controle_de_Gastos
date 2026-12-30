@@ -2,6 +2,7 @@
 export const PAGE_TITLES = {
   home: "Visão geral",
   verbas: "Verbas",
+  dividirRenda: "Dividir minha renda",
   metas: "Metas",
   gastos: "Histórico",
   importar: "Importar extrato",

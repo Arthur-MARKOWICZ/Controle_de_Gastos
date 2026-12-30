@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import styles from "./Verbas.module.css";
+import buttonStyles from "../ui/Button.module.css";
 import { useEnvelopes } from "../../hooks/useEnvelopes";
 import { useLedgerSummary } from "../../hooks/useLedgerSummary";
 import { useLimitSpendingPace } from "../../hooks/useLimitSpendingPace";
@@ -269,7 +270,14 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
               <Button variant="text" onClick={() => setShowGlossary(true)}>Ver glossário de verbas</Button>
             </>
           }
-          actions={<Button onClick={() => { setFeedback(null); setShowNewEnvelope("LIMIT"); }}>Nova verba</Button>}
+          actions={
+            <>
+              <Link href="/verbas/dividir" className={`${buttonStyles.button} ${buttonStyles.secondary}`} style={{ textDecoration: "none" }}>
+                Dividir minha renda
+              </Link>
+              <Button onClick={() => { setFeedback(null); setShowNewEnvelope("LIMIT"); }}>Nova verba</Button>
+            </>
+          }
         >
           <div className={styles.monthControl}>
             <label htmlFor="month-picker">Mês</label>

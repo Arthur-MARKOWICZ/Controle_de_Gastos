@@ -38,6 +38,7 @@ sealed interface Route {
     data object Security : Route
     data object IncomeHistory : Route
     data object Carteira : Route
+    data object BudgetSplit : Route
     data class EnvelopeEntries(val envelopeId: String, val envelopeName: String) : Route
 }
 
@@ -56,6 +57,7 @@ val Route.title: String
         Route.Security -> "Segurança"
         Route.IncomeHistory -> "Histórico de renda"
         Route.Carteira -> "Carteira"
+        Route.BudgetSplit -> "Dividir minha renda"
         is Route.EnvelopeEntries -> envelopeName
     }
 

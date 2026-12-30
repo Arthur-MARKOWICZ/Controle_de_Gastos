@@ -1,5 +1,7 @@
 package br.com.controlegastos.envelopes.web;
 
+import br.com.controlegastos.envelopes.application.BudgetSplitIncomeMissingException;
+import br.com.controlegastos.envelopes.application.BudgetSplitStaleException;
 import br.com.controlegastos.envelopes.application.CurrencyLockedException;
 import br.com.controlegastos.envelopes.application.CurrencyMismatchException;
 import br.com.controlegastos.envelopes.application.EnvelopeForbiddenException;
@@ -74,6 +76,16 @@ class EnvelopeExceptionHandler {
     @ExceptionHandler(CurrencyLockedException.class)
     ProblemDetail currencyLocked(CurrencyLockedException ex) {
         return problem(HttpStatus.CONFLICT, "CURRENCY_LOCKED", "Moeda travada", ex.getMessage());
+    }
+
+    @ExceptionHandler(BudgetSplitStaleException.class)
+    ProblemDetail budgetSplitStale(BudgetSplitStaleException ex) {
+        return problem(HttpStatus.CONFLICT, "BUDGET_SPLIT_STALE", "O disponível mudou", ex.getMessage());
+    }
+
+    @ExceptionHandler(BudgetSplitIncomeMissingException.class)
+    ProblemDetail budgetSplitIncomeMissing(BudgetSplitIncomeMissingException ex) {
+        return problem(HttpStatus.NOT_FOUND, "INCOME_NOT_CONFIGURED", "Renda não configurada", ex.getMessage());
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {

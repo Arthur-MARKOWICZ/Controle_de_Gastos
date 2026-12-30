@@ -107,6 +107,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
 
   const [showNewEnvelope, setShowNewEnvelope] = useState(false);
   const [showIncomeForm, setShowIncomeForm] = useState(false);
+  const [inviteSplit, setInviteSplit] = useState(false);
   const [showExtraIncome, setShowExtraIncome] = useState(false);
   const [showQuickExpense, setShowQuickExpense] = useState(false);
   const [expenseTarget, setExpenseTarget] = useState<EnvelopeDTO | null>(null);
@@ -199,6 +200,11 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
   );
   const paces = Object.values(paceById).filter((pace) => priorityEnvelopes.some((envelope) => envelope.id === pace.envelopeId));
 
+  // Convite para dividir a renda: só a quem não tem verba própria (sem contar "Sem categoria" e viagens).
+  const hasOwnEnvelope = balanceEnvelopes.some(
+    (envelope) => !envelope.system && envelope.purpose !== "TRAVEL" && envelope.role !== "PARTICIPANT",
+  );
+
   const expenseKind = expenseTarget
     && expenseTarget.role === "OWNER"
     && isContributionPurpose(expenseTarget.purpose)
@@ -235,6 +241,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
 
   function handleIncomeSuccess() {
     setShowIncomeForm(false);
+    setInviteSplit(true);
     notifySuccess("Renda salva com sucesso");
     void refreshIncome();
     void refreshSummary();
@@ -251,6 +258,13 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
     >
         {feedback && (
           <Notice tone="success" onClose={() => setFeedback(null)}>{feedback}</Notice>
+        )}
+        {inviteSplit && !hasOwnEnvelope && (
+          <Notice>
+            <strong>Quer dividir sua renda?</strong> Comece por um modelo e ajuste os valores antes de criar as verbas.{" "}
+            <Link href="/verbas/dividir">Dividir minha renda</Link>{" "}
+            <Button variant="text" onClick={() => setInviteSplit(false)}>Agora não</Button>
+          </Notice>
         )}
         <PageHeader
           eyebrow={monthLabel}

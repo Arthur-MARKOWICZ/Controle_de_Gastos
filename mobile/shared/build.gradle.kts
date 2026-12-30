@@ -57,6 +57,8 @@ kotlin {
         // desktop do Compose desenha sem emulador nem dispositivo.
         jvmTest.dependencies {
             implementation("org.jetbrains.compose.ui:ui-test:1.12.0")
+            // Para simular o voltar do sistema; é a versão que o ui-backhandler já traz.
+            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             implementation(compose.desktop.currentOs)
         }
     }

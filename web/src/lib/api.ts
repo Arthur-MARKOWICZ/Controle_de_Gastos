@@ -710,6 +710,31 @@ export type StockImportPreviewLineDTO = Omit<StockImportConfirmLineDTO, "acceptD
   reason: string | null;
 };
 
+export type BudgetSplitTemplate = "SIXTY_TWENTY" | "FIFTY_THIRTY_TWENTY" | "CUSTOM";
+
+export type BudgetSplitPurpose = "FIXED" | "LIMIT" | "GOAL";
+
+export type BudgetSplitPartDTO = {
+  name: string;
+  purpose: BudgetSplitPurpose;
+  wealthAllocation: boolean;
+  percentage: number;
+};
+
+export type BudgetSplitDTO = {
+  /** Nulos sem renda cadastrada. */
+  income: MoneyDTO | null;
+  available: MoneyDTO | null;
+  split: { template: BudgetSplitTemplate; parts: BudgetSplitPartDTO[] } | null;
+};
+
+export type ConfirmBudgetSplitRequest = {
+  template: BudgetSplitTemplate;
+  parts: BudgetSplitPartDTO[];
+  envelopes: { name: string; purpose: BudgetSplitPurpose; wealthAllocation: boolean; amount: MoneyDTO }[];
+  expectedAvailable: MoneyDTO;
+};
+
 export class ApiError extends Error {
   public readonly requiredMinimum?: string;
   public readonly shortfall?: string;
@@ -846,6 +871,14 @@ export function createApiClient(authClient: AuthClient) {
     getEnvelopes(month?: string): Promise<EnvelopeDTO[]> {
       const qs = month ? `?month=${encodeURIComponent(month)}` : "";
       return authClient.request(`/api/v1/envelopes${qs}`).then(handleResponse<EnvelopeDTO[]>);
+    },
+    getBudgetSplit(): Promise<BudgetSplitDTO> {
+      return authClient.request("/api/v1/envelopes/budget-split").then(handleResponse<BudgetSplitDTO>);
+    },
+    confirmBudgetSplit(body: ConfirmBudgetSplitRequest): Promise<EnvelopeDTO[]> {
+      return authClient
+        .request("/api/v1/envelopes/budget-split", sendJson("POST", body))
+        .then(handleResponse<EnvelopeDTO[]>);
     },
     getEnvelope(id: string): Promise<EnvelopeDTO> {
       return authClient.request(`/api/v1/envelopes/${encodeURIComponent(id)}`).then(handleResponse<EnvelopeDTO>);

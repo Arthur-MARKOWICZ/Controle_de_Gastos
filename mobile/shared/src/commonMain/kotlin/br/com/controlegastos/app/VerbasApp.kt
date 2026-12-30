@@ -297,6 +297,7 @@ private fun SignedInApp(
     var quickExpenseRequested by remember { mutableStateOf(false) }
     var forcedEnvelopeId by remember { mutableStateOf<String?>(null) }
     var voiceRequested by remember { mutableStateOf(false) }
+    var confirmingBudgetSplit by remember { mutableStateOf(false) }
     val reminder = remember(gateways, reminderScheduler) {
         ReminderSettingsController(gateways.notifications, reminderScheduler)
     }
@@ -358,6 +359,24 @@ private fun SignedInApp(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
+    /** A renda ou as verbas podem ter mudado no fluxo: o painel recarrega. */
+    fun leaveBudgetSplit() {
+        goBack()
+        scope.launch {
+            financeController.refresh()
+            panelSyncToken++
+        }
+    }
+
+    /** Voltar pedido pela pessoa (seta do topo ou sistema). */
+    fun back() {
+        when {
+            backStack.current != Route.BudgetSplit -> goBack()
+            // Durante a confirmação o voltar é consumido e nada acontece.
+            !confirmingBudgetSplit -> leaveBudgetSplit()
+        }
+    }
+
     fun notifyEntryRegistered(registered: RegisterEntryResult) {
         scope.launch {
             val result = snackbar.showSnackbar(
@@ -381,7 +400,7 @@ private fun SignedInApp(
         }
     }
 
-    BackHandler(enabled = backStack.canGoBack && !monthClosingController.visible) { goBack() }
+    BackHandler(enabled = backStack.canGoBack && !monthClosingController.visible) { back() }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -398,7 +417,11 @@ private fun SignedInApp(
                 TopAppBar(
                     navigationIcon = {
                         if (backStack.canGoBack) {
-                            IconButton(onClick = { goBack() }, modifier = Modifier.height(TouchTarget)) {
+                            IconButton(
+                                onClick = ::back,
+                                enabled = backStack.current != Route.BudgetSplit || !confirmingBudgetSplit,
+                                modifier = Modifier.height(TouchTarget),
+                            ) {
                                 Icon(
                                     Icons.AutoMirrored.Outlined.ArrowBack,
                                     contentDescription = "Voltar",
@@ -459,6 +482,18 @@ private fun SignedInApp(
                         },
                         panelSyncToken = panelSyncToken,
                         business = business,
+                        onOpenBudgetSplit = { go(Route.BudgetSplit) },
+                    )
+                    Route.BudgetSplit -> BudgetSplitScreen(
+                        gateway = gateways.budgetSplit,
+                        onClose = ::leaveBudgetSplit,
+                        onConfirmed = {
+                            leaveBudgetSplit()
+                            notify("Verbas criadas.")
+                        },
+                        income = gateways.income,
+                        onSessionExpired = onSessionExpired,
+                        onConfirmingChange = { confirmingBudgetSplit = it },
                     )
                     Route.Simulation -> SimulationScreen(
                         // A API não simula verbas fora do orçamento pessoal.

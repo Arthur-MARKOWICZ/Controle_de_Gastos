@@ -69,3 +69,11 @@ O fluxo OAuth de Google e GitHub SHALL aceitar a finalidade `REAUTH` na Web e no
 - **THEN** a reautenticação falha e nenhum `reauthToken` é emitido
 - **AND** a Web volta para `/configuracoes?reauthError=oauth_failed`
 - **AND** o cliente mobile volta pelo App Link com `error=oauth_failed`
+
+### Requirement: Exclusão da conta apaga a divisão de renda salva
+A exclusão da conta SHALL apagar a divisão salva e suas partes, sem afetar as de outras pessoas.
+
+#### Scenario: Conta excluída
+- **GIVEN** duas pessoas com divisão salva
+- **WHEN** uma exclui a conta
+- **THEN** a divisão dela deixa de existir e a da outra permanece

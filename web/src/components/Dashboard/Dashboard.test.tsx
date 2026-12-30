@@ -483,3 +483,53 @@ describe("Dashboard: filtro Pessoal/Negócio", () => {
     expect(screen.queryByRole("progressbar", { name: "Progresso de Investimentos" })).toBeNull();
   });
 });
+
+describe("Dashboard: convite para dividir a renda", () => {
+  type Owned = ReturnType<typeof summaryEnvelopes>[number] & { system?: boolean };
+
+  function useOnly(envelopes: Owned[]) {
+    envelopesHook.envelopes = envelopes;
+    ledgerHook.summary = { ...happyLedgerSummary(), envelopes };
+  }
+
+  async function saveIncome() {
+    request.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    render(<Dashboard email="pessoa@example.com" onLogout={vi.fn()} />);
+    const summary = screen.getByRole("region", { name: /Resumo do mês/i });
+    fireEvent.click(within(summary).getByRole("button", { name: /renda/i }));
+    const dialog = screen.getByRole("dialog", { name: "Renda mensal" });
+    fireEvent.submit(within(dialog).getByLabelText("Valor da renda (BRL)").closest("form")!);
+    await screen.findByText("Renda salva com sucesso");
+  }
+
+  const base = () => summaryEnvelopes()[0];
+
+  it.each<[string, () => Owned[]]>([
+    ["não tem verba", () => []],
+    ["só tem Sem categoria", () => [{ ...base(), name: "Sem categoria", system: true }]],
+    ["só tem viagem", () => [{ ...base(), purpose: "TRAVEL" }]],
+    ["só participa de verba alheia", () => [{ ...base(), role: "PARTICIPANT" }]],
+  ])("convida quem %s", async (_, envelopes) => {
+    useOnly(envelopes());
+
+    await saveIncome();
+
+    expect(screen.getByText("Quer dividir sua renda?")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Dividir minha renda" }).getAttribute("href")).toBe("/verbas/dividir");
+  });
+
+  it("deixa recusar o convite", async () => {
+    useOnly([]);
+    await saveIncome();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+
+    expect(screen.queryByText("Quer dividir sua renda?")).toBeNull();
+  });
+
+  it("não convida quem já tem verbas", async () => {
+    await saveIncome();
+
+    expect(screen.queryByText("Quer dividir sua renda?")).toBeNull();
+  });
+});

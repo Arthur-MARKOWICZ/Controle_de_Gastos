@@ -108,7 +108,9 @@ internal fun MonthWorkspaceScreen(
     panelSyncToken: Int = 0,
     /** Perfil de negócio ativo; nulo não mostra filtro nem campo de contexto. */
     business: BusinessProfileView? = null,
+    onOpenBudgetSplit: () -> Unit = {},
 ) {
+    var inviteSplit by remember { mutableStateOf(false) }
     var contextChoice by remember { mutableStateOf<EnvelopeContext?>(null) }
     var state by remember(controller) { mutableStateOf(controller.state) }
     var alerts by remember(controller) { mutableStateOf(controller.activeAlerts) }
@@ -258,6 +260,12 @@ internal fun MonthWorkspaceScreen(
                         "Limites e compromissos reiniciam no valor-base a cada mês.",
                     )
                 }
+                item {
+                    OutlinedButton(
+                        onClick = onOpenBudgetSplit,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget),
+                    ) { Text("Dividir minha renda") }
+                }
                 item { NegativeBalanceAlert(dashboard.envelopes) }
                 item { PersistentNegativeAlerts(alerts, ::dismissAlert) }
                 envelopeSection(
@@ -385,6 +393,20 @@ internal fun MonthWorkspaceScreen(
                         "Seu mês em números",
                         "Confira o que já está reservado antes do próximo gasto.",
                     )
+                }
+                // Só quem não tem verba própria, sem contar "Sem categoria" e viagens.
+                val hasOwnEnvelope = controller.dashboard?.envelopes.orEmpty()
+                    .any { it.isOwner && !it.system && !it.isTravel }
+                if (inviteSplit && !hasOwnEnvelope) {
+                    item {
+                        BudgetSplitInvite(
+                            onAccept = {
+                                inviteSplit = false
+                                onOpenBudgetSplit()
+                            },
+                            onDismiss = { inviteSplit = false },
+                        )
+                    }
                 }
                 item {
                     IncomeSummaryCard(
@@ -564,7 +586,13 @@ internal fun MonthWorkspaceScreen(
         )
         MonthDialog.Income -> IncomeFormDialog(
             current = controller.dashboard?.income?.amount,
-            onSubmit = { amount, result -> submit(result) { controller.saveIncome(amount); null } },
+            onSubmit = { amount, result ->
+                submit(result) {
+                    controller.saveIncome(amount)
+                    inviteSplit = true
+                    null
+                }
+            },
             onDismiss = { dialog = null },
         )
         MonthDialog.ExtraIncome -> ExtraIncomeDialog(
@@ -575,6 +603,22 @@ internal fun MonthWorkspaceScreen(
             onDismiss = { dialog = null },
         )
         MonthDialog.Glossary -> GlossaryDialog { dialog = null }
+    }
+}
+
+@Composable
+private fun BudgetSplitInvite(onAccept: () -> Unit, onDismiss: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Dividir sua renda?", fontWeight = FontWeight.Bold)
+            Text("Comece por um modelo e ajuste os valores antes de criar as verbas.")
+            Button(onClick = onAccept, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) {
+                Text("Dividir minha renda")
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) {
+                Text("Agora não")
+            }
+        }
     }
 }
 
