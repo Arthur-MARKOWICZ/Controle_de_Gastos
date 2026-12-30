@@ -210,7 +210,7 @@ export function OverviewScreen({
   );
 }
 
-function alertText({ type, envelopeName, referenceMonth }: Alert): string {
+function alertText({ type, envelopeName, envelopePurpose, referenceMonth }: Alert): string {
   const where = `${envelopeName} (${referenceMonth})`;
   switch (type) {
     case "SHARED_EXPENSE":
@@ -225,6 +225,8 @@ function alertText({ type, envelopeName, referenceMonth }: Alert): string {
     case "DAS_DUE":
       return `O DAS de ${referenceMonth} ainda não está marcado como pago.`;
     default:
-      return `A verba ${envelopeName} está com saldo negativo em ${referenceMonth}.`;
+      return envelopePurpose === "TRAVEL"
+        ? `A viagem ${envelopeName} passou do planejado. O registro do gasto não foi bloqueado.`
+        : `A verba ${envelopeName} está com saldo negativo em ${referenceMonth}.`;
   }
 }

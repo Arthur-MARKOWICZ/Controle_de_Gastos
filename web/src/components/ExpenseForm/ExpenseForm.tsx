@@ -29,8 +29,11 @@ function isOverdrawn(balanceAfter: string | null) {
   return balanceAfter?.startsWith("-") ?? false;
 }
 
-export function overdraftNotice({ balanceAfter }: ExpenseResult, currency: CurrencyCode = "BRL") {
-  return balanceAfter && isOverdrawn(balanceAfter) ? `. A verba ficou com saldo negativo de ${formatMoney(balanceAfter, currency)}` : "";
+export function overdraftNotice({ balanceAfter }: ExpenseResult, currency: CurrencyCode = "BRL", travel = false) {
+  if (!balanceAfter || !isOverdrawn(balanceAfter)) return "";
+  return travel
+    ? ". A viagem vai passar do planejado"
+    : `. A verba ficou com saldo negativo de ${formatMoney(balanceAfter, currency)}`;
 }
 
 /** Saldo previsto depois do gasto; nulo quando a verba não tem saldo para mostrar. */

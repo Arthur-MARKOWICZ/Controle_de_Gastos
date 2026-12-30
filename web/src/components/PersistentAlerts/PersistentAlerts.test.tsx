@@ -145,6 +145,22 @@ const negative: InAppAlertDTO = {
   createdAt: "2026-11-05T18:00:00Z",
 };
 
+describe("PersistentAlerts: viagem acima do planejado", () => {
+  it("diz que a viagem passou do planejado, sem mês nem saldo negativo", async () => {
+    render(<PersistentAlerts client={clientWith([{
+      ...negative,
+      envelopeName: "Europa",
+      envelopePurpose: "TRAVEL",
+      referenceMonth: "2026-12",
+    }])} />);
+
+    const region = await screen.findByRole("region", { name: "Alertas persistentes" });
+    expect(region.textContent).toContain("A viagem Europa passou do planejado");
+    expect(region.textContent).toContain("O registro do gasto não foi bloqueado");
+    expect(region.textContent).not.toMatch(/2026-12|saldo negativo/i);
+  });
+});
+
 describe("PersistentAlerts: avisos do negócio", () => {
   it.each([
     ["MEI_LIMIT", /limite.*MEI|MEI.*limite/i],

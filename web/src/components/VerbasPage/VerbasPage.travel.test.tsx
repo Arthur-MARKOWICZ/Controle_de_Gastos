@@ -202,6 +202,12 @@ describe("Verbas: edição de viagem", () => {
       expect.objectContaining({ version: 3, plannedAmount: null })));
   });
 
+  it("na edição, repete que a viagem não usa a renda mensal", () => {
+    show(europe);
+    const form = openEditForm();
+    expect(form.textContent).toMatch(/renda mensal/i);
+  });
+
   it("só com gasto excluído ou pendente, a moeda vem travada pela API mesmo com total zero", async () => {
     show({ ...unused, travel: { ...unused.travel!, currencyLocked: true } });
     const form = openEditForm();

@@ -21,6 +21,7 @@ export type QuickExpenseSuccess = ExpenseResult & {
   envelopeName: string;
   kind: "EXPENSE" | "CONTRIBUTION";
   currency: CurrencyCode;
+  purpose: EnvelopeDTO["purpose"];
 };
 
 type Props = {
@@ -201,6 +202,7 @@ function QuickExpenseForm({
         targetJustReached: entry.targetJustReached ?? false,
         balanceAfter,
         currency,
+        purpose: selected.purpose,
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {

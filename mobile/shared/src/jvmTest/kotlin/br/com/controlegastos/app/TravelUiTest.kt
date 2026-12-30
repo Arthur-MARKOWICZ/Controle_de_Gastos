@@ -110,6 +110,7 @@ class TravelUiTest {
 
         currency("EUR").assertIsNotEnabled()
         assertTrue(shown("primeiro gasto"))
+        assertTrue(shown("renda mensal"))
         planned().performScrollTo().performTextReplacement("")
         onNodeWithText("Salvar").performClick()
         waitForIdle()
@@ -173,6 +174,29 @@ class TravelUiTest {
         listOf("Editar", "Encerrar", "Participantes").forEach { onNodeWithText(it).assertDoesNotExist() }
     }
 
+    @Test
+    fun `alerta de viagem diz que passou do planejado sem mes nem saldo negativo`() = runComposeUiTest {
+        setContent {
+            VerbasTheme(darkTheme = false) {
+                PersistentNegativeAlerts(
+                    listOf(
+                        InAppAlertView(
+                            "a-trip", "NEGATIVE_BALANCE", "trip", "Europa", "2026-12",
+                            "2027-02-03T12:00:00Z", envelopePurpose = "TRAVEL",
+                        ),
+                    ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        onNodeWithText("A viagem Europa passou do planejado", substring = true).assertExists()
+        onNodeWithText("O registro do gasto não foi bloqueado", substring = true).assertExists()
+        onNodeWithText("2026-12", substring = true).assertDoesNotExist()
+        onNodeWithText("saldo negativo", substring = true).assertDoesNotExist()
+        onNodeWithText("negativa", substring = true).assertDoesNotExist()
+    }
+
     // --- Folha de lançamento
 
     @Test
@@ -200,7 +224,8 @@ class TravelUiTest {
         onNodeWithText("Europa").performScrollTo().performClick()
 
         amount.assertTextContains("€ 40,00")
-        onNodeWithText("Saldo após o gasto: € 10,00").assertExists()
+        onNodeWithText("Restante do planejado após o gasto: € 10,00").assertExists()
+        onNodeWithText("Saldo após o gasto", substring = true).assertDoesNotExist()
         onNodeWithText("Registrar").performScrollTo().performClick()
         val (id, entry) = sent.single()
         assertEquals("trip", id)

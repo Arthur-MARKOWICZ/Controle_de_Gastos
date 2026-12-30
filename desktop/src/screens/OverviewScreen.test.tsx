@@ -157,6 +157,23 @@ describe("7.1 resumo do mês", () => {
   });
 });
 
+describe("alerta de viagem acima do planejado", () => {
+  it("diz que a viagem passou do planejado, sem mês nem saldo negativo", async () => {
+    montar(ipcCom(summary(), {
+      items: [alert({
+        type: "NEGATIVE_BALANCE",
+        envelopeName: "Europa",
+        envelopePurpose: "TRAVEL",
+        referenceMonth: "2026-12",
+      })],
+    }));
+
+    const item = await screen.findByText(/A viagem Europa passou do planejado/);
+    expect(item.textContent).toContain("O registro do gasto não foi bloqueado");
+    expect(item.textContent).not.toMatch(/2026-12|saldo negativo/i);
+  });
+});
+
 describe("7.2 alertas de saldo negativo", () => {
   it('o alerta de "Combustível" aparece em texto, não só por cor', async () => {
     montar(ipcCom(summary(), { items: [alert()] }));

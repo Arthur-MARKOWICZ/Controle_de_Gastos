@@ -799,7 +799,7 @@ export function HistoryPage({ email, onLogout }: Props) {
         onClose={() => setShowQuickExpense(false)}
         onSuccess={(result) => {
           setShowQuickExpense(false);
-          const msg = `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency)}`;
+          const msg = `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency, result.purpose === "TRAVEL")}`;
           setFeedback(msg);
           showToast({
             message: msg,

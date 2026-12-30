@@ -234,7 +234,7 @@ internal fun EntrySheet(
 private fun BalancePreview(preview: Money, currency: EnvelopeCurrency, travel: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            "Saldo após o gasto: ${preview.format(currency)}",
+            "${if (travel) "Restante do planejado após o gasto:" else "Saldo após o gasto:"} ${preview.format(currency)}",
             color = if (preview.isNegative) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,

@@ -263,7 +263,11 @@ private fun alertText(alert: InAppAlertView): Pair<String, String> {
         "SHARED_EXPENSE" ->
             "Novo gasto em verba compartilhada: $name ($month)" to "Confira no histórico e dispense quando quiser."
         "NEGATIVE_BALANCE" ->
-            "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
+            if (alert.envelopePurpose == "TRAVEL") {
+                "A viagem $name passou do planejado" to "O registro do gasto não foi bloqueado."
+            } else {
+                "$name ficou negativa em $month" to "O gasto não foi bloqueado. Dispense quando já tiver tratado o estouro."
+            }
         "PRICE_INCREASE" -> "Reajuste em uma assinatura de $name ($month)" to "Confira em Mais, Assinaturas."
         "BILL_DUE" -> "Conta a vencer em $name ($month)" to "Confira em Mais, Assinaturas."
         "MEI_LIMIT" -> "Faturamento perto ou acima do limite do MEI" to "Confira em Mais, Negócio."

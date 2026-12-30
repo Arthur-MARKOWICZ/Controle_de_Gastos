@@ -213,7 +213,7 @@ export function VerbasPage({ email, onLogout }: { email: string; onLogout(): voi
   function handleExpenseSuccess(result: ExpenseResult) {
     const name = expenseTarget?.name ?? "verba";
     setExpenseTarget(null);
-    const message = `Gasto registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL")}`;
+    const message = `Gasto registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL", expenseTarget?.purpose === "TRAVEL")}`;
     setFeedback(message);
     showToast({
       message,

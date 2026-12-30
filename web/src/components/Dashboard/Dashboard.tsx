@@ -209,7 +209,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
     const name = expenseTarget?.name ?? "verba";
     setExpenseTarget(null);
     notifySuccess(
-      `${expenseKind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL")}`,
+      `${expenseKind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${name}"${overdraftNotice(result, expenseTarget ? currencyOf(expenseTarget) : "BRL", expenseTarget?.purpose === "TRAVEL")}`,
       {
         label: "Desfazer",
         onClick: () => {
@@ -450,7 +450,7 @@ export function Dashboard({ email, onLogout }: { email: string; onLogout(): void
           onSuccess={(result) => {
             setShowQuickExpense(false);
             notifySuccess(
-              `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency)}`,
+              `${result.kind === "CONTRIBUTION" ? "Aporte" : "Gasto"} registrado em "${result.envelopeName}"${overdraftNotice(result, result.currency, result.purpose === "TRAVEL")}`,
               {
                 label: "Desfazer",
                 onClick: () => {

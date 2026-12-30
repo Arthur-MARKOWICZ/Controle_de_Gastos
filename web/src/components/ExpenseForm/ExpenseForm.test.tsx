@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ExpenseForm } from "./ExpenseForm";
+import { ExpenseForm, overdraftNotice } from "./ExpenseForm";
 import type { EnvelopeDTO } from "../../lib/api";
 
 const request = vi.hoisted(() => vi.fn());
@@ -122,6 +122,13 @@ describe("ExpenseForm", () => {
 
     await waitFor(() => expect(request).toHaveBeenCalled());
     expect(JSON.parse(request.mock.calls[0][1].body).amount).toEqual({ amount: "40.00", currency: "EUR" });
+  });
+
+  it("o aviso após o gasto em viagem fala em planejado, não em saldo negativo", () => {
+    expect(overdraftNotice({ entryId: "e1", targetJustReached: false, balanceAfter: "-20.00" }, "EUR", true))
+      .toBe(". A viagem vai passar do planejado");
+    expect(overdraftNotice({ entryId: "e1", targetJustReached: false, balanceAfter: "-20.00" }, "EUR", true))
+      .not.toMatch(/saldo negativo/i);
   });
 
   it("viagem sem planejado não mostra saldo depois do gasto nem aviso de saldo negativo", () => {

@@ -95,6 +95,10 @@ internal fun TravelEditDialog(
         },
         onDismiss = onDismiss,
     ) {
+        Text(
+            "A viagem não usa a renda mensal: planejar ou gastar aqui não muda o seu não alocado.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(MAX_NAME) },
