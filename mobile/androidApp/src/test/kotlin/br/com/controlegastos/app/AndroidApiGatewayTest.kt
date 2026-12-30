@@ -37,6 +37,78 @@ class AndroidApiGatewayTest {
          "isNegative": false, "role": "PARTICIPANT", "version": 3}
     """
 
+    // ------------------------------------------------------------------ divisão de renda
+
+    private val budgetSplitPath = "/api/v1/envelopes/budget-split"
+
+    private fun brl(amount: String) = """{"amount": "$amount", "currency": "BRL"}"""
+
+    @Test
+    fun `le renda disponivel e divisao salva`() = runBlocking {
+        server.on("GET", budgetSplitPath, FakeApiServer.Reply(200, """{"income": ${brl("5000.00")},
+            "available": ${brl("3200.01")}, "split": {"template": "FIFTY_THIRTY_TWENTY", "parts": [
+            {"name": "Poupança", "purpose": "GOAL", "wealthAllocation": true, "percentage": 20}]}}"""))
+
+        assertEquals(
+            BudgetSplitView(
+                Money(500_000), Money(320_001),
+                SavedSplit(BudgetSplitTemplate.FIFTY_THIRTY_TWENTY,
+                    listOf(SplitPart("Poupança", EnvelopePurpose.GOAL, true, 20))),
+            ),
+            gateway.loadBudgetSplit(),
+        )
+    }
+
+    @Test
+    fun `sem renda nem divisao salva os campos vem nulos`() = runBlocking {
+        server.on("GET", budgetSplitPath, FakeApiServer.Reply(200, """{"income": null, "available": null, "split": null}"""))
+
+        assertEquals(BudgetSplitView(null, null, null), gateway.loadBudgetSplit())
+    }
+
+    @Test
+    fun `confirma a divisao com dinheiro como string de duas casas`() = runBlocking {
+        server.on("POST", budgetSplitPath, FakeApiServer.Reply(201, "[]"))
+
+        gateway.confirmBudgetSplit(
+            BudgetSplitConfirmation(
+                BudgetSplitTemplate.CUSTOM,
+                listOf(SplitPart("Casa", EnvelopePurpose.FIXED, false, 60)),
+                listOf(SplitEnvelope("Aluguel", EnvelopePurpose.FIXED, false, Money(200_000))),
+                Money(500_000),
+            ),
+        )
+
+        val sent = JSONObject(server.requestsTo("POST", budgetSplitPath).single().body)
+        assertEquals("CUSTOM", sent.getString("template"))
+        val part = sent.getJSONArray("parts").getJSONObject(0)
+        assertEquals("Casa", part.getString("name"))
+        assertEquals("FIXED", part.getString("purpose"))
+        assertFalse(part.getBoolean("wealthAllocation"))
+        assertEquals(60, part.getInt("percentage"))
+        val envelope = sent.getJSONArray("envelopes").getJSONObject(0)
+        assertEquals("Aluguel", envelope.getString("name"))
+        assertEquals("FIXED", envelope.getString("purpose"))
+        assertFalse(envelope.getBoolean("wealthAllocation"))
+        assertEquals("2000.00", envelope.getJSONObject("amount").get("amount"))
+        assertEquals("BRL", envelope.getJSONObject("amount").getString("currency"))
+        assertEquals("5000.00", sent.getJSONObject("expectedAvailable").get("amount"))
+    }
+
+    @Test
+    fun `disponivel desatualizado chega com o codigo BUDGET_SPLIT_STALE`() = runBlocking {
+        server.on("POST", budgetSplitPath, FakeApiServer.Reply(409, problem("BUDGET_SPLIT_STALE", "O disponível mudou.")))
+
+        val error = assertFailsWith<ApiException> {
+            gateway.confirmBudgetSplit(
+                BudgetSplitConfirmation(BudgetSplitTemplate.CUSTOM, emptyList(), emptyList(), Money(0)),
+            )
+        }
+
+        assertEquals(409, error.status)
+        assertEquals("BUDGET_SPLIT_STALE", error.code)
+    }
+
     // ------------------------------------------------------------------ anotação
 
     @Test

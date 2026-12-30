@@ -5,6 +5,7 @@ import type { AuthClient } from "../auth/auth-client";
 import { AgentsPage } from "./AgentsPage/AgentsPage";
 import { AppShell } from "./AppShell/AppShell";
 import { AuthScreen } from "./AuthScreen/AuthScreen";
+import { BudgetSplitPage } from "./BudgetSplitPage/BudgetSplitPage";
 import { BalanceSimulation } from "./BalanceSimulation/BalanceSimulation";
 import { Dashboard } from "./Dashboard/Dashboard";
 import { HiddenModuleNotice } from "./HiddenModuleNotice/HiddenModuleNotice";
@@ -166,6 +167,11 @@ vi.mock("../lib/api", async (importOriginal) => {
         purposeTotals: [],
       }),
       getEnvelopes: vi.fn().mockResolvedValue([envelope]),
+      getBudgetSplit: vi.fn().mockResolvedValue({
+        income: { amount: "5000.00", currency: "BRL" },
+        available: { amount: "5000.00", currency: "BRL" },
+        split: null,
+      }),
       getExpenseSuggestions: vi.fn().mockResolvedValue({ asOf: "2026-11-27T12:00:00-03:00", items: [] }),
       downloadReport: vi.fn(),
       projectBalance: vi.fn().mockResolvedValue({
@@ -227,6 +233,16 @@ describe.each<ThemePreference>(["light", "dark"])("acessibilidade no tema %s", (
   it("não introduz violações estruturais em Verbas", async () => {
     renderInTheme(<VerbasPage email="ana@example.com" onLogout={vi.fn()} />, theme);
     await waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("Verbas"));
+    await expectNoAxeViolations();
+  });
+
+  it("não introduz violações estruturais nos três passos de Dividir minha renda", async () => {
+    renderInTheme(<BudgetSplitPage email="ana@example.com" onLogout={vi.fn()} />, theme);
+    const model = await screen.findByRole("button", { name: /60\/20\/10\/10/ });
+    await expectNoAxeViolations();
+    fireEvent.click(model);
+    await expectNoAxeViolations();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar verbas" }));
     await expectNoAxeViolations();
   });
 

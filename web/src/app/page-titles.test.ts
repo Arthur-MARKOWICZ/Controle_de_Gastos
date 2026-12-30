@@ -7,6 +7,7 @@ describe("PAGE_TITLES", () => {
     expect(new Set(titles).size).toBe(titles.length);
     expect(PAGE_TITLES.home).toBe("Visão geral");
     expect(PAGE_TITLES.verbas).toBe("Verbas");
+    expect(PAGE_TITLES.dividirRenda).toBe("Dividir minha renda");
     expect(PAGE_TITLES.metas).toBe("Metas");
     expect(PAGE_TITLES.gastos).toBe("Histórico");
     expect(PAGE_TITLES.gastosAnuais).toBe("Gastos anuais");

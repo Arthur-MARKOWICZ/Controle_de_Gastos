@@ -120,4 +120,12 @@ class NavigationTest {
         assertEquals(Route.More, opened.topLevel)
         assertEquals(Route.More, opened.pop().current)
     }
+
+    @Test
+    fun `budget split is a stacked screen with its own title`() {
+        val opened = start.selectTopLevel(Route.Envelopes).push(Route.BudgetSplit)
+
+        assertEquals("Dividir minha renda", opened.current.title)
+        assertEquals(Route.Envelopes, opened.pop().current)
+    }
 }

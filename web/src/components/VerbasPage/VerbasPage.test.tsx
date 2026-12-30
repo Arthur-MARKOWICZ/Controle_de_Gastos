@@ -348,3 +348,18 @@ describe("VerbasPage: compartilhadas e glossário", () => {
     expect(screen.getByRole("progressbar", { name: "Progresso de Combustível" })).toBeDefined();
   });
 });
+
+describe("VerbasPage: dividir minha renda", () => {
+  beforeEach(resetHooks);
+  afterEach(cleanup);
+
+  it.each(["com", "sem"])("oferece a divisão de renda %s verbas", (mode) => {
+    if (mode === "sem") {
+      envelopesHook.envelopes = [];
+      ledgerHook.summary = { ...happyLedgerSummary(), envelopes: [] };
+    }
+    render(<ToastProvider><VerbasPage email="ana@example.com" onLogout={vi.fn()} /></ToastProvider>);
+
+    expect(screen.getByRole("link", { name: "Dividir minha renda" }).getAttribute("href")).toBe("/verbas/dividir");
+  });
+});

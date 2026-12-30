@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
                     monthClosing = gateway,
                     extraIncome = gateway,
                     userNote = gateway,
+                    budgetSplit = gateway,
                     sharedEnvelope = gateway,
                     projection = gateway,
                     subscriptions = gateway,

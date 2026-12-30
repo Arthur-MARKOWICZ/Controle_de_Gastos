@@ -25,6 +25,7 @@ data class VerbasGateways(
     val subscriptions: SubscriptionsGateway = UnavailableGateway,
     val business: BusinessGateway = UnavailableGateway,
     val dataExport: DataExportGateway = UnavailableGateway,
+    val budgetSplit: BudgetSplitGateway = UnavailableGateway,
     val accountDeletion: AccountDeletionGateway = UnavailableAccountDeletionGateway,
 ) {
     companion object {
@@ -46,7 +47,10 @@ private const val UNAVAILABLE = "Dados financeiros não configurados para esta p
 object UnavailableGateway :
     EnvelopeGateway, LedgerGateway, IncomeGateway, ReportGateway, AlertGateway, SharingGateway, RecurringGateway,
     NotificationGateway, InvestmentsGateway, MonthClosingGateway, ExtraIncomeGateway, UserNoteGateway,
-    SharedEnvelopeGateway, ProjectionGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway {
+    SharedEnvelopeGateway, ProjectionGateway, SubscriptionsGateway, BusinessGateway, DataExportGateway,
+    BudgetSplitGateway {
+    override suspend fun loadBudgetSplit(): BudgetSplitView = error(UNAVAILABLE)
+    override suspend fun confirmBudgetSplit(confirmation: BudgetSplitConfirmation) = error(UNAVAILABLE)
     override suspend fun loadBusinessProfile(): BusinessProfileView? = error(UNAVAILABLE)
     override suspend fun saveBusinessProfile(profile: BusinessProfileView): BusinessProfileView = error(UNAVAILABLE)
     override suspend fun deleteBusinessProfile() = error(UNAVAILABLE)

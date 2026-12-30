@@ -61,6 +61,10 @@ public class TitularRightsService {
             payload.put("userNote", note);
         }
         payload.put("optionalModulePreferences", exportOptionalModulePreferences(userId));
+        Map<String, Object> budgetSplit = exportBudgetSplit(userId);
+        if (budgetSplit != null) {
+            payload.put("budgetSplit", budgetSplit);
+        }
         return payload;
     }
 
@@ -103,6 +107,8 @@ public class TitularRightsService {
         jdbc.update("DELETE FROM month_closing_ack WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM in_app_alert WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM envelope WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM budget_split_part WHERE owner_id = ?", userId);
+        jdbc.update("DELETE FROM budget_split WHERE owner_id = ?", userId);
         jdbc.update("DELETE FROM notification_preference WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM web_push_subscription WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM user_note WHERE user_id = ?", userId);
@@ -484,6 +490,29 @@ public class TitularRightsService {
                 },
                 userId);
         return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    /** Divisão de renda salva (ADR-0057); só existe depois de uma confirmação. */
+    private Map<String, Object> exportBudgetSplit(UUID userId) {
+        List<Map<String, Object>> rows = rows("""
+                SELECT s.template, s.updated_at AS "updatedAt", p.name, p.purpose,
+                       p.wealth_allocation AS "wealthAllocation", p.percentage
+                FROM budget_split s JOIN budget_split_part p ON p.owner_id = s.owner_id
+                WHERE s.owner_id = ?
+                ORDER BY p.position
+                """, userId);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> split = new LinkedHashMap<>();
+        split.put("template", rows.getFirst().get("template"));
+        split.put("updatedAt", rows.getFirst().get("updatedAt"));
+        split.put("parts", rows.stream().map(row -> {
+            Map<String, Object> part = new LinkedHashMap<>(row);
+            part.keySet().removeAll(List.of("template", "updatedAt"));
+            return part;
+        }).toList());
+        return split;
     }
 
     /** Sem linha, os três módulos opcionais estão desligados. */
